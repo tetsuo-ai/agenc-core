@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 /**
  * Production {@link GatewayDaemonClient} backed by `@tetsuo-ai/agenc-sdk`
@@ -65,6 +65,11 @@ export interface SdkDaemonClientOptions {
   readonly unattendedAllow?: readonly string[];
   /** Tools the gateway daemon agent must never run unattended. */
   readonly unattendedDeny?: readonly string[];
+  /**
+   * Plugin storage root sent in `agent.create` `runtimeOptions`, which the
+   * daemon requires. Default: `<AGENC_HOME>/plugins` of the daemon env.
+   */
+  readonly pluginStorageRoot?: string;
   /** Test seam: inject the SDK module instead of importing it. */
   readonly sdk?: SdkModule;
 }
@@ -112,12 +117,31 @@ interface SdkClient {
       | "bypassPermissions";
     readonly unattendedAllow?: readonly string[];
     readonly unattendedDeny?: readonly string[];
+    readonly envOverrides?: Readonly<Record<string, string>>;
+    readonly runtimeOptions: SdkAgentRuntimeOptions;
     readonly metadata?: Record<string, string>;
   }): Promise<SdkAgentCreateResult>;
   resumeSession(sessionId: string): Promise<SdkSession>;
   close(): Promise<void>;
 }
+/** The `agent.create` `runtimeOptions` fields the daemon requires. */
+interface SdkAgentRuntimeOptions {
+  readonly simpleMode: boolean;
+  readonly dangerouslyBypassApprovalsAndSandbox: boolean;
+  readonly stdinDataMode: boolean;
+  readonly remoteMode: boolean;
+  readonly pluginStorageRoot: string;
+  readonly allowUntrustedHooks: boolean;
+}
 export interface SdkModule {
+  /**
+   * The SDK's allowlisted client environment snapshot (provider keys, model
+   * selection, proxy settings). `agent.create` without one clears those keys
+   * for the session, so a provider key in the daemon env would never reach it.
+   */
+  collectClientEnvOverrides?(
+    env?: Readonly<Record<string, string | undefined>>,
+  ): Record<string, string>;
   connect(opts: {
     readonly env?: NodeJS.ProcessEnv;
     readonly agencCommand?: string;
@@ -236,6 +260,13 @@ export async function createSdkDaemonClient(
       // operator-facing metadata (agent.list) only.
       // DAE-02: always pass absolute workspace cwd (gateway process workspace).
       const cwd = resolve(options.cwd ?? process.cwd());
+      const daemonEnv = options.env ?? process.env;
+      // The env passed here is already scrubbed of gateway-only secrets.
+      const envOverrides = sdk.collectClientEnvOverrides?.(daemonEnv) ?? {};
+      const pluginStorageRoot = resolve(
+        options.pluginStorageRoot ??
+          join(daemonEnv.AGENC_HOME ?? join(daemonEnv.HOME ?? process.cwd(), ".agenc"), "plugins"),
+      );
       const created = await client.spawnAgent({
         objective:
           label !== undefined ? `gateway: ${label}` : "gateway session",
@@ -250,6 +281,17 @@ export async function createSdkDaemonClient(
         ...(options.unattendedDeny !== undefined
           ? { unattendedDeny: options.unattendedDeny }
           : {}),
+        ...(Object.keys(envOverrides).length > 0 ? { envOverrides } : {}),
+        // Required by the daemon since 0.19.0 (validateAgentCreateParams);
+        // the same safe values SDK createSession sends.
+        runtimeOptions: {
+          simpleMode: false,
+          dangerouslyBypassApprovalsAndSandbox: false,
+          stdinDataMode: false,
+          remoteMode: false,
+          pluginStorageRoot,
+          allowUntrustedHooks: false,
+        },
         metadata: {
           source: "agenc-gateway",
           ...(label !== undefined ? { gatewayLabel: label } : {}),

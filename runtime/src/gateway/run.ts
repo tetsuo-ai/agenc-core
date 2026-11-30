@@ -488,6 +488,7 @@ export async function startGateway(
           ],
         unattendedDeny:
           envOptionalList(env.AGENC_GATEWAY_AGENT_UNATTENDED_DENY) ?? [],
+        pluginStorageRoot: join(options.agencHome, "plugins"),
       }));
 
   const gateway = new ChannelGateway({
