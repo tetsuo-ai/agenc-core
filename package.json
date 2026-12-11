@@ -45,6 +45,7 @@
     "typecheck:test-support": "npm run typecheck:test-support --workspace=@tetsuo-ai/runtime"
   },
   "overrides": {
+    "hono": "4.13.16",
     "rollup": "^4.59.0"
   },
   "devEngines": {
