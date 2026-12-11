@@ -1262,6 +1262,10 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     // no cache-write premium. A key's live list replaces these
     // (published-model-costs).
     ...Object.fromEntries(ABLITERATION_MODELS.flatMap(model => model.cost ? [[`abliteration:${model.model}`, model.cost]] : [])),
+    // GET https://api.trustedrouter.com/v1/models, 2026-12-11: the auto preset
+    // picks a route per request, so it is priced at the ceiling the list
+    // publishes for it (pricing.prompt_max and pricing.completion_max).
+    "trustedrouter:trustedrouter/auto": { inputUsdPer1K: 0.003165, outputUsdPer1K: 0.015825 },
     // Groq published per-token prices, checked 2026-09-29.
     ...Object.fromEntries(VENICE_MODELS.flatMap(model => model.cost ? [[`venice:${model.model}`, model.cost]] : [])),
     // https://console.groq.com/docs/models
@@ -2000,10 +2004,11 @@ function costLookupKeys(
   const collapsesToLocalZero = registry[canonical]?.localZeroCost === true;
   const foreignProvider =
     normalizedProvider !== undefined && normalizedProvider !== canonical;
-  // Venice sells many vendors' models at its own published prices: a bare ID
-  // that names another provider's model (deepseek-v4-flash) must not borrow
-  // that provider's price. Without a Venice price the model is unpriced.
-  const ownPricesOnly = normalizedProvider === "venice";
+  // Venice and TrustedRouter sell many vendors' models at their own published
+  // prices: an ID that names another provider's model (deepseek-v4-flash) must
+  // not borrow that provider's price. Without its own price the model is
+  // unpriced.
+  const ownPricesOnly = normalizedProvider === "venice" || normalizedProvider === "trustedrouter";
   if (!(collapsesToLocalZero && foreignProvider) && !ownPricesOnly) {
     keys.push(model);
     if (canonical !== model) keys.push(canonical);

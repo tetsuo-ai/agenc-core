@@ -60,6 +60,7 @@ Credential values are not written into the canonical config snapshot.
 | OpenRouter | `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `AGENC_OPENROUTER_HTTP_REFERER`, `AGENC_OPENROUTER_TITLE` |
 | Venice AI | `VENICE_API_KEY`, `VENICE_BASE_URL` |
 | abliteration.ai | `ABLIT_KEY`, then `ABLITERATION_API_KEY`; `ABLITERATION_BASE_URL` |
+| TrustedRouter | `TRUSTEDROUTER_API_KEY`, `TRUSTEDROUTER_BASE_URL` |
 | Groq | `GROQ_API_KEY`, `GROQ_BASE_URL` |
 | DeepSeek | `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`; `AGENC_SHARED_PREFIX_TAIL` (shared cached prefix, below) |
 | Meta | `MODEL_API_KEY`, `META_BASE_URL` (Muse Code's `META_API_KEY` is not read) |

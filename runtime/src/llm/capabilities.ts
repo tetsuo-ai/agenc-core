@@ -612,6 +612,7 @@ const PROVIDER_CAPABILITIES: Readonly<Record<string, ProviderCapabilityDefinitio
     acceptsReasoningEffort: false,
   },
   mistral: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
+  trustedrouter: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
   "nvidia-nim": HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
   minimax: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
   github: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
