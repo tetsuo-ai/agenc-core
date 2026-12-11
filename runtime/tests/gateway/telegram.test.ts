@@ -388,6 +388,46 @@ describe("TelegramChannelAdapter", () => {
     expect(messages[0].text).toBe("hi there");
   });
 
+  test("a group command addressed to another bot is ignored in both addressing modes", async () => {
+    for (const groupAddressing of ["all", "mentions"] as const) {
+      const transport = new FakeTransport();
+      transport.updates = [
+        [
+          {
+            update_id: 9,
+            message: {
+              message_id: 12,
+              from: { id: 7, first_name: "Bob" },
+              chat: { id: -100200, type: "supergroup" },
+              text: "/help@OtherBot",
+            },
+          },
+          {
+            update_id: 10,
+            message: {
+              message_id: 13,
+              from: { id: 7, first_name: "Bob" },
+              chat: { id: -100200, type: "supergroup" },
+              text: "/help@agenc_test_bot",
+            },
+          },
+        ],
+      ];
+      const adapter = new TelegramChannelAdapter({
+        transport,
+        autoPoll: false,
+        groupAddressing,
+      });
+      const { ctx, messages } = collector();
+      await adapter.start(ctx);
+      await adapter.pollOnce();
+      await adapter.whenIdle();
+      await adapter.stop();
+      expect(messages).toHaveLength(1);
+      expect(messages[0].text).toBe("/help@agenc_test_bot");
+    }
+  });
+
   test("mention-only group addressing uses Telegram mention entities", async () => {
     const transport = new FakeTransport();
     transport.identity = { id: 999, username: "core_69_bot" };
