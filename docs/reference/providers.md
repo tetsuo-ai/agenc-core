@@ -320,7 +320,7 @@ the Grok 4.6 default and capability change.
 they run only through the Grok Build CLI ACP path. See
 [grok-oauth.md](../grok-oauth.md#composer-models-acp).
 
-## Built-in providers (25)
+## Built-in providers (26)
 
 | Slug | Display name | Default model | Default base URL | Ordered credential env aliases | Ordered endpoint env aliases | Onboarding access |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -333,6 +333,7 @@ they run only through the Grok Build CLI ACP path. See
 | `openrouter` | OpenRouter | `x-ai/grok-4.5` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | `OPENROUTER_BASE_URL` | `api-key` |
 | `venice` | Venice AI | `zai-org-glm-5-2` (offline fallback) | `https://api.venice.ai/api/v1` | `VENICE_API_KEY` | `VENICE_BASE_URL` | `api-key` |
 | `abliteration` | abliteration.ai | `abliterated-model-large-v2` | `https://api.abliteration.ai/v1` | `ABLIT_KEY`, `ABLITERATION_API_KEY` | `ABLITERATION_BASE_URL` | `api-key` |
+| `trustedrouter` | TrustedRouter | `trustedrouter/auto` | `https://api.trustedrouter.com/v1` | `TRUSTEDROUTER_API_KEY` | `TRUSTEDROUTER_BASE_URL` | `api-key` |
 | `groq` | Groq | `openai/gpt-oss-120b` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | `GROQ_BASE_URL` | `api-key` |
 | `deepseek` | DeepSeek | `deepseek-flash` | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` | `api-key` |
 | `meta` | Meta | `muse-wonder-1.0` | `https://api.meta.ai/v1` | `MODEL_API_KEY` | `META_BASE_URL` | `api-key` |
@@ -1405,6 +1406,7 @@ Read on 2026-10-22 from each provider's documentation:
 | xAI Grok | Kept 30 days for abuse auditing | Team setting in the xAI Console | Red ([security](https://docs.x.ai/developers/faq/security)) |
 | OpenAI | Abuse logs up to 30 days | Approved organization or project; AgenC sends `store: false` | Red ([your data](https://developers.openai.com/api/docs/guides/your-data)) |
 | Anthropic | Up to 30 days, flagged content longer | Organization agreement | Red ([retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)) |
+| TrustedRouter | Passed to an upstream host that applies its own retention | By model or preset, which AgenC does not check | Red ([data visibility](https://trustedrouter.com/who-can-see-your-data)) |
 | Groq | Not kept by default, but may be logged up to 30 days for troubleshooting or abuse | Console Data Controls | Red ([your data](https://console.groq.com/docs/your-data)) |
 | Mistral | 30 days for abuse monitoring | On request | Red ([zdr](https://docs.mistral.ai/admin/monitor-comply/zero-data-retention)) |
 | Meta | Kept as needed for the service | Per organization; AgenC sends `store: false` | Red ([zdr](https://dev.meta.ai/help/policies-and-privacy/zero-data-retention)) |
@@ -1771,3 +1773,35 @@ Sources: [models](https://docs.abliteration.ai/models),
 [images](https://docs.abliteration.ai/capabilities/images),
 [errors](https://docs.abliteration.ai/api/errors), and
 [rate limits](https://docs.abliteration.ai/api/rate-limits).
+
+## TrustedRouter
+
+Select `trustedrouter` with `agenc --provider trustedrouter` or
+`/provider trustedrouter`. Use `TRUSTEDROUTER_API_KEY` or save a key in the
+`/providers` screen. `TRUSTEDROUTER_BASE_URL` overrides the default
+`https://api.trustedrouter.com/v1` endpoint.
+
+TrustedRouter is an OpenAI-compatible model router. AgenC uses streaming Chat
+Completions with its own system prompt and tools. The default model is the
+routing preset `trustedrouter/auto`. Any `vendor/model` ID that
+`GET /v1/models` lists can be selected with `/model trustedrouter:<id>` or
+`--model trustedrouter:<id>`, and its context window is read from that list.
+To pin a selection:
+
+```toml
+model_provider = "trustedrouter"
+model = "trustedrouter/auto"
+```
+
+The models list is public, so key verification uses `GET /v1/key`, which
+answers 401 to a wrong key.
+
+`trustedrouter/auto` picks a route per request, so cost estimates use the
+ceiling the models list publishes for it ($3.165 per million input tokens and
+$15.825 per million output tokens, read 2026-12-11). AgenC bundles no other
+TrustedRouter prices: for any other ID the status line says `price unknown`,
+and a TrustedRouter model ID never borrows another provider's price for the
+same name.
+
+Sources: [TrustedRouter docs](https://trustedrouter.com/docs) and
+[models](https://api.trustedrouter.com/v1/models).

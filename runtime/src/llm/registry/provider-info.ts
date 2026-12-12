@@ -354,6 +354,14 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
     baseURLEnvVars: ABLITERATION_BASE_URL_ENV_VARS,
     onboarding: onboardingInfo(86, "api-key"),
   }),
+  trustedrouter: providerDefinition({
+    name: "TrustedRouter",
+    defaultModel: "trustedrouter/auto",
+    baseURL: "https://api.trustedrouter.com/v1",
+    credentials: apiKeyCredentials(["TRUSTEDROUTER_API_KEY"]),
+    baseURLEnvVars: ["TRUSTEDROUTER_BASE_URL"],
+    onboarding: onboardingInfo(87, "api-key"),
+  }),
   groq: providerDefinition({
     name: "Groq",
     defaultModel: "openai/gpt-oss-120b",
@@ -639,6 +647,9 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   // Shared API Llama rows retired 2026-08-16; enterprise IDs remain custom.
   venice: mergeDerivedProviderModels("venice"),
   abliteration: mergeDerivedProviderModels("abliteration"),
+  // A router: the menu offers its routing preset, and any vendor/model id
+  // from GET /v1/models is passed through as typed.
+  trustedrouter: Object.freeze(["trustedrouter/auto"]),
   groq: mergeDerivedProviderModels("groq"),
   deepseek: Object.freeze(["deepseek-flash", "deepseek-v4-pro"]),
   // `/models` also advertises image generation and voice transcription.
