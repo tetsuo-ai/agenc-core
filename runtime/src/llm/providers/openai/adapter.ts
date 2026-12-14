@@ -90,6 +90,7 @@ import {
 } from "../../wire/shared.js";
 import { ThinkTagStreamFilter } from "../../wire/think-tags.js";
 import { DeepSeekWebStream } from "../../wire/deepseek-web-tools.js";
+import { isDeepSeekInterruption } from "../deepseek/finish-reason.js";
 import { supportsDeepSeekAppTools } from "../deepseek/app-tools.js";
 import { ReasoningDetailsAccumulator } from "../../wire/reasoning-details.js";
 import {
@@ -2697,7 +2698,7 @@ export class OpenAIProvider implements LLMProvider {
         : undefined;
       const deepSeekWeb = options?.deepSeekAppTools === true && supportsDeepSeekAppTools(this.name, requestModel)
         ? new DeepSeekWebStream() : undefined;
-      let deepSeekWebError: Error | undefined;
+      let deepSeekStreamError: Error | undefined;
       let topLevelCost: unknown;
       const toolCallAccumulator = new Map<
         number,
@@ -2737,15 +2738,15 @@ export class OpenAIProvider implements LLMProvider {
             errorBody: chunk.error,
             fallbackMessage: OPENAI_STREAM_FAILED_MESSAGE,
           });
-          if (deepSeekWeb !== undefined && chunk.usage && typeof chunk.usage === "object") {
-            // The App service bills completed inference/tool steps even if the round fails.
+          if (this.name === "deepseek" && chunk.usage && typeof chunk.usage === "object") {
+            // DeepSeek bills completed inference steps even if the round fails.
             // Return a partial response so admission and token_count settle before the error surfaces.
             usage = chunk.usage as Record<string, unknown>;
             sawTerminalUsage = true;
             sawFinishReason = true;
             rawFinishReasons.add("error");
             finishReason = "error";
-            deepSeekWebError = streamError;
+            deepSeekStreamError = streamError;
             break;
           }
           if (!isProviderFundsFailure(this.name, streamError) &&
@@ -2974,7 +2975,8 @@ export class OpenAIProvider implements LLMProvider {
                 "The model reported model_context_window_exceeded",
               );
             }
-            finishReason = normalizeFinishReason(choice.finish_reason);
+            finishReason = isDeepSeekInterruption(this.name, choice.finish_reason)
+              ? "error" : normalizeFinishReason(choice.finish_reason);
           }
         }
       }
@@ -3035,6 +3037,7 @@ export class OpenAIProvider implements LLMProvider {
           rawFinishReasons.size > 1 ||
           (toolCallAccumulator.size > 0 &&
             !cutOffByOutputLimit &&
+            !(this.name === "deepseek" && finishReason === "error") &&
             (streamCapabilityHints.rejectsPartialToolCalls === true ||
               finishReason === "stop" ||
               finishReason === "tool_calls") &&
@@ -3178,7 +3181,7 @@ export class OpenAIProvider implements LLMProvider {
           : {}),
       });
       const finalFields = {
-        ...(deepSeekWebError !== undefined ? { error: deepSeekWebError } : {}),
+        ...(deepSeekStreamError !== undefined ? { error: deepSeekStreamError } : {}),
         // Interim counters are useful observations, but a reset can lose the
         // final usage trailer. Never settle the reservation from those counts.
         ...(recoveredReadFailure && !sawTerminalUsage ? { usage: {

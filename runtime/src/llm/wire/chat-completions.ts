@@ -1,3 +1,4 @@
+import { isDeepSeekInterruption } from "../providers/deepseek/finish-reason.js";
 import { supportsDeepSeekAppTools } from "../providers/deepseek/app-tools.js";
 import {
   decodeDeepSeekWebReplay, encodeDeepSeekWebReplay, deepSeekWebUsage,
@@ -1155,12 +1156,14 @@ export function parseChatCompletionsResponse(
       "The model reported model_context_window_exceeded",
     );
   }
-  const appError = request.options?.deepSeekAppTools === true && supportsDeepSeekAppTools(
-    request.providerCapabilityHints?.reasoningContentProvenance?.provider, model,
-  ) && response.error !== null && typeof response.error === "object"
-    ? new Error("DeepSeek App tools failed to generate a complete response.") : undefined;
-  const finishReason = appError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
+  const provider = request.providerCapabilityHints?.reasoningContentProvenance?.provider;
+  const deepSeekError = isDeepSeekInterruption(provider, choice.finish_reason)
+    ? new Error(`DeepSeek interrupted generation (${choice.finish_reason}).`)
+    : provider === "deepseek" && response.error !== null && typeof response.error === "object"
+      ? new Error("DeepSeek failed to generate a complete response.") : undefined;
+  const finishReason = deepSeekError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
   if (
+    deepSeekError === undefined &&
     request.providerCapabilityHints?.requiresToolCallsFinishReason === true &&
     Array.isArray(message.tool_calls) &&
     message.tool_calls.length > 0 &&
@@ -1363,7 +1366,7 @@ export function parseChatCompletionsResponse(
       ? [renderDeepSeekWebResponse(webMessage), ...(finishReason === "content_filter"
         ? ["The model declined to answer this request (stop reason: refusal)."] : [])].filter(Boolean).join("\n\n")
       : content,
-    ...(appError !== undefined ? { error: appError } : {}),
+    ...(deepSeekError !== undefined ? { error: deepSeekError } : {}),
     ...(webMessage !== undefined ? { providerEvidence: deepSeekWebEvidence(webMessage, usageRecord) } : {}),
     ...(!(nativeAppResponse && finishReason === "content_filter") &&
       ((providerReasoningContent?.length ?? 0) > 0 || inlineThinking.length > 0)
@@ -1398,6 +1401,7 @@ export function parseChatCompletionsResponse(
       completionTokens: usageRecord.completion_tokens,
       totalTokens: usageRecord.total_tokens,
       cachedInputTokens:
+        (provider === "deepseek" ? usageRecord.prompt_cache_hit_tokens : undefined) ??
         promptDetails.cached_tokens ??
         (isKimiResponse ? usageRecord.cached_tokens : undefined),
       reasoningOutputTokens: completionDetails.reasoning_tokens,
