@@ -33,6 +33,7 @@ import type { Sidecar } from "./sidecar.js";
 import { normalizeProviderMetadataIdentity } from "../provider-identity.js";
 import { parseClaudeModelId } from "../utils/model/claudeModelId.js";
 import { OPENROUTER_PRICING } from "../llm/registry/openrouter-pricing.js";
+import { DEEPSEEK_API_RATES } from "../llm/registry/deepseek-api.js";
 import { publishedModelCost } from "../llm/registry/published-model-costs.js";
 import {
   AGENC_DEEPSEEK_V41_GENERATION,
@@ -665,23 +666,16 @@ const COST_TIER_DEEPSEEK_V4_PRO: Readonly<ModelCostEntry> = Object.freeze({
   cachedInputIncludedInInputTokens: true,
 });
 
-// Native API estimates use the published peak rates (2026-09-11; unchanged for
-// V4.1-Flash-1017 and V4-Pro-0813 on 2026-10-17). Off-peak
-// calls cost half; these estimates are not authoritative managed-credit usage.
+// Native estimates use peak rates. The display applies the off-peak discount.
 // https://api-docs.deepseek.com/quick_start/pricing/
 const COST_TIER_DEEPSEEK_V41_FLASH_NATIVE: Readonly<ModelCostEntry> = Object.freeze({
-  // App tools: billed text/image queries and fetched pages all cost $0.00075.
-  // The wire maps their billable counts into webSearchRequests, never display counts.
-  webSearchUsdPerRequest: 0.00075,
-  inputUsdPer1K: 0.0003,
-  outputUsdPer1K: 0.0012,
-  cachedInputUsdPer1K: 0.000006,
+  ...DEEPSEEK_API_RATES["deepseek-flash"],
+  // Since 2026-11-18 server web tools cost tokens only. Standalone Search/Fetch bill separately.
+  webSearchUsdPerRequest: 0,
   cachedInputIncludedInInputTokens: true,
 });
 const COST_TIER_DEEPSEEK_V4_PRO_NATIVE: Readonly<ModelCostEntry> = Object.freeze({
-  inputUsdPer1K: 0.00132,
-  outputUsdPer1K: 0.00396,
-  cachedInputUsdPer1K: 0.000044,
+  ...DEEPSEEK_API_RATES["deepseek-v4-pro"],
   cachedInputIncludedInInputTokens: true,
 });
 
