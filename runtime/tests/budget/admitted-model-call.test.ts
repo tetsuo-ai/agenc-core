@@ -1759,7 +1759,7 @@ test.each(['deepseek', 'openai-api', 'openai-plan'] as const)('captures identica
   expect(captured[1]).toBe(captured[0]);
 });
 
-test('records only DeepSeek token charges as eligible for the off-peak discount', async () => {
+test('charges only tokens for model-invoked DeepSeek search and discounts the full token cost', async () => {
   const state = harness({});
   const provider = { ...state.provider, name: 'deepseek' } as LLMProvider;
   await runAdmittedModelCall({ session: state.session, provider, model: 'deepseek-flash', providerName: 'deepseek',
@@ -1770,7 +1770,7 @@ test('records only DeepSeek token charges as eligible for the off-peak discount'
     } }),
   });
   expect(state.reconcile).toHaveBeenCalledWith('reservation-1', expect.objectContaining({
-    costUsd: expect.closeTo(0.00117, 12), billingDetails: expect.objectContaining({
+    costUsd: expect.closeTo(0.00042, 12), billingDetails: expect.objectContaining({
       billingMode: 'metered', offPeakEligibleCostUsd: expect.closeTo(0.00042, 12),
     }),
   }));
