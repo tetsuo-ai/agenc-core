@@ -97,6 +97,15 @@ export async function* runMinimalTurn(
   let lastResponseUsage: LLMUsage | undefined;
   const tracker = createTurnDiffTracker();
   const completedToolCallIds: string[] = [];
+  const handOffFailure = (error: unknown) => {
+    if (canonicalBoundary === undefined || !isFastPathTransportHandoff(error, signal)) throw error;
+    // The failed attempt published nothing to this loop's history, so the
+    // canonical loop resumes from the last complete response or tool result.
+    // Tools run only after a complete response: none of this attempt's ran.
+    handoff = true;
+    emitFastPathTransportHandoff(session, ctx, error, completedToolCallIds);
+    return { reason: "continue_normal" as const, modelCalls, usage, lastResponseUsage, transportFailure: { error } };
+  };
   yield { type: "turn_start", turnIndex: 0 };
   try {
     for (;;) {
@@ -130,17 +139,11 @@ export async function* runMinimalTurn(
           ? await canonicalBoundary.callProvider(input, options, prepared?.samplingContext ?? ctx)
           : await session.services.provider.chatStream(input, () => {}, options);
       } catch (error) {
-        if (canonicalBoundary === undefined || !isFastPathTransportHandoff(error, signal)) throw error;
-        // The failed attempt published nothing to this loop's history, so the
-        // canonical loop resumes from the last complete response or tool result.
-        // Tools run only after a complete response: none of this attempt's ran.
-        handoff = true;
-        emitFastPathTransportHandoff(session, ctx, error, completedToolCallIds);
-        return { reason: "continue_normal", modelCalls, usage, lastResponseUsage, transportFailure: { error } };
+        return handOffFailure(error);
       }
       modelCalls++;
       responses.push(response);
-      if (response.error) throw response.error;
+      if (response.error && session.services.provider.name !== "deepseek") throw response.error;
       const previousUsage = usage;
       usage = cumulativeUsage(usage, response.usage);
       lastResponseUsage = response.usage;
@@ -150,6 +153,11 @@ export async function* runMinimalTurn(
           ...usage, model: response.model, provider: session.services.provider.name,
           ...(speed === "fast" ? { speed } : {}),
         } });
+      }
+      if (response.error) {
+        // DeepSeek can return a billed interruption in a successful HTTP response.
+        // Hand off only after counting it, without appending a partial message.
+        return handOffFailure(response.error);
       }
       signal.throwIfAborted();
       if (response.finishReason !== undefined && response.finishReason !== "stop" && response.finishReason !== "tool_calls") {

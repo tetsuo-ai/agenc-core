@@ -80,6 +80,7 @@ import {
 import {
   LLMContextWindowExceededError,
   LLMInvalidResponseError,
+  LLMStreamTruncatedError,
 } from "../errors.js";
 
 export interface ChatCompletionsRequestOptions {
@@ -1168,7 +1169,7 @@ export function parseChatCompletionsResponse(
   }
   const provider = request.providerCapabilityHints?.reasoningContentProvenance?.provider;
   const deepSeekError = isDeepSeekInterruption(provider, choice.finish_reason)
-    ? new Error(`DeepSeek interrupted generation (${choice.finish_reason}).`)
+    ? new LLMStreamTruncatedError("deepseek", `DeepSeek interrupted generation (${choice.finish_reason}).`)
     : provider === "deepseek" && response.error !== null && typeof response.error === "object"
       ? new Error("DeepSeek failed to generate a complete response.") : undefined;
   const finishReason = deepSeekError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
