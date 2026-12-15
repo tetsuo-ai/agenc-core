@@ -1034,6 +1034,16 @@ export function collectChatCompletionsRequestMetadata(
   };
 }
 
+/** Native hits are part of the prompt. Zero is a reported cache miss. */
+function deepSeekCacheHits(usage: Record<string, unknown>, nested: unknown): number | undefined {
+  const input = usage.prompt_tokens;
+  for (const hits of [usage.prompt_cache_hit_tokens, nested]) {
+    if (typeof hits === "number" && Number.isSafeInteger(hits) && hits >= 0 &&
+        (typeof input !== "number" || hits <= input)) return hits;
+  }
+  return undefined;
+}
+
 /**
  * What the provider charged for one call: `usage.cost`, in USD. With the
  * user's own provider key (`is_byok`) it is only OpenRouter's fee, and the
@@ -1306,7 +1316,7 @@ export function parseChatCompletionsResponse(
         // DeepSeek's non-streaming compatibility contract historically uses
         // reasoning_content as its last-resort answer. Other providers (most
         // notably Qwen) treat that field as opaque replay state, not UI text.
-        : /(?:^|[/:])deepseek(?:$|[-_.:])/iu.test(model)
+        : deepSeekError === undefined && /(?:^|[/:])deepseek(?:$|[-_.:])/iu.test(model)
           ? providerReasoningContent ?? ""
           : "";
   // Models whose template inlines chain-of-thought in `content`
@@ -1400,10 +1410,9 @@ export function parseChatCompletionsResponse(
       promptTokens: usageRecord.prompt_tokens,
       completionTokens: usageRecord.completion_tokens,
       totalTokens: usageRecord.total_tokens,
-      cachedInputTokens:
-        (provider === "deepseek" ? usageRecord.prompt_cache_hit_tokens : undefined) ??
-        promptDetails.cached_tokens ??
-        (isKimiResponse ? usageRecord.cached_tokens : undefined),
+      cachedInputTokens: provider === "deepseek"
+        ? deepSeekCacheHits(usageRecord, promptDetails.cached_tokens)
+        : promptDetails.cached_tokens ?? (isKimiResponse ? usageRecord.cached_tokens : undefined),
       reasoningOutputTokens: completionDetails.reasoning_tokens,
       ...(webUsage !== undefined ? { webSearchRequests: webUsage.count } : {}),
       // Moonshot reports writes separately inside total prompt tokens. Older

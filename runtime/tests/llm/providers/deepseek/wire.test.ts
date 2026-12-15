@@ -85,6 +85,56 @@ describe("DeepSeek 1214", () => {
     ]);
   });
 
+  test("does not promote reasoning into an answer when a JSON generation is interrupted", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      model, choices: [{ message: { role: "assistant", content: null, reasoning_content: "unfinished" },
+        finish_reason: "aborted" }], usage,
+    }), { headers: { "content-type": "application/json" } }));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl });
+    expect(await provider.chat(messages)).toMatchObject({ content: "", finishReason: "error", usage: expectedUsage });
+  });
+
+  test.each([true, false])("keeps terminal usage on a later error (repeated counters %s)", async repeat => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(sseResponse([
+      frame({ tool_calls: [start(0)] }), frame({}, "tool_calls"),
+      `data: ${JSON.stringify({ model, error: { message: "generation failed" }, ...(repeat ? { usage } : {}) })}\n\n`,
+      "data: [DONE]\n\n",
+    ]));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl, tools: [ECHO_TOOL] });
+    const onChunk = vi.fn();
+    const result = await provider.chatStream(messages, onChunk);
+    expect(result).toMatchObject({ finishReason: "error", usage: expectedUsage, toolCalls: [] });
+    expect(result.error).toBeInstanceOf(Error);
+    expect(onChunk).not.toHaveBeenCalledWith(expect.objectContaining({ toolCalls: expect.anything() }));
+  });
+
+  test.each([0, -1, 101, 2.5, "invalid", undefined])("validates the native cache counter %s before using the nested count", async hits => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      model, choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      usage: { ...usage, prompt_cache_hit_tokens: hits, prompt_tokens_details: { cached_tokens: 80 } },
+    }), { headers: { "content-type": "application/json" } }));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl });
+    expect((await provider.chat(messages)).usage.cachedInputTokens).toBe(hits === 0 ? 0 : 80);
+  });
+
+  test("does not settle interim counters when an error arrives without terminal usage", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(sseResponse([
+      `data: ${JSON.stringify({ model, choices: [{ delta: {}, finish_reason: null }], usage })}\n\n`,
+      `data: ${JSON.stringify({ model, error: { message: "generation failed" } })}\n\n`,
+    ]));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl });
+    await expect(provider.chatStream(messages, () => {})).rejects.toThrow("generation failed");
+  });
+
+  test("leaves cache hits unknown when both counters exceed the input", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      model, choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      usage: { ...usage, prompt_cache_hit_tokens: 110, prompt_tokens_details: { cached_tokens: 120 } },
+    }), { headers: { "content-type": "application/json" } }));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl });
+    expect((await provider.chat(messages)).usage.cachedInputTokens).toBeUndefined();
+  });
+
   test("retains terminal error usage without enabling web tools", async () => {
     const error = { type: "server_error", message: "Server overloaded" };
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(sseResponse([

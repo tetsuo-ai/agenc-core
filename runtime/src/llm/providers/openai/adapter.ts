@@ -2738,12 +2738,15 @@ export class OpenAIProvider implements LLMProvider {
             errorBody: chunk.error,
             fallbackMessage: OPENAI_STREAM_FAILED_MESSAGE,
           });
-          if (this.name === "deepseek" && chunk.usage && typeof chunk.usage === "object") {
-            // DeepSeek bills completed inference steps even if the round fails.
-            // Return a partial response so admission and token_count settle before the error surfaces.
-            usage = chunk.usage as Record<string, unknown>;
+          const errorUsage = chunk.usage && typeof chunk.usage === "object" && !Array.isArray(chunk.usage)
+            ? chunk.usage as Record<string, unknown> : undefined;
+          if (this.name === "deepseek" && (errorUsage !== undefined || sawTerminalUsage)) {
+            // An error can follow the final choice. Keep its terminal counters,
+            // suppress any calls and surface the error after usage settles.
+            if (errorUsage !== undefined) usage = sawTerminalUsage ? { ...usage, ...errorUsage } : errorUsage;
             sawTerminalUsage = true;
             sawFinishReason = true;
+            rawFinishReasons.clear();
             rawFinishReasons.add("error");
             finishReason = "error";
             deepSeekStreamError = streamError;
