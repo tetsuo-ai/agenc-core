@@ -676,6 +676,12 @@ const COST_TIER_DEEPSEEK_V41_FLASH_NATIVE: Readonly<ModelCostEntry> = Object.fre
   webSearchUsdPerRequest: 0,
   cachedInputIncludedInInputTokens: true,
 });
+// A provider without its own rate can fall back to a bare Flash ID.
+// Its web search fee did not change with the native API.
+const COST_TIER_DEEPSEEK_FLASH_FALLBACK: Readonly<ModelCostEntry> = Object.freeze({
+  ...COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+  webSearchUsdPerRequest: 0.00075,
+});
 const COST_TIER_DEEPSEEK_V4_PRO_NATIVE: Readonly<ModelCostEntry> = Object.freeze({
   ...DEEPSEEK_API_RATES["deepseek-v4-pro"],
   cachedInputIncludedInInputTokens: true,
@@ -1266,11 +1272,11 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "groq:openai/gpt-oss-20b": { inputUsdPer1K: 0.000075, outputUsdPer1K: 0.0003 },
     "groq:qwen/qwen3.8-27b": { inputUsdPer1K: 0.0008, outputUsdPer1K: 0.004 },
     "deepseek:deepseek-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-flash": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek:deepseek-v4-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-v4-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-v4-flash": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek:deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek/deepseek-v4-flash": COST_TIER_DEEPSEEK_V4_FLASH,
     "openrouter:deepseek/deepseek-v4-flash": COST_TIER_DEEPSEEK_V4_FLASH,
     "deepseek:deepseek-v4-pro": COST_TIER_DEEPSEEK_V4_PRO_NATIVE,
@@ -1797,6 +1803,10 @@ export function resolveModelCostEntry(
   for (const key of costLookupKeys(usage.model, usage.provider, registry)) {
     const entry = registry[key];
     if (!entry) continue;
+    // A foreign model slug can itself include the native "deepseek:" prefix.
+    if (entry === COST_TIER_DEEPSEEK_V41_FLASH_NATIVE && provider !== undefined && provider !== "deepseek") {
+      return { key, entry: COST_TIER_DEEPSEEK_FLASH_FALLBACK };
+    }
     if (entry.priceChange === undefined) return { key, entry };
     return {
       key,
