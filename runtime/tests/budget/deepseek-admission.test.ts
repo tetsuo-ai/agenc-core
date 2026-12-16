@@ -50,3 +50,25 @@ for (const withSummary of [false, true]) {
     expect(body === expected, "serialized request changed").toBe(true);
   });
 }
+
+// https://api-docs.deepseek.com/api/create-chat-completion/ defines hits + misses = prompt.
+test.each([
+  [101, 80, 20, 20],
+  [90, 80, 20, 20],
+  [90, 80, 5, undefined],
+  [0, 100, 5, 0],
+  [-1, 80, 0.5, undefined],
+  [20, -1, 20, undefined],
+  [20, 80.5, 20, undefined],
+] as const)("reconciles hit %s, miss %s and nested %s conservatively", async (hits, misses, nested, expected) => {
+  const model = "deepseek-flash";
+  const { lease, result } = await admitted(model, "check", Response.json({
+    model, choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 100, completion_tokens: 30, total_tokens: 130,
+      prompt_cache_hit_tokens: hits, prompt_cache_miss_tokens: misses, prompt_tokens_details: { cached_tokens: nested } },
+  }));
+  expect(result.usage.cachedInputTokens).toBe(expected);
+  expect(lease.reconcile).toHaveBeenCalledExactlyOnceWith("reservation-1", expect.objectContaining({
+    inputTokens: 100, outputTokens: 30, costUsd: expect.closeTo(expected === 20 ? 0.00006012 : 0.000066, 12),
+  }));
+});
