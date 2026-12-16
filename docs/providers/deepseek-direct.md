@@ -12,17 +12,21 @@ Both [API models](https://api-docs.deepseek.com/api/list-models/) have a
 per-call budget within those limits. Reasoning and tool arguments use that budget.
 Both models offer Low, High and Max effort. High is the default.
 
-Thinking is enabled explicitly. Native requests omit `tool_choice`,
-`parallel_tool_calls`, and temperature, and replay `reasoning_content` only
-for messages with matching provider and model provenance. Tool arguments
+AgenC enables thinking by default. Recovery can turn it off for a retry.
+Ordinary function requests omit `tool_choice`, `parallel_tool_calls` and
+temperature. With [App web tools](https://api-docs.deepseek.com/guides/web_tools/)
+enabled, a required choice becomes `tool_choice: "auto"`.
+AgenC replays `reasoning_content` only for messages from the same provider
+and model. Tool arguments
 must finish streaming before execution. `deepseek-flash` accepts image
 input. Pro takes text only. Flash can return several function calls together.
 AgenC matches each result to its call ID. The normal endpoint uses automatic
 tool selection and omits the beta strict flag. See [Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/).
 
-[Computer Use](https://api-docs.deepseek.com/guides/computer_use/) requires
-Flash-1214 or newer and a client that captures screens and performs actions.
-Selecting Flash alone grants no control over apps.
+DeepSeek supports [Computer Use](https://api-docs.deepseek.com/guides/computer_use/)
+on Flash-1214 and later models. Older models are not recommended.
+A client must capture screens and perform actions. Selecting Flash alone
+grants no control over apps.
 
 Native tool-enabled requests retain matching provider-owned reasoning even
 when the visible assistant body is empty. This includes output-cap responses
