@@ -111,7 +111,8 @@ describe("DeepSeek 1214", () => {
   test.each([0, -1, 101, 2.5, "invalid", undefined])("validates the native cache counter %s before using the nested count", async hits => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       model, choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
-      usage: { ...usage, prompt_cache_hit_tokens: hits, prompt_tokens_details: { cached_tokens: 80 } },
+      usage: { ...usage, prompt_cache_hit_tokens: hits, prompt_cache_miss_tokens: hits === 0 ? 100 : 20,
+        prompt_tokens_details: { cached_tokens: 80 } },
     }), { headers: { "content-type": "application/json" } }));
     const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl });
     expect((await provider.chat(messages)).usage.cachedInputTokens).toBe(hits === 0 ? 0 : 80);

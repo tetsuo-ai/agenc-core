@@ -1038,9 +1038,11 @@ export function collectChatCompletionsRequestMetadata(
 /** Native hits are part of the prompt. Zero is a reported cache miss. */
 function deepSeekCacheHits(usage: Record<string, unknown>, nested: unknown): number | undefined {
   const input = usage.prompt_tokens;
+  const misses = usage.prompt_cache_miss_tokens;
+  if (typeof input !== "number" || !Number.isSafeInteger(input) || input < 0) return undefined;
   for (const hits of [usage.prompt_cache_hit_tokens, nested]) {
-    if (typeof hits === "number" && Number.isSafeInteger(hits) && hits >= 0 &&
-        (typeof input !== "number" || hits <= input)) return hits;
+    if (typeof hits === "number" && Number.isSafeInteger(hits) && hits >= 0 && hits <= input &&
+        (misses === undefined || misses === input - hits)) return hits;
   }
   return undefined;
 }
