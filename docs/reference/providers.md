@@ -1437,21 +1437,26 @@ adapter). `AGENC_XAI_STORE=0` turns it off.
 
 ## DeepSeek
 
-Select `deepseek` and provide `DEEPSEEK_API_KEY`. The default model is
-`deepseek-flash`; since 2026-10-17 DeepSeek serves DeepSeek-V4.1-Flash-1017
-under that id, so no setting changes. It has a 1M-token context, image input,
-Low/High/Max effort (High by default) and up to 384K output tokens; AgenC asks
-for 64K per call by default. The retired names `deepseek-v4-flash` and
-`deepseek-v4-flash-vision-exp` still reach the same model. `deepseek-v4-pro`
-serves DeepSeek-V4-Pro-0813.
+Select `deepseek` and provide `DEEPSEEK_API_KEY`. Since 2026-12-14, the default
+`deepseek-flash` serves DeepSeek V4.1 Flash-1214. The legacy names
+`deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` reach the same model.
+`deepseek-v4-pro` serves DeepSeek V4 Pro-0813. Flash accepts text and images.
+Pro accepts text. Both offer Low, High and Max effort with High as the default.
+Both have a 1,048,576-token context and allow up to 393,216 output tokens.
+AgenC asks for 64,000 by default.
 
-Cost estimates use DeepSeek's peak rates: Flash $0.30 per million input tokens,
-$1.20 per million output tokens and $0.006 per million cached input tokens.
-DeepSeek charges half outside 01:00 to 04:00 and 06:00 to 10:00 UTC on
-weekdays, so real bills can be lower than the estimate.
+| Model | Input per million | Cached input per million | Output per million |
+| --- | ---: | ---: | ---: |
+| Flash | $0.30 | $0.006 | $1.20 |
+| Pro | $1.32 | $0.044 | $3.96 |
 
-On OpenRouter the new model has its own id, `deepseek/deepseek-v4.1-flash-1017`;
-`deepseek/deepseek-v4.1-flash` stays on the September build.
+Budgets use these peak rates. Peak hours are 01:00 to 04:00 and 06:00 to
+10:00 UTC on weekdays. All other hours, weekends and Chinese public holidays
+cost half. Display estimates include the 2026 and 2027 holiday schedules.
+Cache hits count toward total input. Only misses pay the full input rate.
+
+Gateway releases are separate. A dated ID such as
+`deepseek/deepseek-v4.1-flash-1017` on OpenRouter still identifies the older release.
 
 ### The same model through a gateway
 
@@ -1504,7 +1509,8 @@ preapproved-documentation URLs, keep the local fetcher; see
 the URL rules and the fallback.
 
 Sources: https://api-docs.deepseek.com/quick_start/pricing/,
-https://api-docs.deepseek.com/news/news261017,
+https://api-docs.deepseek.com/updates/,
+https://api-docs.deepseek.com/api/list-models/,
 https://api-docs.deepseek.com/guides/search and
 https://api-docs.deepseek.com/api/fetch
 

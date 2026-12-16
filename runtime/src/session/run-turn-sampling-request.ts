@@ -1,4 +1,5 @@
 import { getAskRuleForTool, getDenyRuleForTool, getContentRulesForTool } from "../permissions/rules.js";
+import { isNativeDeepSeekModel } from "../llm/registry/deepseek-models.js";
 import { deepSeekAppToolsEnabled, DEEPSEEK_APP_TOOLS_INSTRUCTION } from "../llm/providers/deepseek/app-tools.js";
 import { resolveWebSearchMode, WEB_SEARCH_INITIAL_TOOLS, WEB_SEARCH_ON_INSTRUCTION } from "../tools/web-search-mode.js";
 import { leanLightResults } from "./light-request/results.js";
@@ -62,6 +63,11 @@ const KNOWN_PARALLEL_TOOL_CALL_PROVIDERS = new Set<string>([
 ]);
 
 function inferParallelToolCallSupport(ctx: TurnContext): boolean | undefined {
+  // Native DeepSeek can return several calls, but has no parallel request switch.
+  // Keep the historical false in the accounting prompt: even one byte can change
+  // the output reservation at the context limit.
+  if ((ctx.modelInfo.provider ?? ctx.modelProviderId)?.trim().toLowerCase() === "deepseek" &&
+      isNativeDeepSeekModel(ctx.modelInfo.slug)) return false;
   if (ctx.modelInfo.supportsParallelToolCalls !== undefined) {
     return ctx.modelInfo.supportsParallelToolCalls;
   }

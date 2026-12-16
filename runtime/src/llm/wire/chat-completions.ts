@@ -1,3 +1,4 @@
+import { isDeepSeekInterruption } from "../providers/deepseek/finish-reason.js";
 import { supportsDeepSeekAppTools } from "../providers/deepseek/app-tools.js";
 import {
   decodeDeepSeekWebReplay, encodeDeepSeekWebReplay, deepSeekWebUsage,
@@ -79,6 +80,7 @@ import {
 import {
   LLMContextWindowExceededError,
   LLMInvalidResponseError,
+  LLMStreamTruncatedError,
 } from "../errors.js";
 
 export interface ChatCompletionsRequestOptions {
@@ -1033,6 +1035,18 @@ export function collectChatCompletionsRequestMetadata(
   };
 }
 
+/** Native hits are part of the prompt. Zero is a reported cache miss. */
+function deepSeekCacheHits(usage: Record<string, unknown>, nested: unknown): number | undefined {
+  const input = usage.prompt_tokens;
+  const misses = usage.prompt_cache_miss_tokens;
+  if (typeof input !== "number" || !Number.isSafeInteger(input) || input < 0) return undefined;
+  for (const hits of [usage.prompt_cache_hit_tokens, nested]) {
+    if (typeof hits === "number" && Number.isSafeInteger(hits) && hits >= 0 && hits <= input &&
+        (misses === undefined || misses === input - hits)) return hits;
+  }
+  return undefined;
+}
+
 /**
  * What the provider charged for one call: `usage.cost`, in USD. With the
  * user's own provider key (`is_byok`) it is only OpenRouter's fee, and the
@@ -1109,6 +1123,7 @@ export function parseChatCompletionsResponse(
     readonly discardedReasoningContent?: boolean;
     readonly conflictingReasoningModel?: boolean;
     readonly responseHeaders?: Headers;
+    readonly mapDeepSeekError?: (errorBody: object) => Error;
   },
 ): LLMResponse {
   let historyIds: ReadonlySet<string> | undefined;
@@ -1155,12 +1170,15 @@ export function parseChatCompletionsResponse(
       "The model reported model_context_window_exceeded",
     );
   }
-  const appError = request.options?.deepSeekAppTools === true && supportsDeepSeekAppTools(
-    request.providerCapabilityHints?.reasoningContentProvenance?.provider, model,
-  ) && response.error !== null && typeof response.error === "object"
-    ? new Error("DeepSeek App tools failed to generate a complete response.") : undefined;
-  const finishReason = appError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
+  const provider = request.providerCapabilityHints?.reasoningContentProvenance?.provider;
+  const deepSeekError = isDeepSeekInterruption(provider, choice.finish_reason)
+    ? new LLMStreamTruncatedError("deepseek", `DeepSeek interrupted generation (${choice.finish_reason}).`)
+    : provider === "deepseek" && response.error !== null && typeof response.error === "object"
+      ? reconstruction?.mapDeepSeekError?.(response.error) ?? new Error("DeepSeek failed to generate a complete response.")
+      : undefined;
+  const finishReason = deepSeekError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
   if (
+    deepSeekError === undefined &&
     request.providerCapabilityHints?.requiresToolCallsFinishReason === true &&
     Array.isArray(message.tool_calls) &&
     message.tool_calls.length > 0 &&
@@ -1303,7 +1321,7 @@ export function parseChatCompletionsResponse(
         // DeepSeek's non-streaming compatibility contract historically uses
         // reasoning_content as its last-resort answer. Other providers (most
         // notably Qwen) treat that field as opaque replay state, not UI text.
-        : /(?:^|[/:])deepseek(?:$|[-_.:])/iu.test(model)
+        : deepSeekError === undefined && /(?:^|[/:])deepseek(?:$|[-_.:])/iu.test(model)
           ? providerReasoningContent ?? ""
           : "";
   // Models whose template inlines chain-of-thought in `content`
@@ -1357,13 +1375,16 @@ export function parseChatCompletionsResponse(
   const generationCompleted = finishReason === "stop";
 
   const webMessage = decodeDeepSeekWebReplay(webReplay);
+  // The tariff comment on deepSeekWebUsage predates 2026-11-18. Treat the
+  // returned values as operation counts. Server tools cost tokens only.
+  // https://api-docs.deepseek.com/quick_start/pricing/
   const webUsage = nativeAppResponse ? deepSeekWebUsage(usageRecord) : undefined;
   return {
     content: webMessage !== undefined
       ? [renderDeepSeekWebResponse(webMessage), ...(finishReason === "content_filter"
         ? ["The model declined to answer this request (stop reason: refusal)."] : [])].filter(Boolean).join("\n\n")
       : content,
-    ...(appError !== undefined ? { error: appError } : {}),
+    ...(deepSeekError !== undefined ? { error: deepSeekError } : {}),
     ...(webMessage !== undefined ? { providerEvidence: deepSeekWebEvidence(webMessage, usageRecord) } : {}),
     ...(!(nativeAppResponse && finishReason === "content_filter") &&
       ((providerReasoningContent?.length ?? 0) > 0 || inlineThinking.length > 0)
@@ -1397,9 +1418,9 @@ export function parseChatCompletionsResponse(
       promptTokens: usageRecord.prompt_tokens,
       completionTokens: usageRecord.completion_tokens,
       totalTokens: usageRecord.total_tokens,
-      cachedInputTokens:
-        promptDetails.cached_tokens ??
-        (isKimiResponse ? usageRecord.cached_tokens : undefined),
+      cachedInputTokens: provider === "deepseek"
+        ? deepSeekCacheHits(usageRecord, promptDetails.cached_tokens)
+        : promptDetails.cached_tokens ?? (isKimiResponse ? usageRecord.cached_tokens : undefined),
       reasoningOutputTokens: completionDetails.reasoning_tokens,
       ...(webUsage !== undefined ? { webSearchRequests: webUsage.count } : {}),
       // Moonshot reports writes separately inside total prompt tokens. Older

@@ -1548,6 +1548,15 @@ export async function streamModel(
     if (recoveryFallback !== undefined) {
       clearRecoveryFallback();
     }
+    if (providerName === "deepseek" && response.error) {
+      // Admission settled this attempt. Count it before retry classification,
+      // without committing unfinished output as a reply or replaying it.
+      if (response.usage) {
+        await addToSessionTokenUsage(session, response.usage);
+        emitTokenCount(session, response.model, response.usage, providerName);
+      }
+      throw response.error;
+    }
     return response;
   };
   const startupPrewarmHandle =
