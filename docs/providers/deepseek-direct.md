@@ -122,7 +122,8 @@ Mixed server and local tools require thinking mode. The transcript shows server 
 cited sources, and subsequent native requests replay the signed provider blocks unchanged.
 Search history does not preserve earlier thinking; URL pages survive through their signatures.
 Since [November 18, 2026](https://api-docs.deepseek.com/quick_start/pricing/),
-these server tools incur only token charges. The standalone APIs below keep their per-call fees.
+these server tools incur only token charges. The `webSearchRequests` field
+records operation counts for display. The standalone APIs below keep their per-call fees.
 App tools have a per-step output cap, so hard token or dollar budget admission rejects them.
 See the [dated API contract and live findings](../models/deepseek-app-tools-2026-11.md).
 
