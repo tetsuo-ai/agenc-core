@@ -33,6 +33,7 @@ import type { Sidecar } from "./sidecar.js";
 import { normalizeProviderMetadataIdentity } from "../provider-identity.js";
 import { parseClaudeModelId } from "../utils/model/claudeModelId.js";
 import { OPENROUTER_PRICING } from "../llm/registry/openrouter-pricing.js";
+import { DEEPSEEK_API_RATES } from "../llm/registry/deepseek-api.js";
 import { publishedModelCost } from "../llm/registry/published-model-costs.js";
 import {
   AGENC_DEEPSEEK_V41_GENERATION,
@@ -665,23 +666,22 @@ const COST_TIER_DEEPSEEK_V4_PRO: Readonly<ModelCostEntry> = Object.freeze({
   cachedInputIncludedInInputTokens: true,
 });
 
-// Native API estimates use the published peak rates (2026-09-11; unchanged for
-// V4.1-Flash-1017 and V4-Pro-0813 on 2026-10-17). Off-peak
-// calls cost half; these estimates are not authoritative managed-credit usage.
+// Native estimates use peak rates. The display applies the off-peak discount.
 // https://api-docs.deepseek.com/quick_start/pricing/
 const COST_TIER_DEEPSEEK_V41_FLASH_NATIVE: Readonly<ModelCostEntry> = Object.freeze({
-  // App tools: billed text/image queries and fetched pages all cost $0.00075.
-  // The wire maps their billable counts into webSearchRequests, never display counts.
-  webSearchUsdPerRequest: 0.00075,
-  inputUsdPer1K: 0.0003,
-  outputUsdPer1K: 0.0012,
-  cachedInputUsdPer1K: 0.000006,
+  ...DEEPSEEK_API_RATES["deepseek-flash"],
+  // Since 2026-11-18 server web tools cost tokens only. Standalone Search/Fetch bill separately.
+  webSearchUsdPerRequest: 0,
   cachedInputIncludedInInputTokens: true,
 });
+// A provider without its own rate can fall back to a bare Flash ID.
+// Its web search fee did not change with the native API.
+const COST_TIER_DEEPSEEK_FLASH_FALLBACK: Readonly<ModelCostEntry> = Object.freeze({
+  ...COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+  webSearchUsdPerRequest: 0.00075,
+});
 const COST_TIER_DEEPSEEK_V4_PRO_NATIVE: Readonly<ModelCostEntry> = Object.freeze({
-  inputUsdPer1K: 0.00132,
-  outputUsdPer1K: 0.00396,
-  cachedInputUsdPer1K: 0.000044,
+  ...DEEPSEEK_API_RATES["deepseek-v4-pro"],
   cachedInputIncludedInInputTokens: true,
 });
 
@@ -1270,11 +1270,11 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "groq:openai/gpt-oss-20b": { inputUsdPer1K: 0.000075, outputUsdPer1K: 0.0003 },
     "groq:qwen/qwen3.8-27b": { inputUsdPer1K: 0.0008, outputUsdPer1K: 0.004 },
     "deepseek:deepseek-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-flash": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek:deepseek-v4-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-v4-flash": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-v4-flash": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek:deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
-    "deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_V41_FLASH_NATIVE,
+    "deepseek-v4-flash-vision-exp": COST_TIER_DEEPSEEK_FLASH_FALLBACK,
     "deepseek/deepseek-v4-flash": COST_TIER_DEEPSEEK_V4_FLASH,
     "openrouter:deepseek/deepseek-v4-flash": COST_TIER_DEEPSEEK_V4_FLASH,
     "deepseek:deepseek-v4-pro": COST_TIER_DEEPSEEK_V4_PRO_NATIVE,
@@ -1801,6 +1801,10 @@ export function resolveModelCostEntry(
   for (const key of costLookupKeys(usage.model, usage.provider, registry)) {
     const entry = registry[key];
     if (!entry) continue;
+    // A foreign model slug can itself include the native "deepseek:" prefix.
+    if (entry === COST_TIER_DEEPSEEK_V41_FLASH_NATIVE && provider !== undefined && provider !== "deepseek") {
+      return { key, entry: COST_TIER_DEEPSEEK_FLASH_FALLBACK };
+    }
     if (entry.priceChange === undefined) return { key, entry };
     return {
       key,

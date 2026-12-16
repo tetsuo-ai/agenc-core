@@ -32,7 +32,7 @@ import { OPENAI_REASONING_MODELS } from "./openai-reasoning-models.js";
 import { OPENROUTER_MODELS, openRouterCatalogEntry } from "./openrouter-models.js";
 import { OPENROUTER_MODEL_IDS } from "./openrouter-model-ids.js";
 import { frozenLazyArray } from "./catalog-array.js";
-import { DEEPSEEK_MODELS, DEEPSEEK_MODEL_ALIASES } from "./deepseek-models.js";
+import { DEEPSEEK_MODELS, DEEPSEEK_MODEL_ALIASES } from "./deepseek-api.js";
 import { QWEN_FLASH_NEXT_MODEL } from "./qwen-flash-next.js";
 import { QWEN_CODER_30B_MODEL } from "./qwen-coder-30b.js";
 import { QWEN_CURRENT_MODEL_CATALOG } from "./qwen-current-models.js";
@@ -940,7 +940,8 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       }),
       inputModalities: entry.vision ? TEXT_IMAGE_MODALITIES : TEXT_MODALITIES,
       supportsToolUse: true,
-      supportsParallelToolCalls: false,
+      // Multiple calls can arrive together. The native wire still omits parallel_tool_calls.
+      supportsParallelToolCalls: true,
       supportsStructuredOutput: true,
       supportsStructuredOutputWithTools: false,
       supportsSearchTool: false,

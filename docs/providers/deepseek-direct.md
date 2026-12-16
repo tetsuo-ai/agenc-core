@@ -1,24 +1,32 @@
 # Direct DeepSeek in AgenC
 
-The native `deepseek` provider supports `deepseek-flash` (DeepSeek V4.1 Flash,
-the default) and `deepseek-v4-pro`. The older IDs `deepseek-v4-flash` and
-`deepseek-v4-flash-vision-exp` still resolve to the Flash entry. Their registered reasoning levels are `low`, `high`, and
-`max`, with `high` as the default. `max` remains literal on the wire.
-Managed AgenC models and OpenRouter routes keep their separate contracts.
+Since [December 14, 2026](https://api-docs.deepseek.com/updates/), the native
+`deepseek` provider runs DeepSeek V4.1 Flash-1214 under the default ID
+`deepseek-flash`. Saved sessions using `deepseek-v4-flash` or
+`deepseek-v4-flash-vision-exp` reach that same model at the same price.
+`deepseek-v4-pro` still serves V4 Pro-0813. Third-party routes have separate contracts.
 
-The catalog advertises a 1,048,576-token context, a 64,000-token default
-response budget, and a 384,000-token provider output ceiling. An explicit
-`max_output_tokens` setting still takes precedence. When diagnosing repeated
-output exhaustion, inspect user, project, and profile overrides: an old
-8,192-token pilot setting can truncate reasoning or file-writing arguments.
-Remove that override only when it is no longer intended; do not change the
-managed promotion's spending limits.
+Both [API models](https://api-docs.deepseek.com/api/list-models/) have a
+1,048,576-token context and a 393,216-token output ceiling. AgenC asks for
+64,000 output tokens by default. An explicit `max_output_tokens` sets the
+per-call budget within those limits. Reasoning and tool arguments use that budget.
+Both models offer Low, High and Max effort. High is the default.
 
-Thinking is enabled explicitly. Native requests omit `tool_choice`,
-`parallel_tool_calls`, and temperature, and replay `reasoning_content` only
-for messages with matching provider and model provenance. Tool arguments
+AgenC enables thinking by default. Recovery can turn it off for a retry.
+Ordinary function requests omit `tool_choice`, `parallel_tool_calls` and
+temperature. With [App web tools](https://api-docs.deepseek.com/guides/web_tools/)
+enabled, a required choice becomes `tool_choice: "auto"`.
+AgenC replays `reasoning_content` only for messages from the same provider
+and model. Tool arguments
 must finish streaming before execution. `deepseek-flash` accepts image
-input; `deepseek-v4-pro` does not.
+input. Pro takes text only. Flash can return several function calls together.
+AgenC matches each result to its call ID. The normal endpoint uses automatic
+tool selection and omits the beta strict flag. See [Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/).
+
+DeepSeek supports [Computer Use](https://api-docs.deepseek.com/guides/computer_use/)
+on Flash-1214 and later models. Older models are not recommended.
+A client must capture screens and perform actions. Selecting Flash alone
+grants no control over apps.
 
 Native tool-enabled requests retain matching provider-owned reasoning even
 when the visible assistant body is empty. This includes output-cap responses
@@ -77,14 +85,14 @@ and reapply the captured selection after a cold resume.
 The provider contract tests cover native effort, explicit output overrides,
 reasoning provenance, and streaming tool continuation. Runner and dispatcher
 tests cover the idle-session update and its validation. Desktop generates
-its model metadata from `runtime/src/llm/registry/deepseek-models.ts` using
+its model metadata from `runtime/src/llm/registry/deepseek-api.ts` using
 `scripts/generate-deepseek-models.mjs` in the Desktop repository.
 
-Provider references checked on 2026-09-10:
+Provider references checked on 2026-12-14
 
 - https://api-docs.deepseek.com/guides/thinking_mode/
 - https://api-docs.deepseek.com/quick_start/pricing/
-- https://api-docs.deepseek.com/quick_start/agent_integrations/oh_my_pi/
+- https://api-docs.deepseek.com/guides/kv_cache/
 
 Native DeepSeek Light sessions publish their core tools and the `write_stdin` and `kill_process` companions from the first request, in a compact form: `exec_command` with `cmd`, `workdir`, `timeoutMs`, `background`, `yield_time_ms`, `max_output_tokens` and the approval fields `sandbox_permissions`, `justification` and `prefix_rule`; `write_stdin` with `session_id`, `chars`, `yield_time_ms`, `max_output_tokens`, `sandbox_permissions` and `justification`; `kill_process` with shorter text; and the short `FileRead` and `system.searchTools` schemas. Starting, polling or stopping a shell process therefore keeps the tool catalog stable for prompt caching. The fields the compact schemas leave out (`tty`, `login`, `shell`, `detach`, `additional_permissions`, PDF `pages`, `dense_line_numbers` and the search filters) are still accepted. Selecting `exec_command`, `write_stdin`, `kill_process`, `FileRead` or `system.searchTools` through `system.searchTools`, or a sandbox notice that advises escalation, switches the session once to the full core schemas. The switch is saved with the conversation when it happens, so a resumed or restarted session keeps the catalog it last sent, also after a crash in the turn that switched; a Light sub-agent starts from its parent's catalog and switches on its own selections and notices. Disabled tools stay disabled, and execution permissions are unchanged. Loading a genuinely new tool can still change the catalog and incur a cold cache boundary.
 
@@ -113,7 +121,9 @@ The standalone Search/Fetch settings below retain their meanings.
 Mixed server and local tools require thinking mode. The transcript shows server steps and
 cited sources, and subsequent native requests replay the signed provider blocks unchanged.
 Search history does not preserve earlier thinking; URL pages survive through their signatures.
-Tool fees are $0.00075 per billed query, image search or fetched page, added to token estimates.
+Since [November 18, 2026](https://api-docs.deepseek.com/quick_start/pricing/),
+these server tools incur only token charges. The `webSearchRequests` field
+records operation counts for display. The standalone APIs below keep their per-call fees.
 App tools have a per-step output cap, so hard token or dollar budget admission rejects them.
 See the [dated API contract and live findings](../models/deepseek-app-tools-2026-11.md).
 
@@ -122,9 +132,8 @@ See the [dated API contract and live findings](../models/deepseek-app-tools-2026
 In a `deepseek` session the WebSearch tool searches through DeepSeek's Search
 API (`POST /v1/tools/search`, DeepSeek's own engine) with the session's key.
 The API takes no model, so it serves `deepseek-flash` and `deepseek-v4-pro`
-alike. DeepSeek's other search route, the Responses API `web_search` tool, is
-ignored on `deepseek-flash`, and Chat Completions has no search tool, so AgenC
-does not use them.
+alike. The Responses API's `web_search` tool works only on Pro. The optional
+Chat Completions web tools above use separate names.
 
 A search runs only when the model calls WebSearch. The request carries the
 model's query and a result count, nothing else from the conversation. The
