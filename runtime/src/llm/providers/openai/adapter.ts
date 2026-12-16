@@ -993,6 +993,18 @@ function mapMetaStreamFailure(errorBody: unknown, hasOutput: boolean, fallbackMe
   return mapOpenAIStreamError({ providerName: "meta", errorBody, fallbackMessage: message });
 }
 
+// Only settle a failed DeepSeek call from terminal, usable token counters.
+// A missing or malformed usage object must keep the normal throw path.
+function deepSeekErrorUsage(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const usage = value as Record<string, unknown>;
+  const { prompt_tokens: input, completion_tokens: output, total_tokens: total } = usage;
+  if (typeof input !== "number" || !Number.isSafeInteger(input) || input < 0 ||
+      typeof output !== "number" || !Number.isSafeInteger(output) || output < 0 ||
+      !Number.isSafeInteger(input + output) || (total !== undefined && total !== input + output)) return undefined;
+  return usage;
+}
+
 function openAIStreamFallbackCandidate(
   errorBody: unknown,
   fallbackMessage: string,
@@ -1122,6 +1134,7 @@ export class OpenAIProvider implements LLMProvider {
     error: unknown,
     consecutiveFailures: number,
     model: string = this.config.model,
+    deferTrigger = false,
   ): ProviderFallbackDecision | null {
     if (isProviderFundsFailure(this.name, error)) return null;
     if (!this.config.providerFallback) return null;
@@ -1131,7 +1144,7 @@ export class OpenAIProvider implements LLMProvider {
       error,
       consecutiveFailures,
     });
-    if (decision.kind === "trigger") {
+    if (decision.kind === "trigger" && !deferTrigger) {
       throw decision.error;
     }
     return decision;
@@ -1333,7 +1346,16 @@ export class OpenAIProvider implements LLMProvider {
           maxTokenField: this.resolveChatCompletionsMaxTokenField(model),
           providerCapabilityHints,
           toolCallIdNamespace: headers?.["Idempotency-Key"],
-        }, { responseHeaders: response.headers });
+        }, {
+          responseHeaders: response.headers,
+          mapDeepSeekError: errorBody => {
+            const error = mapOpenAIStreamError({
+              providerName: this.name, errorBody, fallbackMessage: "DeepSeek failed to generate a complete response.",
+            });
+            if (this.config.apiKey) error.message = error.message.replaceAll(this.config.apiKey, "[redacted]");
+            return error;
+          },
+        });
       }, { singleWireAttempt: options?.singleWireAttempt, openAiAuthRetryAttempt: openAiAuthRetryAttemptOf(options), signal: options?.signal });
     } catch (error) {
       if (isFallbackTriggeredError(error)) {
@@ -2725,41 +2747,31 @@ export class OpenAIProvider implements LLMProvider {
             errorBody: chunk.error,
             fallbackMessage: OPENAI_STREAM_FAILED_MESSAGE,
           });
-          const errorUsage = chunk.usage && typeof chunk.usage === "object" && !Array.isArray(chunk.usage)
-            ? chunk.usage as Record<string, unknown> : undefined;
-          if (this.name === "deepseek" && (errorUsage !== undefined || sawTerminalUsage)) {
-            // An error can follow the final choice. Keep its terminal counters,
-            // suppress any calls and surface the error after usage settles.
-            if (errorUsage !== undefined) usage = sawTerminalUsage ? { ...usage, ...errorUsage } : errorUsage;
+          const terminalUsage = this.name === "deepseek" && sawTerminalUsage ? deepSeekErrorUsage(usage) : undefined;
+          const errorUsage = this.name === "deepseek" ? deepSeekErrorUsage(chunk.usage) : undefined;
+          const billed = errorUsage !== undefined || terminalUsage !== undefined;
+          const fallback = !isProviderFundsFailure(this.name, streamError) &&
+            content.length === 0 && toolCallAccumulator.size === 0
+            ? this.evaluateConfiguredFallback(
+                openAIStreamFallbackCandidate(chunk.error, OPENAI_STREAM_FAILED_MESSAGE),
+                consecutiveFallbackFailures, requestModel, billed,
+              )
+            : null;
+          if (billed) {
+            // Settle this attempt first. Only the turn loop can admit a new call.
+            usage = { ...terminalUsage, ...errorUsage };
             sawTerminalUsage = true;
             sawFinishReason = true;
             rawFinishReasons.clear();
             rawFinishReasons.add("error");
             finishReason = "error";
-            deepSeekStreamError = streamError;
+            deepSeekStreamError = fallback?.kind === "trigger" ? fallback.error : streamError;
             break;
           }
-          if (!isProviderFundsFailure(this.name, streamError) &&
-            content.length === 0 && toolCallAccumulator.size === 0) {
-            const fallbackDecision = this.evaluateConfiguredFallback(
-              openAIStreamFallbackCandidate(
-                chunk.error,
-                OPENAI_STREAM_FAILED_MESSAGE,
-              ),
-              consecutiveFallbackFailures,
-              requestModel,
-            );
-            if (
-              options?.singleWireAttempt !== true &&
-              fallbackDecision?.kind === "wait" &&
-              await this.waitForConfiguredFallbackRetry(
-                fallbackDecision,
-                options?.signal,
-              )
-            ) {
-              consecutiveFallbackFailures = fallbackDecision.consecutiveFailures;
-              continue chatStreamAttempts;
-            }
+          if (options?.singleWireAttempt !== true && fallback?.kind === "wait" &&
+              await this.waitForConfiguredFallbackRetry(fallback, options?.signal)) {
+            consecutiveFallbackFailures = fallback.consecutiveFailures;
+            continue chatStreamAttempts;
           }
           consecutiveFallbackFailures = 0;
           throw streamError;
