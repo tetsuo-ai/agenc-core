@@ -1123,6 +1123,7 @@ export function parseChatCompletionsResponse(
     readonly discardedReasoningContent?: boolean;
     readonly conflictingReasoningModel?: boolean;
     readonly responseHeaders?: Headers;
+    readonly mapDeepSeekError?: (errorBody: object) => Error;
   },
 ): LLMResponse {
   let historyIds: ReadonlySet<string> | undefined;
@@ -1173,7 +1174,8 @@ export function parseChatCompletionsResponse(
   const deepSeekError = isDeepSeekInterruption(provider, choice.finish_reason)
     ? new LLMStreamTruncatedError("deepseek", `DeepSeek interrupted generation (${choice.finish_reason}).`)
     : provider === "deepseek" && response.error !== null && typeof response.error === "object"
-      ? new Error("DeepSeek failed to generate a complete response.") : undefined;
+      ? reconstruction?.mapDeepSeekError?.(response.error) ?? new Error("DeepSeek failed to generate a complete response.")
+      : undefined;
   const finishReason = deepSeekError !== undefined ? "error" : normalizeFinishReason(choice.finish_reason);
   if (
     deepSeekError === undefined &&
