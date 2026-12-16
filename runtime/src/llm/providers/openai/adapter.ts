@@ -3027,7 +3027,8 @@ export class OpenAIProvider implements LLMProvider {
           rawFinishReasons.size > 1 ||
           (toolCallAccumulator.size > 0 &&
             !cutOffByOutputLimit &&
-            !(this.name === "deepseek" && finishReason === "error") &&
+            deepSeekStreamError === undefined &&
+            !isDeepSeekInterruption(this.name, rawFinishReasons.values().next().value) &&
             (streamCapabilityHints.rejectsPartialToolCalls === true ||
               finishReason === "stop" ||
               finishReason === "tool_calls") &&

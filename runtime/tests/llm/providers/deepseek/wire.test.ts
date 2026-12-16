@@ -162,4 +162,12 @@ describe("DeepSeek 1214", () => {
     }
     expect(onChunk).not.toHaveBeenCalledWith(expect.objectContaining({ toolCalls: expect.anything() }));
   });
+
+  test.each(["error", "network_error", "pause_turn"])("rejects a partial call with undocumented finish %s", async reason => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(sseResponse([
+      frame({ tool_calls: [start(0)] }), frame({}, reason), "data: [DONE]\n\n",
+    ]));
+    const provider = new DeepSeekProvider({ apiKey: "test-only", model, fetchImpl, tools: [ECHO_TOOL] });
+    await expect(provider.chatStream(messages, () => {})).rejects.toThrow("without finish_reason=tool_calls");
+  });
 });
