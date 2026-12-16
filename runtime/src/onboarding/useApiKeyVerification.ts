@@ -308,8 +308,9 @@ export function useApiKeyVerification(
  * URL used to verify a provider API key. This is the models listing for
  * most providers. Where the models listing is public (it returns 200 for any
  * Authorization header, verified live), an authenticated endpoint is used
- * instead: OpenRouter's key-info `/auth/key` and Venice's
- * `/api_keys/rate_limits` (both answer 401 to a wrong key).
+ * instead: OpenRouter's key-info `/auth/key`, Venice's
+ * `/api_keys/rate_limits` and TrustedRouter's `/key` (all answer 401 to a
+ * wrong key).
  */
 export function providerVerificationUrl(
   provider: GenericApiKeyVerificationProvider,
@@ -321,6 +322,9 @@ export function providerVerificationUrl(
   }
   if (provider === "venice" && !/\/api_keys\/rate_limits$/i.test(trimmed)) {
     return `${trimmed}/api_keys/rate_limits`;
+  }
+  if (provider === "trustedrouter" && !/\/key$/i.test(trimmed)) {
+    return `${trimmed}/key`;
   }
   if (trimmed.endsWith("/models")) return trimmed;
   if (/\/(?:v\d+(?:beta)?|api\/v\d+)$/i.test(trimmed)) {

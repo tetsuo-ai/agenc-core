@@ -103,6 +103,11 @@ export const PROVIDER_RETENTION: Readonly<Record<BuiltInProviderSlug, ProviderRe
     summary: "abliteration.ai processes prompts in memory and never stores them.",
     docs: ["https://abliteration.ai/data-handling"],
   }),
+  trustedrouter: facts({
+    retention: "account-level",
+    summary: "TrustedRouter passes each request to an upstream host that applies its own retention. Zero-retention routes are chosen by model or preset, which AgenC does not check.",
+    docs: ["https://trustedrouter.com/who-can-see-your-data"],
+  }),
   groq: facts({
     retention: "account-level",
     summary: "Groq keeps no inference data by default but may log it up to 30 days for troubleshooting or abuse. ZDR is a switch in Data Controls.",
