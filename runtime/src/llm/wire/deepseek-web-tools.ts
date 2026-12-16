@@ -99,7 +99,7 @@ export function renderDeepSeekWebResponse(message: DeepSeekWebReplay): string {
   ].filter(Boolean).join("\n\n");
 }
 
-/** Server operation counts describe tool use. The model bills tokens for the results. */
+/** These are billed units, not result-block/display counters. Fetches have the same tariff. */
 export function deepSeekWebUsage(usage: Record<string, unknown>): { count: number; evidence: LLMProviderEvidence["serverSideToolUsage"] } | undefined {
   if (!isRecord(usage.server_tool_use)) return undefined;
   const evidence = ["tool_search", "tool_fetch", "tool_image_search"].flatMap(category => {

@@ -1375,6 +1375,9 @@ export function parseChatCompletionsResponse(
   const generationCompleted = finishReason === "stop";
 
   const webMessage = decodeDeepSeekWebReplay(webReplay);
+  // The tariff comment on deepSeekWebUsage predates 2026-11-18. Treat the
+  // returned values as operation counts. Server tools cost tokens only.
+  // https://api-docs.deepseek.com/quick_start/pricing/
   const webUsage = nativeAppResponse ? deepSeekWebUsage(usageRecord) : undefined;
   return {
     content: webMessage !== undefined
