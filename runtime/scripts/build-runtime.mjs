@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, transform } from "esbuild";
+import { inspectLinuxBroker } from "./linux-broker-elf.mjs";
 import { verifyFreshStateSchemaSources } from "./fresh-state-schema-artifact.mjs";
 
 const require = createRequire(import.meta.url);
@@ -174,6 +175,7 @@ async function main() {
   ensureSdkWorkspaceBuilt();
   const config = normalizeConfig(await loadConfig());
   await runBundle(config);
+  if (process.platform === "linux") inspectLinuxBroker(resolve(distDir, "agenc-landlock-run"), "2.28");
   const nativeBuild = spawnSync(
     process.execPath,
     [resolve(distDir, "bin/prepare-peer-credentials.js"), "--build"],

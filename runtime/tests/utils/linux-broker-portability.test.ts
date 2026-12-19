@@ -41,6 +41,13 @@ describe("portable broker ABI and hardening admission", () => {
 });
 
 describe.runIf(process.platform === "linux" && process.arch === "x64")("portable compiler isolation", () => {
+  it("rejects a supposed static PIE with a loader or a shared dependency", () => {
+    const linked = elf.split("Version needs section")[0].replace("UND __stack_chk_fail@GLIBC_2.4", "42 __stack_chk_fail");
+    expect(assertLinuxBrokerElf(linked, "2.28").minimumGlibc).toBeNull();
+    for (const tag of ["INTERP", "(NEEDED)", "Version needs section"]) {
+      expect(() => assertLinuxBrokerElf(linked + tag, "2.28")).toThrow("inspectable GLIBC");
+    }
+  });
   it("pins the offline baseline builder, current UID and read-only sources", () => {
     vi.stubEnv("CC", "/untrusted/compiler");
     const args = portableBrokerDockerArgs("/runtime", "/output");
@@ -80,7 +87,7 @@ describe.runIf(process.platform === "linux" && process.arch === "x64")("portable
     buildLinuxProcessBroker(resolve(import.meta.dirname, "../.."), output);
     const broker = join(output, "agenc-process-broker");
     expect(childProcess.execFileSync(broker, ["--describe-protocol-v3"], { encoding: "utf8" })).toContain("sealed-static-init-ro-artifact-v1");
-    expect(inspectLinuxBroker(broker, "9.0")).toMatchObject({ pie: true, fullRelro: true, nxStack: true, stackProtection: true });
+    expect(inspectLinuxBroker(broker, "2.28")).toMatchObject({ minimumGlibc: null, pie: true, fullRelro: true, nxStack: true, stackProtection: true });
     expect(statSync(broker).mode & 0o777).toBe(0o755);
     expect(readFileSync(join(output, "agenc-namespace-init-entry"), "utf8")).toBe("AGENC_NAMESPACE_INIT_ENTRY_V1\n");
   }, 30_000);

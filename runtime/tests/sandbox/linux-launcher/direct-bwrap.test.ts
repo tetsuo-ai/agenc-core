@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consumeDirectBwrapPlan, prepareDirectBwrapPlan, prepareDirectBwrapV3Plan, type PreparedDirectBwrap } from "../../../src/sandbox/linux-launcher/direct-bwrap.js";
+import { prepareBoundReadOnlyBwrapLaunch } from "../../../src/sandbox/linux-launcher/bound-bwrap.js";
+import { prepareSessionBwrapPlan, consumeDirectBwrapPlan, prepareDirectBwrapPlan, prepareDirectBwrapV3Plan, type PreparedDirectBwrap } from "../../../src/sandbox/linux-launcher/direct-bwrap.js";
 import * as platform from "../../../src/sandbox/linux-launcher/direct-bwrap-platform.js";
 import * as legacy from "../../../src/sandbox/linux-launcher/linux-run-main.js";
 import * as launcher from "../../../src/sandbox/linux-launcher/launcher.js";
@@ -50,6 +51,68 @@ function decode(payload: Buffer) {
 }
 
 describe.runIf(process.platform === "linux")("guarded immutable direct bwrap planning", () => {
+  it.each(["direct", "session", "bound"])("keeps private Node libraries out of the %s plan", kind => {
+    const original = process.execPath;
+    const node = path.join(root, ".agenc-node/bin/node");
+    fs.mkdirSync(path.dirname(node), { recursive: true });
+    fs.symlinkSync(original, node);
+    process.execPath = node;
+    try {
+      const f = fixture();
+      vi.spyOn(launcher, "findSystemBubblewrapInPath").mockReturnValue(original);
+      vi.spyOn(launcher, "probeBubblewrapCapabilities").mockReturnValue({ supportsArgv0: true, supportsBindFd: true });
+      const planEnv = (extra: Record<string, string>) => {
+        const env = { ...f.env, ...extra };
+        if (kind === "bound") {
+          const args = [f.args[0]!, "--inherited-readonly-command-cwd", ...f.args.slice(5)];
+          return prepareBoundReadOnlyBwrapLaunch({ program: node, args, directory: f.cwd, env })?.launch.env;
+        }
+        const prepared = (kind === "session" ? prepareSessionBwrapPlan : prepareDirectBwrapV3Plan)({ ...f, env, monitorProtectedCreates: true });
+        if (!prepared) return undefined;
+        const plan = consumeDirectBwrapPlan(prepared);
+        try { return kind === "session" ? plan.sessionSandbox?.env : decode(plan.payload).env; }
+        finally { plan.dispose(); }
+      };
+      const lib = path.join(root, ".agenc-node/lib");
+      const clean = planEnv({});
+      expect(clean).toEqual({ ...f.env, AGENC_LINUX_SANDBOX_ACTIVE: "1" });
+      expect(planEnv({ LD_LIBRARY_PATH: lib })).toEqual(clean);
+      expect(planEnv({ LD_LIBRARY_PATH: lib + ":/other" })).toBeUndefined();
+      expect(planEnv({ LD_LIBRARY_PATH: lib, LD_PRELOAD: "/other" })).toBeUndefined();
+      expect(planEnv({ LD_LIBRARY_PATH: lib, GCONV_PATH: "/other" })).toBeUndefined();
+    } finally { process.execPath = original; }
+  });
+
+  it.each([true, false])("keeps the private library out of bubblewrap on the Node route (native %s)", async native => {
+    const f = fixture();
+    const original = process.execPath;
+    const library = path.join(root, ".agenc-node/lib");
+    fs.mkdirSync(library, { recursive: true });
+    const node = path.join(root, ".agenc-node/bin/node");
+    fs.mkdirSync(path.dirname(node), { recursive: true });
+    fs.symlinkSync(original, node);
+    process.execPath = node;
+    try {
+      const spawn = vi.spyOn(launcher, "spawnBubblewrap").mockImplementation(() => {
+        const child = Object.assign(new EventEmitter(), { kill: vi.fn() });
+        queueMicrotask(() => child.emit("exit", 0, null));
+        return { child: child as never, cleanup() {} };
+      });
+      expect(await legacy.runLinuxSandboxMain(f.args.slice(1), {
+        env: { ...f.env, LD_LIBRARY_PATH: library }, isNativeExecutable: () => native,
+        selfCommand: [node, path.join(runtime, "dist/sandbox/linux-launcher/main.js")],
+        preferredLauncher: () => ({ program: original, supportsArgv0: true }),
+      })).toBe(0);
+      const call = spawn.mock.calls.at(-1)!;
+      expect(call[2].env).not.toHaveProperty("LD_LIBRARY_PATH");
+      if (native) expect(call[1]).not.toContain(library);
+      else {
+        expect(call[1].slice(0, 3)).toEqual(["--setenv", "LD_LIBRARY_PATH", library]);
+        expect(call[1].some((arg, i) => arg === "--ro-bind" && call[1][i + 1] === library)).toBe(true);
+      }
+    } finally { process.execPath = original; }
+  });
+
   it("keeps local-only BPF and network isolation in the direct launcher", () => {
     const f = fixture();
     f.args.splice(1, 0, "--allow-local-binding");

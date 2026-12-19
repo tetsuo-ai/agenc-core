@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bundledNodeLibraries,
   isSandboxLauncherInjectionKey,
   sanitizeSandboxLauncherEnvironment,
 } from "../../src/sandbox/launcher-environment.js";
@@ -70,4 +71,24 @@ describe("sanitizeSandboxLauncherEnvironment", () => {
       expect(isSandboxLauncherInjectionKey(`${prefix}DEBUG`)).toBe(true);
     }
   });
+});
+
+it("derives private Node libraries from the packaged executable alone", () => {
+  expect(bundledNodeLibraries("/opt/app/.agenc-node/bin/node")).toEqual({
+    LD_LIBRARY_PATH: "/opt/app/.agenc-node/lib",
+  });
+  expect(bundledNodeLibraries("/usr/bin/node")).toEqual({});
+  expect(bundledNodeLibraries("/tmp/a:b/.agenc-node/bin/node")).toEqual({});
+});
+
+it("removes only Core's private library path from user command environments", async () => {
+  const { buildScrubbedSpawnEnv } = await import("../../src/unified-exec/scrub-env.js");
+  const original = process.execPath;
+  try {
+    process.execPath = "/opt/app/.agenc-node/bin/node";
+    const env = { PATH: "/bin", LD_LIBRARY_PATH: "/opt/app/.agenc-node/lib" };
+    expect(buildScrubbedSpawnEnv(undefined, env)).toEqual({ PATH: "/bin" });
+    expect(buildScrubbedSpawnEnv(env, {})).toEqual({ PATH: "/bin" });
+    expect(buildScrubbedSpawnEnv({ LD_LIBRARY_PATH: "/other" }, env).LD_LIBRARY_PATH).toBe("/other");
+  } finally { process.execPath = original; }
 });

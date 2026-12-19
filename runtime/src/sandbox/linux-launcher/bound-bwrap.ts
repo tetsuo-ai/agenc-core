@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hasFullDiskReadAccess, permissionProfileToRuntimePermissions, restrictedFileSystemPolicy } from "../engine/policy.js";
-import { sanitizeSandboxLauncherEnvironment } from "../launcher-environment.js";
+import { sanitizeSandboxLauncherEnvironment, withoutBundledNodeLibraries } from "../launcher-environment.js";
 import { createBwrapCommandArgs } from "./bwrap.js";
 import { bubblewrapCapabilityContext, capabilityDigest } from "./capability-hint.js";
 import { parseLinuxSandboxLauncherArgs } from "./cli.js";
@@ -95,7 +95,7 @@ export function prepareBoundReadOnlyBwrapLaunch(input: {
         ripgrep === undefined || !path.isAbsolute(ripgrep) || !isNativeElfExecutable(ripgrep)) return undefined;
     // The launcher runs with exactly this environment; it must already be the
     // sanitized launcher environment it would compute.
-    const env = { ...input.env };
+    const env = withoutBundledNodeLibraries({ ...input.env });
     if (capabilityDigest(env) !== capabilityDigest(sanitizeSandboxLauncherEnvironment(env))) return undefined;
     const permissions = permissionProfileToRuntimePermissions(options.permissionProfile);
     const bound = options.boundReadOnlyCwd;

@@ -72,3 +72,23 @@ test.skipIf(process.platform !== "linux")("refuses a planned launch whose progra
     await expect(capability.runRipgrep(search)).rejects.toThrow(/sandbox launcher changed/u);
   } finally { await capability.dispose(); }
 });
+
+test.skipIf(process.platform !== "linux")("only the private Node helper gets its library during a bound search", async () => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const original = process.execPath;
+  const node = join(root, ".agenc-node/bin/node");
+  await mkdir(join(root, ".agenc-node/bin"), { recursive: true });
+  await writeFile(node, `#!/bin/sh
+[ "$LD_LIBRARY_PATH" = "${root}/.agenc-node/lib" ] || exit 126
+exec "${original}" "$@"
+`, { mode: 0o700 });
+  plan('test -z "$LD_LIBRARY_PATH" && echo clean');
+  process.execPath = node;
+  try {
+    const capability = await bindWorkspaceDirectoryReadCapability(root);
+    try {
+      const result = await capability.runRipgrep(search);
+      expect(result.stdout.toString()).toBe("clean\n");
+    } finally { await capability.dispose(); }
+  } finally { process.execPath = original; }
+});

@@ -28,6 +28,22 @@ describe("session sandbox startup probes", () => {
     } finally { await sandbox.close(); }
   });
 
+  it("leaves private Node libraries out of the session input and probe", async () => {
+    const original = process.execPath;
+    const sandbox = new SessionSandbox();
+    try {
+      process.execPath = "/opt/app/.agenc-node/bin/node";
+      const env = { PATH: "/bin", LD_LIBRARY_PATH: "/opt/app/.agenc-node/lib" };
+      const input = { program: process.execPath, args: ["launcher", "--", "/bin/true"], cwd: process.cwd(), env };
+      const probe = vi.spyOn(probes, "prepareLinuxSandboxProbeHint").mockReturnValue(undefined);
+      const prepare = vi.spyOn(direct, "prepareSessionBwrapPlan").mockReturnValue(undefined);
+      await sandbox.spawn(input, () => {});
+      expect(probe).toHaveBeenCalledWith(input.args, input.cwd, { PATH: "/bin" });
+      expect(prepare.mock.calls[0]?.[0].env).toEqual({ PATH: "/bin" });
+      expect(input.env.LD_LIBRARY_PATH).toBe("/opt/app/.agenc-node/lib");
+    } finally { process.execPath = original; await sandbox.close(); }
+  });
+
   it("keeps the ordinary planner on a cache miss", async () => {
     const input = { program: process.execPath, args: ["launcher", "--", "/bin/true"], cwd: process.cwd(), env: {} };
     vi.spyOn(probes, "prepareLinuxSandboxProbeHint").mockReturnValue(undefined);

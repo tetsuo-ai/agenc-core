@@ -1,3 +1,4 @@
+import { inPipeSession } from "../utils/pipe-session.js";
 import { isBuiltInCommandName } from "../commands/builtin-command-names.js";
 import "../bootstrap/node-env.js";
 import { readDaemonDisconnectEvidence } from "../app-server/daemon-disconnect-evidence.js";
@@ -1009,6 +1010,8 @@ export async function awaitDaemonOneShotRun(params: {
   // arriving through the `message.stream` RPC result can still be retried.
   let lastFailureCode: string | undefined;
   try {
+    // Stream callbacks can arrive on the transport's async context.
+    const pipeClient = inPipeSession();
     const deniedPermissionRequestIds = new Set<string>();
     const code = await new Promise<number>((resolve, reject) => {
       let settled = false;
@@ -1169,7 +1172,9 @@ export async function awaitDaemonOneShotRun(params: {
           (finalStatus.code === 0 && deniedPermissionRequestIds.size > 0) ||
           finalStatus.approvalDenied === true
         ) {
-          io.stderr.write(`${ONE_SHOT_TOOL_DENIED_MARKER}\n`);
+          io.stderr.write(pipeClient
+            ? "Use the page or --terminal to approve this action.\n"
+            : `${ONE_SHOT_TOOL_DENIED_MARKER}\n`);
           await writeFinalResult({
             exitCode: ONE_SHOT_TOOL_DENIED_EXIT_CODE,
             finalMessage,

@@ -7,6 +7,7 @@
  * the same way so a leaked key cannot be reintroduced via options.env.
  */
 
+import { withoutBundledNodeLibraries } from "../sandbox/launcher-environment.js";
 import { userRuntimeEnvironment } from "../utils/runtimeEnvironment.js";
 
 export { isSecretEnvKey } from "../utils/secretEnv.js";
@@ -31,7 +32,7 @@ function scrubSecrets(
     if (isSecretEnvKey(key)) continue;
     out[key] = value;
   }
-  return out;
+  return withoutBundledNodeLibraries(out);
 }
 
 /**

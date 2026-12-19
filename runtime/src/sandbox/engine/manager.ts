@@ -54,7 +54,7 @@ import {
   newWorkspaceWritePolicy,
   type SandboxPolicy as CompatibilitySandboxPolicy,
 } from "../../permissions/sandbox.js";
-import { sanitizeSandboxLauncherEnvironment } from "../launcher-environment.js";
+import { bundledNodeLibraries, sanitizeSandboxLauncherEnvironment } from "../launcher-environment.js";
 import { readBoundReadOnlyCwdCapability } from "../bound-readonly-cwd.js";
 import { narrowBoundReadOnlyProfile } from "./bound-readonly-profile.js";
 
@@ -248,7 +248,10 @@ export class SandboxManager {
       cwd: request.command.cwd,
       env: request.sandbox === "none"
         ? request.command.env
-        : sanitizeSandboxLauncherEnvironment(request.command.env),
+        : {
+            ...sanitizeSandboxLauncherEnvironment(request.command.env),
+            ...(request.sandbox === "linux_seccomp" ? bundledNodeLibraries(command[0]) : {}),
+          },
       ...(request.network !== undefined ? { network: request.network } : {}),
       sandbox: request.sandbox,
       windowsSandboxLevel: request.windowsSandboxLevel,

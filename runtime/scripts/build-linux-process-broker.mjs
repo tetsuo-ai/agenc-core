@@ -76,7 +76,7 @@ export function buildLinuxProcessBroker(runtimeRoot, outputRoot = resolve(runtim
         ...compatibilityArgs,
         '-O2',
         '-fPIE',
-        '-pie',
+        '-static-pie',
         '-std=c11',
         '-Wall',
         '-Wextra',
@@ -106,6 +106,7 @@ export function buildLinuxProcessBroker(runtimeRoot, outputRoot = resolve(runtim
           (result.stderr ? `\n${result.stderr.trim()}` : ''),
       );
     }
+    inspectLinuxBroker(processBrokerDist, "2.28");
     chmodSync(processBrokerDist, 0o755);
     writeFileSync(resolve(outputRoot, 'agenc-namespace-init-entry'),
       'AGENC_NAMESPACE_INIT_ENTRY_V1\n', { mode: 0o644 });

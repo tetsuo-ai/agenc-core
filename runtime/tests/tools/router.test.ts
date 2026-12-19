@@ -1699,3 +1699,48 @@ describe("live-effect gate refusals through the router (#2501)", () => {
     });
   });
 });
+
+test.each(["pipes", "cli", "bypass", "without isolation"])("requires a fresh human decision even for a preallowed command (%s)", async kind => {
+  const { withPipeSession } = await import("../../src/utils/pipe-session.js");
+  const isolated = kind !== "without isolation";
+  const execute = vi.fn(async () => ({ content: "ran" }));
+  const router = new ToolRouter([{
+    tool: { name: "exec_command", description: "", inputSchema: {}, execute },
+    supportsParallelToolCalls: false,
+  }]);
+  const request = vi.fn(async () => ({ kind: "denied" as const }));
+  const session = {
+    eventLog: new EventLog(),
+    permissionModeRegistry: { current: () => ({ mode: !isolated || kind === "bypass" ? "bypassPermissions" : "default" }) },
+    services: {
+      admissionRequired: false, runtimeOptions: TEST_RUNTIME_OPTIONS,
+      sandboxExecutionBroker: { commandLineSession: isolated && kind !== "pipes", status: () => ({
+        kind: "unavailable", platform: "linux", mode: "workspace_write", helperPath: "/opt/agenc-linux-sandbox",
+        ...(isolated ? { landlockPolicyRefusal: "protected metadata" } : {}),
+      }) },
+    },
+  };
+  const run = (deny = false) => router.dispatchModelToolCall(
+    { id: "cmd", name: "exec_command", arguments: JSON.stringify({ cmd: isolated ? "touch output" : "uname -s" }) },
+    {
+      session: session as never, turn: { subId: "turn", cwd: process.cwd() } as never,
+      tracker: { appendFileDiff() {}, snapshot: () => [], clear() {} },
+      approvalPolicy: "on_request", sandboxMode: "workspace_write",
+      approvalResolver: { request }, canUseTool: async () => deny
+        ? { behavior: "deny", message: "blocked by rule" }
+        : { behavior: "allow" },
+      permissionContext: {} as never,
+    },
+  );
+  if (!isolated) {
+    const blocked = await withPipeSession(() => {}, () => run(true));
+    expect(blocked.isError).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  }
+  await (!isolated || kind === "pipes" ? withPipeSession(() => {}, run) : run());
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    requiresUserInteraction: true, runsWithoutSandbox: true, retryReason: expect.stringMatching(/outside the sandbox/),
+  }));
+  expect(execute).not.toHaveBeenCalled();
+});

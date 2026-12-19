@@ -828,7 +828,8 @@ export async function orchestrateToolCall<T>(
       ?? (typeof opts.approvalArgs?.justification === "string" ? opts.approvalArgs.justification : undefined),
     approvalPolicy: effectiveApprovalPolicy,
     granular: opts.granular,
-    bypassPermissions: isBypassPermissionsMode,
+    // A host-required prompt for running outside the sandbox needs its own decision.
+    bypassPermissions: isBypassPermissionsMode && opts.approvalCtx.runsWithoutSandbox !== true,
   });
   const execPolicyAction = evaluateLocalShellExecPolicyAction({
     policy: opts.execPolicy,

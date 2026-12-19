@@ -1,3 +1,4 @@
+import { bundledNodeLibraries } from "../sandbox/launcher-environment.js";
 import { sessionProcessBoundaries } from "./session-process-boundary.js";
 import { attachProtectedCreateMonitor, startProtectedCreateMonitor } from "../sandbox/linux-launcher/protected-create-monitor.js";
 import {
@@ -912,7 +913,7 @@ export function spawnContainedProcess(
     }
     child = spawn(process.execPath, ["-e", POSIX_PROCESS_GATE_SCRIPT], {
       cwd: options.cwd,
-      env: trustedPosixBootstrapEnvironment(),
+      env: trustedPosixBootstrapEnvironment(bundledNodeLibraries()),
       stdio: ["pipe", "pipe", "pipe", "pipe"],
       detached: true,
       windowsHide: true,
@@ -1445,6 +1446,7 @@ function launchPosixOwnerWatchdog(
       // fail() then reported the never-run command as SIGKILLed.
       cwd: "/",
       env: trustedPosixBootstrapEnvironment({
+        ...bundledNodeLibraries(),
         AGENC_PROCESS_WATCHDOG_CONFIG: config,
       }),
       stdio: ["ignore", "ignore", "ignore", "pipe"],
@@ -1567,7 +1569,7 @@ export function prepareContainedProcessLaunch(cwd: string): void {
   try {
     child = spawn(process.execPath, ["-e", POSIX_PROCESS_GATE_SCRIPT], {
       cwd,
-      env: trustedPosixBootstrapEnvironment(),
+      env: trustedPosixBootstrapEnvironment(bundledNodeLibraries()),
       stdio: ["pipe", "pipe", "pipe", "pipe"],
       detached: true,
       windowsHide: true,
@@ -1593,6 +1595,7 @@ export function prepareContainedProcessLaunch(cwd: string): void {
     watchdog = spawn(process.execPath, ["-e", POSIX_OWNER_WATCHDOG_SCRIPT], {
       cwd: "/",
       env: trustedPosixBootstrapEnvironment({
+        ...bundledNodeLibraries(),
         AGENC_PROCESS_WATCHDOG_CONFIG: Buffer.from(
           JSON.stringify({ ownerPid: process.pid, rootPid, awaitRelease: true }),
           "utf8",
