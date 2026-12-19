@@ -496,7 +496,10 @@ async function inspectLinuxAgenCDaemonProcessWithTracker(
               candidateBasename === "agenc")) &&
           argv[index + 1] === "daemon" &&
           argv[index + 2] === "start" &&
-          argv[index + 3] === "--foreground"
+          argv[index + 3] === "--foreground" &&
+          // Pipe owners have no legacy releases. Their lifetime lock and
+          // sidecar cover them, even under a supervisor with a copy of argv.
+          argv[index + 4] !== "--stdio"
         );
       })
     ) {

@@ -262,7 +262,7 @@ export type AgenCDaemonCliAction =
 
 
 export type AgenCDaemonCliCommand =
-  | { readonly kind: "command"; readonly action: AgenCDaemonCliAction }
+  | { readonly kind: "command"; readonly action: AgenCDaemonCliAction; readonly stdio?: true }
   | {
       /** `restart --when-idle`: now when idle, otherwise once it is idle. */
       readonly kind: "restart-when-idle";
@@ -344,6 +344,7 @@ export interface RunAgenCDaemonCliOptions {
    * that run the daemon inside their own process leave it unset.
    */
   readonly enterDaemonHome?: boolean;
+  readonly pipeStartupWarning?: string;
   readonly signalProcess?: AgenCSignalProcess;
   readonly beforeDaemonReady?: () => void | Promise<void>;
   /** @internal Reload/shutdown interposition contract-test seam. */
@@ -984,11 +985,12 @@ export function safeStringifyLogArg(arg: unknown): string {
 export function formatAgenCDaemonCliHelpText(): string {
   return [
     "Usage: agenc daemon <start|stop|status|reload|restart|install-service>",
-    "       agenc daemon start --foreground",
+    "       agenc daemon start --foreground [--stdio]",
     "",
     "Commands:",
     "  start                 Start the local AgenC daemon",
     "  start --foreground    Run the daemon in the current process",
+    "  start --foreground --stdio  Run Core for one app over pipes",
     "  stop                  Stop the local AgenC daemon",
     "  status                Show local AgenC daemon status",
     "  reload                Reload daemon configuration in place",
@@ -1118,6 +1120,9 @@ export function parseAgenCDaemonCliArgs(
     action === "restart"
   ) {
     if (action === "start" && extra[0] === "--foreground") {
+      if (extra.length === 2 && extra[1] === "--stdio") {
+        return { kind: "command", action: "run", stdio: true };
+      }
       if (extra.length === 1) {
         return { kind: "command", action: "run" };
       }
@@ -1181,6 +1186,13 @@ export async function runAgenCDaemonCli(
         },
       });
     case "command":
+      if (command.action === "run" && command.stdio) {
+        const { withForegroundStdio } = await import("./transport/foreground-stdio.js");
+        return withForegroundStdio(io, (stdio, log) => {
+          if (options.pipeStartupWarning) log.stderr.write(options.pipeStartupWarning);
+          return runAgenCDaemonForeground(host, log, { ...options, stdio });
+        });
+      }
       return runAgenCDaemonAction(command.action, host, io, options);
     case "restart-when-idle": {
       const { runAgenCDaemonRestartWhenIdleCli } = await import(
@@ -1337,6 +1349,7 @@ export type UntrackedAgenCDaemonSingleton =
 export async function discoverUntrackedAgenCDaemonSingleton(
   host: AgenCDaemonCliHost,
   findOverride: RunAgenCDaemonCliOptions["findLegacyDaemonProcesses"],
+  probeSocket = true,
 ): Promise<UntrackedAgenCDaemonSingleton | null> {
   const daemonHome = resolveAgenCDaemonHome(host.env, host.userHome);
   if ((host.platform ?? process.platform) === "linux") {
@@ -1356,7 +1369,7 @@ export async function discoverUntrackedAgenCDaemonSingleton(
     }
   }
   if (
-    await canConnectToUnixSocket(
+    probeSocket && await canConnectToUnixSocket(
       resolveAgenCDaemonSocketPath(host.env, host.userHome),
     )
   ) {
@@ -1399,6 +1412,9 @@ export async function startAgenCDaemon(
     const runtimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
     let runtimeInfo = readDaemonRuntimeInfo(runtimeInfoPath);
     const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
+    if (runtimeInfo?.transport === "stdio" && host.isPidRunning(runtimeInfo.pid)) {
+      return { kind: "identity-conflict", message: "Core is running in the foreground for an app. Close the app first." };
+    }
     if (options.provisionalStart !== undefined) {
       // This is an early exit from the canonical mutation, not another owner
       // discovery implementation. Even stale or malformed artifacts defer to
@@ -2545,6 +2561,17 @@ export async function statusAgenCDaemon(
   let authenticatedSocketReady = false;
 
   if (recorded !== null && host.isPidRunning(recorded.pid)) {
+    if (runtimeInfo?.transport === "stdio") {
+      // Status is informational only. A matching start token never grants
+      // socket authority or permission to signal the recorded PID.
+      const start = await readAgenCDaemonProcessStart(recorded.pid, host.readProcessIdentity);
+      if (start !== recorded.processStart) {
+        io.stderr.write("agenc: Core's process could not be verified.\n");
+        return 1;
+      }
+      io.stdout.write(`Core is running in the foreground for an app (pid ${recorded.pid}).\n`);
+      return 0;
+    }
     try {
       const bound = await proveAgenCDaemonCliInstance(
         host,

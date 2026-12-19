@@ -1,3 +1,4 @@
+import { inPipeSession, warnPipeSession } from "../pipe-session.js";
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -26,6 +27,10 @@ export class NativeSecureStorageUnavailableError extends NativeSecureStorageErro
 let warnedUnavailable = false
 
 function noteUnavailable(reason: string): void {
+  if (inPipeSession()) {
+    warnPipeSession('agenc: The keyring is off over pipes. Use provider environment variables.\n')
+    return
+  }
   if (warnedUnavailable) return
   warnedUnavailable = true
   process.stderr.write(

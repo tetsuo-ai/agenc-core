@@ -344,9 +344,11 @@ async function ensureAgenCDaemonAutostartCycle(
     // numeric PID as the daemon: bind the sidecar to the authenticated socket
     // and stable process identity, then repair the pid file while the lifecycle
     // transaction excludes a concurrent publisher.
-    const initialSidecarIdentity = daemonInstanceIdentityFromRuntimeInfo(
-      readDaemonRuntimeInfo(runtimeInfoPath),
-    );
+    const initialInfo = readDaemonRuntimeInfo(runtimeInfoPath);
+    if (initialInfo?.transport === "stdio" && host.isPidRunning(initialInfo.pid)) {
+      throw new AgenCDaemonAutostartError("Core is running in the foreground for an app. Close the app first.");
+    }
+    const initialSidecarIdentity = daemonInstanceIdentityFromRuntimeInfo(initialInfo);
     if (
       pid === null ||
       !host.isPidRunning(pid) ||

@@ -850,9 +850,12 @@ export async function assertLocalPrivateDirectory(
       const stickyBoundary = (!leaf || allowTrustedStickyLeaf) &&
         (stats.mode & 0o1000n) !== 0n && trustedOwner;
       if (!trustedOwner || ((stats.mode & 0o022n) !== 0n && !stickyBoundary)) {
+        const folder = "'" + path.replaceAll("'", "'\\''") + "'";
+        const reason = trustedOwner
+          ? `Others can write to this folder and replace protected files. Ask its owner to run chmod go-w -- ${folder}`
+          : 'Only you or root may own this folder. Choose a private home with export AGENC_HOME="$HOME/.local/state/agenc-core"';
         throw new Error(
-          `agenc: protected directory chain permits untrusted mutation: ${path}; ` +
-          "remove group/world write access before retrying",
+          `agenc: protected directory chain permits untrusted mutation. ${path} belongs to uid ${stats.uid}. ${reason}`,
         );
       }
       if (

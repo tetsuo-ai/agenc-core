@@ -1528,3 +1528,19 @@ test("one supplied monotonic deadline covers every lock and rolls back partial a
   releaseFirst();
   assert.equal(child.exitCode, null, "partial rollback test accidentally released the blocked lock");
 });
+
+test("unsafe parent advice names the owner and quotes the exact folder", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const root = makeRoot(t, "agenc-unsafe-parent-");
+  const parent = join(root, "A's files");
+  const leaf = join(parent, "private");
+  mkdirSync(leaf, { recursive: true, mode: 0o700 });
+  chmodSync(parent, 0o770);
+  await assert.rejects(acquireLocalSqliteLock(join(leaf, "test.sqlite")), (error) => {
+    assert.match(error.message, new RegExp(`uid ${process.getuid()}`));
+    assert.ok(error.message.includes(parent));
+    assert.ok(error.message.includes("chmod go-w -- '" + parent.replaceAll("'", "'\\''") + "'"));
+    return true;
+  });
+});
