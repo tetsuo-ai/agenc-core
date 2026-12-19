@@ -4,6 +4,7 @@
  * @module
  */
 
+import { guardPipeCredentials } from "./pipe-credentials.js";
 import { observeEndpointMetadataFailures } from "./endpoint-metadata-cache.js";
 import { refuseRetiredModelRequests } from "./retired-model-guard.js";
 
@@ -367,6 +368,7 @@ function markFactoryProvider<T extends LLMProvider>(
     configurable: false,
     writable: false,
   });
+  guardPipeCredentials(provider, state.options);
   return refuseRetiredModelRequests(
     observeEndpointMetadataFailures(provider, state.provider),
     state.provider,

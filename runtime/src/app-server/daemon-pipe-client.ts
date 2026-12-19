@@ -93,12 +93,14 @@ export function borrowPipeClient(client: AgenCJsonLineDaemonTuiClient): AgenCJso
   };
 }
 
-export async function withPipeClient(run: () => Promise<number>): Promise<number> {
+export async function withPipeClient(run: () => Promise<number>, desktop = false): Promise<number> {
   const { connectPipeClient } = await import("./agent-cli.js");
-  process.stderr.write("agenc: This computer blocks local sockets. Using pipes for this session.\n");
+  const env = { ...process.env };
+  delete env.AGENC_DESKTOP_PIPES;
+  if (!desktop) process.stderr.write("agenc: This computer blocks local sockets. Using pipes for this session.\n");
   const child = spawn(process.execPath, [
     process.argv[1]!, "daemon", "start", "--foreground", "--stdio",
-  ], { stdio: ["pipe", "pipe", "inherit"] });
+  ], { env, stdio: ["pipe", "pipe", "inherit"] });
   const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
   const disconnect = (error: Error) => child.stdout.destroy(error);
   child.once("error", disconnect);

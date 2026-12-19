@@ -76,10 +76,11 @@ export async function runDefaultCliRoute(
     return writeUnavailableCliCwd();
   }
   // Decide before speculative print startup can launch a detached process.
-  const refused = routePlan.kind !== "errorAndExit" && await unixSocketsRefused();
+  const desktop = process.env.AGENC_DESKTOP_PIPES === "1" && process.connected;
+  const pipes = routePlan.kind !== "errorAndExit" && (desktop || await unixSocketsRefused());
   let provisional: ProvisionalDaemonStart | null = null;
   try {
-    if (!refused && routePlan.kind === "oneShotCLI" && !process.stdin.isTTY && !process.stdout.isTTY &&
+    if (!pipes && routePlan.kind === "oneShotCLI" && !process.stdin.isTTY && !process.stdout.isTTY &&
         process.platform === "linux" && process.env.TUI_E2E_DEBUG !== "1") {
       provisional = await prepareProvisionalDaemon?.() ?? null;
     }
@@ -112,9 +113,9 @@ export async function runDefaultCliRoute(
         return 1;
       }
     }
-    const usePipes = refused && await resolveAgenCDaemonAutostartEnabled(process.env);
+    const usePipes = pipes && await resolveAgenCDaemonAutostartEnabled(process.env);
     if (
-      !refused && routePlan.kind !== "errorAndExit" &&
+      !pipes && routePlan.kind !== "errorAndExit" &&
       !targetResumeRoute &&
       (await resolveAgenCDaemonAutostartEnabled(process.env))
     ) {
@@ -177,7 +178,7 @@ export async function runDefaultCliRoute(
       continueTUI: (args: ContinueTUIArgs) =>
         continueTUIEntry(args, startupCliFlags),
     });
-    return usePipes ? withPipeClient(run) : run();
+    return usePipes ? withPipeClient(run, desktop) : run();
   } finally {
     await provisional?.cancel();
   }

@@ -30,6 +30,13 @@ if (!Object.prototype.hasOwnProperty.call(globalThis, originalEnvironmentKey)) {
 }
 process.env.NODE_ENV ??= "production";
 
+// Only the Desktop terminal wrapper supplies this private lifetime
+// channel. Losing the wrapper also closes our foreground Core's stdin.
+if (process.env.AGENC_DESKTOP_PIPES === "1") {
+  if (!process.connected) process.exit(1);
+  process.once("disconnect", () => process.exit(1));
+}
+
 // Darwin process-list readers can mistake environ for argv after a title write.
 // Keep this inline and import-free for the NODE_ENV ordering contract above.
 if (process.platform === "linux" || process.platform === "win32") {
@@ -51,7 +58,7 @@ if (entry === "detached-daemon") {
   }
 } else if (entry === "print") {
   const { runMicroPrintEntry } = await import("./micro-print-entry.js");
-  if (!(await runMicroPrintEntry())) {
+  if (process.env.AGENC_DESKTOP_PIPES === "1" || !(await runMicroPrintEntry())) {
     const { runPrintCliEntry } = await import("./print-cli-main.js");
     await runPrintCliEntry();
   }

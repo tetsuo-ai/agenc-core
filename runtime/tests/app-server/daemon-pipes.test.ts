@@ -112,3 +112,111 @@ it("avoids the keyring and browser callback listener only in a pipe session", as
   });
   expect(getSecureStorage(home).name).toBe(original);
 });
+
+it("filters split credentials in thinking and refuses them in streamed tool inputs", async () => {
+  const { withPipeSession } = await import("../../src/utils/pipe-session.js");
+  const { guardPipeCredentials } = await import("../../src/llm/pipe-credentials.js");
+  const key = "pipe-fixture-auth-value";
+  type Provider = import("../../src/llm/types.js").LLMProvider;
+  await withPipeSession(() => {}, async () => {
+    const source: Provider = {
+      name: "test", healthCheck: async () => true, chat: async () => { throw new Error(key); },
+      async chatStream(_, emit, options) {
+        for (const delta of [key.slice(0, 6), key.slice(6)]) {
+          emit({ content: "", done: false, ...(options?.model === "tool"
+            ? { toolInputDelta: { index: 0, callId: "tool-one", partialJson: delta } }
+            : { thinkingDelta: { index: 0, delta } }) });
+        }
+        return { content: "ok", toolCalls: [], model: "test", finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } };
+      },
+    };
+    guardPipeCredentials(source, { apiKey: key });
+    let text = "";
+    await source.chatStream([], chunk => { text += chunk.thinkingDelta?.delta ?? ""; });
+    expect(text).toBe("[hidden]");
+    await expect(source.chatStream([], () => {}, { model: "tool" })).rejects.toThrow("credential");
+    await expect(source.chat([])).rejects.toThrow("credential");
+  });
+});
+
+it("keeps local placeholders and short env values in pipe replies and tool inputs", async () => {
+  const { withPipeSession } = await import("../../src/utils/pipe-session.js");
+  const { guardPipeCredentials } = await import("../../src/llm/pipe-credentials.js");
+  const short = "123456789012345";
+  const key = "abcdefghijklmnop";
+  const command = "ollama list 1 local none lm-studio " + short;
+  const call = { id: "one", name: "Write", arguments: JSON.stringify({ content: command }) };
+  const provider: import("../../src/llm/types.js").LLMProvider = {
+    name: "test", healthCheck: async () => true,
+    async chat() {
+      return { content: command + " " + key, toolCalls: [call], model: "test", finishReason: "tool_calls",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } };
+    },
+    async chatStream(_, emit) {
+      emit({ content: command, done: false });
+      emit({ content: "", done: true, toolCalls: [call] });
+      return this.chat([]);
+    },
+  };
+  vi.stubEnv("SOME_TOKEN", "1");
+  vi.stubEnv("LOCAL_API_KEY", "local");
+  vi.stubEnv("OTHER_TOKEN", " " + short + " ");
+  try {
+    withPipeSession(() => {}, () => guardPipeCredentials(provider, {
+      apiKey: "ollama", authToken: "none", extra: { sessionToken: "lm-studio", secretAccessKey: key },
+    }));
+    let text = "";
+    const result = await provider.chatStream([], chunk => { text += chunk.content; });
+    expect(text).toBe(command);
+    expect(result.content).toBe(command + " [hidden]");
+    expect(result.toolCalls).toEqual([call]);
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("emits pipe prefixes before the next block, tool or end and holds them across progress", async () => {
+  const { withPipeSession } = await import("../../src/utils/pipe-session.js");
+  const { guardPipeCredentials } = await import("../../src/llm/pipe-credentials.js");
+  const key = "s-0123456789abcd";
+  const provider: import("../../src/llm/types.js").LLMProvider = {
+    name: "test", healthCheck: async () => true,
+    async chat() {
+      return { content: "ok", toolCalls: [], model: "test", finishReason: "stop",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } };
+    },
+    async chatStream(_, emit) {
+      emit({ content: key.slice(0, 5), done: false });
+      emit({ content: "", done: false, bufferedContentProgress: true });
+      emit({ content: key.slice(5) + " tests", done: false });
+      emit({ content: "", done: false, thinkingDelta: { index: 0, delta: "plans" } });
+      emit({ content: "", done: false, reasoningSummaryDelta: { summaryIndex: 0, delta: "steps" } });
+      emit({ content: "files", done: false });
+      emit({ content: "", done: false, toolInputBlockStart: { callId: "a", index: 0,
+        contentBlock: { type: "tool_use", id: "a", name: "Write", input: {} } } });
+      emit({ content: "writes", done: false });
+      emit({ content: "", done: false, toolCalls: [{ id: "a", name: "Write", arguments: "{}" }] });
+      emit({ content: "ends", done: true });
+      return this.chat([]);
+    },
+  };
+  withPipeSession(() => {}, () => guardPipeCredentials(provider, { apiKey: key }));
+  const received: string[] = [];
+  function append(kind: string, value: string) {
+    if (!value) return;
+    if (received.at(-1)?.startsWith(kind + "=")) received[received.length - 1] += value;
+    else received.push(kind + "=" + value);
+  }
+  await provider.chatStream([], chunk => {
+    append("text", chunk.content);
+    if (chunk.thinkingDelta) append("thinking", chunk.thinkingDelta.delta);
+    if (chunk.reasoningSummaryDelta) append("summary", chunk.reasoningSummaryDelta.delta);
+    if (chunk.bufferedContentProgress) received.push("progress");
+    if (chunk.toolInputBlockStart) received.push("start");
+    if (chunk.toolCalls?.length) received.push("tool");
+    if (chunk.done) received.push("end");
+  });
+  expect(received).toEqual([
+    "progress", "text=[hidden] tests", "thinking=plans", "summary=steps",
+    "text=files", "start", "text=writes", "tool", "text=ends", "end",
+  ]);
+});

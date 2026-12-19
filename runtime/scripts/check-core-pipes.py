@@ -21,6 +21,7 @@ import threading
 import time
 
 RUNTIME = Path(__file__).resolve().parents[1]
+CREDENTIAL = "fixture-pipe-credential-254"
 MODEL = "local-model"
 PROVIDER = "openai-compatible"
 START = ["daemon", "start", "--foreground"]
@@ -70,7 +71,12 @@ class Provider(http.server.BaseHTTPRequestHandler):
             action = ("Write", {"file_path": str(self.server.project / "denied.txt"), "content": "denied"})
         if "PIPE_TEST_SHELL" in trigger and not results:
             action = ("exec_command", {"cmd": "printf shell_ok > shell.txt"})
-        if action:
+        if "PIPE_TEST_ECHO" in trigger:
+            value = CREDENTIAL
+            frame({"content": "Echo " + value[:8]})
+            frame({"content": value[8:] + "."})
+            frame({}, "stop")
+        elif action:
             name, params = action
             frame({"tool_calls": [{"index": 0, "id": "call_" + name, "type": "function",
                                   "function": {"name": name, "arguments": json.dumps(params)}}]})
@@ -79,6 +85,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
             frame({"content": "PIPE_"})
             if "PIPE_TEST_CANCEL" in trigger:
                 # A cancel must interrupt the live HTTP stream before its end.
+                self.server.streaming.set()
                 self.connection.settimeout(20)
                 try:
                     if not self.connection.recv(1):
@@ -154,7 +161,7 @@ if (process.argv.slice(2).join(" ") === "daemon start --foreground --stdio") {
                         AGENC_DISABLE_NONESSENTIAL_TRAFFIC=1, AGENC_ONBOARDING=0,
                         AGENC_AUTH_MANAGED_KEYS_ENABLED=0, AGENC_PROVIDER=PROVIDER,
                         AGENC_MODEL=MODEL, OPENAI_COMPATIBLE_BASE_URL=endpoint,
-                        OPENAI_COMPATIBLE_API_KEY="fixture", TERM="xterm-256color",
+                        OPENAI_COMPATIBLE_API_KEY=CREDENTIAL, TERM="xterm-256color",
                         NODE_OPTIONS=f'--require="{guard}"', SHELL="/bin/bash",
                         PATH=f"{Path(args.node).parent}:/usr/bin:/bin")
         (self.home / "config.toml").write_text(
@@ -275,7 +282,7 @@ for line in sys.stdin:
             name="pipe-echo", transport="stdio", command="/usr/bin/python3", args=["-I", str(script)]))
         assert mcp["success"] and mcp["toolCount"] == 1, mcp
         print(self.machine.profile, "STDIO MCP PASS", flush=True)
-        for turn in ["TEXT", "EDIT", "DENY", "SHELL", "CANCEL"]:
+        for turn in ["TEXT", "ECHO", "EDIT", "DENY", "SHELL", "CANCEL"]:
             self.machine.server.cancelled.clear()
             request = self.send("message.stream", sessionId=session, clientMessageId=f"turn-{turn}",
                                 content=f"PIPE_TEST_{turn}")
@@ -305,6 +312,13 @@ for line in sys.stdin:
                     chunks.append(params["delta"])
                     if turn == "CANCEL" and control is None:
                         control = self.send("session.cancelTurn", sessionId=session, expectedTurnId=params["turnId"])
+            if turn == "ECHO":
+                secret = self.machine.env["OPENAI_COMPATIBLE_API_KEY"]
+                leaks = [f.name for f in self.machine.home.rglob("*")
+                         if f.is_file() and secret.encode() in f.read_bytes()]
+                if secret in "".join(chunks):
+                    leaks.append("stream")
+                assert not leaks, leaks
             if turn == "TEXT":
                 assert len(chunks) >= 2 and "".join(chunks) == "PIPE_ANSWER", chunks
             if turn == "EDIT":
@@ -468,6 +482,44 @@ def lifecycle(machine):
     print(machine.profile, "OWNERSHIP AND CRASH RECOVERY PASS", flush=True)
 
 
+def desktop_client(machine):
+    # The Desktop wrapper owns even a V1 terminal. Keep its extra channel
+    # alive for one print, then drop it in the middle of a second turn.
+    launcher = """
+const {spawn} = require("node:child_process");
+const child = spawn(process.execPath, process.argv.slice(1), {
+  stdio: ["ignore", "inherit", "inherit", "ipc"],
+  env: {...process.env, AGENC_DESKTOP_PIPES: "1"}
+});
+child.once("close", code => process.exit(code ?? 1));
+"""
+    def command(text):
+        return [*machine.command()[:-1], "-e", launcher, args.cli, "-p", "--", text]
+
+    result = subprocess.run(command("PIPE_TEST_PRINT"), cwd=machine.project,
+                            capture_output=True, timeout=30)
+    assert result.returncode == 0 and result.stdout == b"PIPE_ANSWER\n", result.stderr
+    assert b"blocks local sockets" not in result.stderr
+    wait_for(no_children)
+    assert not machine.socket.exists()
+    machine.check_free()
+    print(machine.profile, "DESKTOP PRINT PASS", flush=True)
+
+    machine.server.cancelled.clear()
+    with machine.stderr.open("ab") as log:
+        wrapper = subprocess.Popen(command("PIPE_TEST_CANCEL"), cwd=machine.project,
+                                   stdout=subprocess.DEVNULL, stderr=log)
+        try:
+            wait_for(lambda: machine.server.streaming.is_set())
+        finally:
+            wrapper.kill()
+            wrapper.wait(timeout=5)
+    wait_for(no_children)
+    assert machine.server.cancelled.wait(3)
+    machine.check_free()
+    print(machine.profile, "DESKTOP PARENT LOSS PASS", flush=True)
+
+
 def clients(machine):
     resident = machine.profile == "V1"
     try:
@@ -514,6 +566,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="cp-") as folder, \
             http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
         provider.cancelled = threading.Event()
+        provider.streaming = threading.Event()
         threading.Thread(target=provider.serve_forever, daemon=True).start()
         for profile in [args.profile] if args.profile else PROFILES:
             machine = Machine(Path(folder), profile, provider)
@@ -525,6 +578,8 @@ if __name__ == "__main__":
                 wait_for(no_children)
                 print(profile, "LIVE EOF PASS", flush=True)
                 if profile == "V1":
+                    provider.streaming.clear()
+                    desktop_client(machine)
                     lifecycle(machine)
                 clients(machine)
             finally:
