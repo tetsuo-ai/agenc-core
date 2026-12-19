@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 /**
  * XAA IdP Login — acquires an OIDC id_token from an enterprise IdP via the
  * standard authorization_code + PKCE flow, then caches it by IdP issuer.
@@ -459,6 +460,7 @@ export async function acquireIdpIdToken(
 
   logMCPDebug('xaa', `No cached id_token for ${idpIssuer}; starting OIDC login`)
 
+  requireLocalService("MCP identity sign-in", "a local port");
   const metadata = await discoverOidc(idpIssuer, environment)
   const port = opts.callbackPort ?? (await findAvailablePort())
   const redirectUri = buildRedirectUri(port)

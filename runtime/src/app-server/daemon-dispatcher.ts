@@ -575,7 +575,7 @@ function hasMethod(target: object | undefined, key: PropertyKey): boolean {
 }
 
 export interface AgenCDaemonDispatcherOptions {
-  /** Canonical daemon home enabling resident print on authenticated Unix connections. */
+  /** Canonical home enabling print on authenticated local connections. */
   readonly printHome?: string;
   readonly agentManager: Pick<
     AgenCDaemonAgentManager,
@@ -2811,7 +2811,7 @@ export class AgenCDaemonJsonRpcDispatcher {
 }
 
 export interface AgenCDaemonJsonRpcConnectionOptions {
-  /** Set only by the authenticated Unix server; never read from wire params. */
+  /** Local Unix or inherited pipe authority. Never read from wire params. */
   readonly localUnix?: boolean;
   /** In-process browser authority. No JSON-RPC field can populate this. */
   readonly remoteAccess?: RemoteAccessBoundary;

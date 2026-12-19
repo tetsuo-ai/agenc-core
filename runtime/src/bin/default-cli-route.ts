@@ -10,6 +10,7 @@ import {
 } from "./route.js";
 import { readStartupCliFlags, type StartupCliFlags } from "./startup-cli-flags.js";
 import { ensureAgenCDaemonAutostart, resolveAgenCDaemonAutostartEnabled, type AgenCDaemonAutostartOptions } from "../app-server/daemon-autostart.js";
+import { unixSocketsRefused, withPipeClient } from "../app-server/daemon-pipe-client.js";
 import type { ProvisionalDaemonStart } from "../app-server/daemon-provisional-start.js";
 import { resolveCliCwdForStartup, writeUnavailableCliCwd } from "./cli-cwd.js";
 import type { WindowsSandboxChoiceOptions } from "./windows-sandbox-choice.js";
@@ -74,9 +75,12 @@ export async function runDefaultCliRoute(
   if (routeCwd !== null && !routeCwd.ok) {
     return writeUnavailableCliCwd();
   }
+  // Decide before speculative print startup can launch a detached process.
+  const desktop = process.env.AGENC_DESKTOP_PIPES === "1" && process.connected;
+  const pipes = routePlan.kind !== "errorAndExit" && (desktop || await unixSocketsRefused());
   let provisional: ProvisionalDaemonStart | null = null;
   try {
-    if (routePlan.kind === "oneShotCLI" && !process.stdin.isTTY && !process.stdout.isTTY &&
+    if (!pipes && routePlan.kind === "oneShotCLI" && !process.stdin.isTTY && !process.stdout.isTTY &&
         process.platform === "linux" && process.env.TUI_E2E_DEBUG !== "1") {
       provisional = await prepareProvisionalDaemon?.() ?? null;
     }
@@ -109,8 +113,9 @@ export async function runDefaultCliRoute(
         return 1;
       }
     }
+    const usePipes = pipes && await resolveAgenCDaemonAutostartEnabled(process.env);
     if (
-      routePlan.kind !== "errorAndExit" &&
+      !pipes && routePlan.kind !== "errorAndExit" &&
       !targetResumeRoute &&
       (await resolveAgenCDaemonAutostartEnabled(process.env))
     ) {
@@ -153,7 +158,7 @@ export async function runDefaultCliRoute(
     }
     await provisional?.cancel();
     provisional = null;
-    return routeCLI({
+    const run = () => routeCLI({
       argv,
       isTTY: Boolean(process.stdin.isTTY),
       isStdoutTTY: Boolean(process.stdout.isTTY),
@@ -173,6 +178,7 @@ export async function runDefaultCliRoute(
       continueTUI: (args: ContinueTUIArgs) =>
         continueTUIEntry(args, startupCliFlags),
     });
+    return usePipes ? withPipeClient(run, desktop) : run();
   } finally {
     await provisional?.cancel();
   }

@@ -32,7 +32,7 @@ import { isRecord } from "../../utils/record.js";
 /** How a local daemon connection proved it belongs to this user. */
 export interface AuthDaemonSocketIdentity extends JsonObject {
   readonly transport: "daemon";
-  readonly verifiedBy: "cookie" | "peerUid" | "privateSocketOwner";
+  readonly verifiedBy: "cookie" | "peerUid" | "privateSocketOwner" | "stdio";
   /**
    * Never contains the daemon cookie secret. "verified" means the connection
    * presented the private cookie during initialize.

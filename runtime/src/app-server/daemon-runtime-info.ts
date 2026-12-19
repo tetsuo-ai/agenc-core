@@ -66,6 +66,8 @@ export function resolveRuntimePackageRootFromUrl(
 }
 
 export interface DaemonRuntimeInfo {
+  /** Only the app that started this process can talk to it. */
+  readonly transport?: "stdio";
   readonly pid: number;
   /** Missing only in a sidecar written by a pre-instance-identity daemon. */
   readonly instanceId?: string;
@@ -150,6 +152,7 @@ export function readDaemonRuntimeInfo(path: string): DaemonRuntimeInfo | null {
     }
     return {
       pid: parsed.pid,
+      ...(parsed.transport === "stdio" ? { transport: "stdio" } : {}),
       ...(typeof parsed.instanceId === "string" && parsed.instanceId.length > 0
         ? { instanceId: parsed.instanceId }
         : {}),

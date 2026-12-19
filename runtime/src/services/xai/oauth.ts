@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 /**
  * xAI OAuth ("Sign in with X / Grok") for subscription-based Grok inference.
  *
@@ -718,6 +719,7 @@ export async function runXaiBrowserLogin(params: {
   fetchImpl?: FetchLike
   signal?: AbortSignal
 }): Promise<XaiBrowserLoginResult> {
+  requireLocalService("xAI browser sign-in", "a local port");
   const fetchFn = loginFetch(params.fetchImpl ?? fetch, params.signal)
   throwIfLoginCancelled(params.signal)
   const endpoints = await discoverXaiOauthEndpoints(fetchFn)

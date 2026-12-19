@@ -1,3 +1,4 @@
+import { requireLocalService } from "../pipe-session.js";
 import {
   type AgenCForChromeContext,
   createAgenCForChromeMcpServer,
@@ -71,6 +72,7 @@ export function createChromeContext(
   const home = explicitHome ?? resolveSecureStorageHome(environment)
   const logger = new DebugLogger()
   const chromeBridgeUrl = getChromeBridgeUrl(environment)
+  if (!chromeBridgeUrl) requireLocalService("The Chrome extension", "a local socket");
   logger.info(`Bridge URL: ${chromeBridgeUrl ?? 'none (using native socket)'}`)
   const rawPermissionMode =
     environment.AGENC_CHROME_PERMISSION_MODE

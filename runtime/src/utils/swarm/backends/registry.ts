@@ -1,3 +1,4 @@
+import { inPipeSession, warnPipeSession } from "../../pipe-session.js";
 import { getIsNonInteractiveSession } from '../../../bootstrap/state.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { getPlatform } from '../../platform.js'
@@ -349,6 +350,12 @@ function getTeammateMode(): 'auto' | 'tmux' | 'in-process' {
  *   - Otherwise, use in-process (return true)
  */
 export function isInProcessEnabled(): boolean {
+  if (inPipeSession()) {
+    if (getTeammateMode() === 'tmux' || isInsideTmuxSync()) {
+      warnPipeSession('agenc: Terminal panes need a local socket. Teammates run in this process.\n')
+    }
+    return true
+  }
   // Force in-process mode for non-interactive sessions (-p mode)
   // since tmux-based teammates don't make sense without a terminal UI
   if (getIsNonInteractiveSession()) {

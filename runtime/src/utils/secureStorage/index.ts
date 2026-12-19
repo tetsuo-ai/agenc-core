@@ -1,3 +1,4 @@
+import { inPipeSession } from "../pipe-session.js";
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { secureStorageIdentityKey } from './home.js'
 import type { HomeContext } from '../../config/home.js'
@@ -261,6 +262,7 @@ export function withSecureStorageDisplaySnapshot<T>(home: HomeContext, operation
 export function getSecureStorage(
   home: HomeContext,
 ): SecureStorage {
+  if (inPipeSession()) return unavailableSecureStorage
   const scope = displayReads.getStore()
   if (scope?.active && scope.identity === secureStorageIdentityKey(home)) return scope.storage
   if (process.platform === 'darwin') {

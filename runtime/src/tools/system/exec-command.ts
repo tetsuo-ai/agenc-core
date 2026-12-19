@@ -1,3 +1,4 @@
+import { inPipeSession } from "../../utils/pipe-session.js";
 import { leanForegroundLimit, LEAN_PROCESS_REFUSAL } from "../../session/light-request/processes.js";
 import { resolveLightRequest } from "../../session/light-request/settings.js";
 import { sessionDurableMemoryDirectoriesOf } from "../../services/extractMemories/memory-paths.js";
@@ -886,8 +887,9 @@ function detachRefusal(
   manager: UnifiedExecProcessManagerLike,
   escalation: SandboxEscalationGrant,
 ): ToolResult | null {
-  const message =
-    runtimeSandbox !== undefined
+  const message = inPipeSession()
+    ? "A command cannot stay detached over pipes. Run it within this session."
+    : runtimeSandbox !== undefined
       ? "This command has not started: detach=true is unavailable inside the sandbox. " + localServerGuidance(escalation) + " You do not need to disable the sandbox for the whole session."
       : manager.startDetachedProcess === undefined
         ? "detach: true is not supported by this exec manager."
