@@ -1,3 +1,4 @@
+import { bundledNodeLibraries } from "../sandbox/launcher-environment.js";
 import { spawn } from "node:child_process";
 
 export const DAEMON_EXIT_WATCHDOG_MS = 3_000;
@@ -58,7 +59,7 @@ export async function armDaemonExitWatchdog(): Promise<void> {
   try {
     const child = spawn(process.execPath, ["-e", WATCHDOG_SCRIPT, String(process.pid), String(DAEMON_EXIT_WATCHDOG_MS)], {
       cwd: "/", detached: true,
-      env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C" },
+      env: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C", ...bundledNodeLibraries() },
       stdio: ["ignore", "pipe", "ignore"],
     });
     // Keep an error listener even if startup times out before spawn reports.

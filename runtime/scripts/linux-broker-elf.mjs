@@ -12,9 +12,13 @@ export function assertLinuxBrokerElf(output, maximumGlibc) {
   if (!/^\d+\.\d+(?:\.\d+)?$/.test(maximumGlibc)) throw new Error("Invalid GLIBC ceiling");
   const needs = output.indexOf("Version needs section");
   const versions = needs < 0 ? [] : [...output.slice(needs).matchAll(/\bGLIBC_(\d+\.\d+(?:\.\d+)?)\b/g)].map(match => match[1]);
-  if (versions.length === 0) throw new Error("Broker has no inspectable GLIBC requirements");
-  const minimumGlibc = versions.reduce((a, b) => compareVersions(a, b) > 0 ? a : b);
-  if (compareVersions(minimumGlibc, maximumGlibc) > 0) {
+  // A static PIE has no interpreter, shared dependencies or version imports.
+  // Its stack guard is defined locally, not imported through .dynsym.
+  const standalone = needs < 0 && !/\bINTERP\b|\(NEEDED\)/.test(output) &&
+    /\b\d+\s+__stack_chk_fail\b/.test(output);
+  if (!standalone && versions.length === 0) throw new Error("Broker has no inspectable GLIBC requirements");
+  const minimumGlibc = standalone ? null : versions.reduce((a, b) => compareVersions(a, b) > 0 ? a : b);
+  if (minimumGlibc !== null && compareVersions(minimumGlibc, maximumGlibc) > 0) {
     throw new Error(`Broker needs GLIBC ${minimumGlibc}, above portable ceiling ${maximumGlibc}`);
   }
   if (!/Type:\s+DYN\b/.test(output) || !/\(FLAGS_1\)[^\n]*\bPIE\b/.test(output)) throw new Error("Broker must be PIE");
@@ -25,7 +29,7 @@ export function assertLinuxBrokerElf(output, maximumGlibc) {
 }
 
 export function inspectLinuxBroker(path, maximumGlibc) {
-  const output = execFileSync("readelf", ["--wide", "--file-header", "--program-headers", "--dynamic", "--dyn-syms", "--version-info", path],
+  const output = execFileSync("readelf", ["--wide", "--file-header", "--program-headers", "--dynamic", "--syms", "--version-info", path],
     { encoding: "utf8", env: { ...process.env, LANG: "C", LC_ALL: "C" }, timeout: 10_000 });
   return assertLinuxBrokerElf(output, maximumGlibc);
 }

@@ -35,3 +35,21 @@ export function isSandboxLauncherInjectionKey(key: string): boolean {
     upper.startsWith("LD_") ||
     upper.startsWith("DYLD_");
 }
+
+// A packaged Node also needs libatomic when started with a clean environment.
+// Never copy the caller's loader search path into a sandbox launcher.
+export function bundledNodeLibraries(node = process.execPath): Record<string, string> {
+  const suffix = "/.agenc-node/bin/node";
+  return node.startsWith("/") && node.endsWith(suffix) && !node.includes(":")
+    ? { LD_LIBRARY_PATH: node.slice(0, -"/bin/node".length) + "/lib" }
+    : {};
+}
+
+// The library path belongs to the Node bootstrap only. Leave all other
+// values intact so planners can still reject an unsanitized environment.
+export function withoutBundledNodeLibraries<T extends NodeJS.ProcessEnv>(env: T): T {
+  if (!env.LD_LIBRARY_PATH || env.LD_LIBRARY_PATH !== bundledNodeLibraries().LD_LIBRARY_PATH) return env;
+  const copy = { ...env };
+  delete copy.LD_LIBRARY_PATH;
+  return copy;
+}

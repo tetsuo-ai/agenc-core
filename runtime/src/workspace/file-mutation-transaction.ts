@@ -22,6 +22,7 @@ import { WorkspaceMutationError } from "./mutation-error.js";
 import { LinuxBoundFileCreate } from "./linux-bound-file-create.js";
 import { windowsCommandLineUtf16CodeUnits } from "../utils/supervisedProcess.js";
 import { issueBoundReadOnlyCwdCapability, type BoundReadOnlyCwdCapability } from "../sandbox/bound-readonly-cwd.js";
+import { bundledNodeLibraries } from "../sandbox/launcher-environment.js";
 import { boundReadOnlyBwrapFailedToStart, prepareBoundReadOnlyBwrapLaunch, type BoundReadOnlyBwrapLaunch } from "../sandbox/linux-launcher/bound-bwrap.js";
 
 interface WorkspaceFileBackup {
@@ -1985,6 +1986,7 @@ const noFollow = constants.O_NOFOLLOW ?? 0;
 const boundReadUseNoFollow =
   process.env.AGENC_BOUND_READ_USE_NOFOLLOW !== "0";
 const boundReadWorkerEnvironment = {
+  ...${JSON.stringify(bundledNodeLibraries())},
   NODE_OPTIONS: "",
   NODE_PATH: "",
   ...(process.platform === "win32" &&
@@ -3285,7 +3287,7 @@ class BoundDirectoryHelper {
     });
     const child = spawn(process.execPath, launchPlan.directoryArgs, {
       cwd: identity.anchorPath,
-      env: { ...launchPlan.environment },
+      env: { ...launchPlan.environment, ...bundledNodeLibraries() },
       stdio: ["pipe", "pipe", "pipe", "overlapped", "overlapped"],
       windowsHide: true,
     }) as unknown as ChildProcessWithoutNullStreams;

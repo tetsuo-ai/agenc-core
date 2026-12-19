@@ -1,3 +1,4 @@
+import { bundledNodeLibraries } from "../sandbox/launcher-environment.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -95,7 +96,7 @@ export function borrowPipeClient(client: AgenCJsonLineDaemonTuiClient): AgenCJso
 
 export async function withPipeClient(run: () => Promise<number>, desktop = false): Promise<number> {
   const { connectPipeClient } = await import("./agent-cli.js");
-  const env = { ...process.env };
+  const env = { ...process.env, ...bundledNodeLibraries() };
   delete env.AGENC_DESKTOP_PIPES;
   if (!desktop) process.stderr.write("agenc: This computer blocks local sockets. Using pipes for this session.\n");
   const child = spawn(process.execPath, [

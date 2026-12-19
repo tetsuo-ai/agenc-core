@@ -600,7 +600,7 @@ export class AgenCDelegateBackgroundAgentRunner implements AgenCBackgroundAgentR
           }
         : {}),
       ...(this.#requireSandboxReadyAtStartup
-        ? { requireSandboxReadyAtStartup: true }
+        ? { requireSandboxReadyAtStartup: true, commandLineSession: params.metadata?.mode === "tui" || params.metadata?.source === "agenc.prompt" }
         : {}),
       ...(params.cwd !== undefined ? { cwd: params.cwd } : {}),
       ...(this.#executionAdmissionKernel !== undefined
@@ -1176,7 +1176,7 @@ export class AgenCDelegateBackgroundAgentRunner implements AgenCBackgroundAgentR
           ),
           executionAdmissionAutonomous: true,
           ...(this.#requireSandboxReadyAtStartup
-            ? { requireSandboxReadyAtStartup: true }
+            ? { requireSandboxReadyAtStartup: true, commandLineSession: params.metadata?.mode === "tui" || params.metadata?.source === "agenc.prompt" }
             : {}),
           ...(params.cwd !== undefined ? { cwd: params.cwd } : {}),
           ...(this.#executionAdmissionKernel !== undefined

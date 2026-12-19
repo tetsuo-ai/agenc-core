@@ -184,6 +184,7 @@ export type SandboxExecutionManager = Pick<
 >;
 
 export interface SandboxExecutionBrokerLike {
+  readonly commandLineSession?: boolean;
   readonly mode: SandboxMode;
   readonly required: boolean;
   readonly cwd: string;
@@ -272,6 +273,7 @@ export function requiredSandboxExecutionError(
 }
 
 export interface SandboxExecutionBrokerOptions {
+  readonly commandLineSession?: boolean;
   readonly mode: SandboxMode;
   readonly cwd: string;
   readonly env?: NodeJS.ProcessEnv;
@@ -561,6 +563,7 @@ class SandboxPreparedSpawnImpl implements SandboxPreparedSpawn {
 }
 
 export class SandboxExecutionBroker implements SandboxExecutionBrokerLike {
+  readonly commandLineSession: boolean;
   readonly forkDepth: number;
   #mode: SandboxMode;
   #cwd: string;
@@ -597,6 +600,7 @@ export class SandboxExecutionBroker implements SandboxExecutionBrokerLike {
   >();
 
   constructor(options: SandboxExecutionBrokerOptions) {
+    this.commandLineSession = options.commandLineSession === true;
     this.#mode = options.mode;
     this.forkDepth = Number.isFinite(options.forkDepth)
       ? Math.max(0, Math.floor(options.forkDepth ?? 0))

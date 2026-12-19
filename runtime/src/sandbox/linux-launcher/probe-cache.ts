@@ -1,3 +1,4 @@
+import { withoutBundledNodeLibraries } from "../launcher-environment.js";
 import path from "node:path";
 import { parseLinuxSandboxLauncherArgs } from "./cli.js";
 import { permissionProfileToRuntimePermissions } from "../engine/policy.js";
@@ -56,6 +57,7 @@ export function prepareLinuxSandboxProbeHint(
 ): { readonly args: readonly string[]; readonly invalidate: () => void } | undefined {
   if (process.platform !== "linux" || path.basename(args[0] ?? "") !== "agenc-linux-sandbox") return undefined;
   try {
+    env = withoutBundledNodeLibraries(env);
     const options = parseLinuxSandboxLauncherArgs(args.slice(1));
     if (options.inheritedCwd || options.allowNetworkForProxy || options.applySeccompThenExec ||
         options.browserCdpOverStdio || !options.mountProc) return undefined;

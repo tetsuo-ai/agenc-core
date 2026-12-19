@@ -1,3 +1,4 @@
+import { inPipeSession, pipeWithoutIsolation } from "../utils/pipe-session.js";
 import { leanDefaultReasoningEffort } from "../session/light-request/effort.js";
 import { sessionDurableMemoryDirectories } from "../services/extractMemories/memory-paths.js";
 import { deferSidecar } from "../session/deferred-sidecar.js";
@@ -609,6 +610,7 @@ export interface BootstrapLocalRuntimeSessionOptions {
   >;
   /** Production daemon entrypoints require a healthy boundary before startup. */
   readonly requireSandboxReadyAtStartup?: boolean;
+  readonly commandLineSession?: boolean;
   /**
    * Print the CLI cost summary when the process exits (default). Daemon-hosted
    * sessions pass `false`: one multiplexed process must not register an exit
@@ -1223,6 +1225,7 @@ async function bootstrapLocalRuntimeSessionScoped(
     );
   const routineRun = routineRunOptions({ services: { runtimeOptions } });
   const sandboxExecutionBroker = new SandboxExecutionBroker({
+    commandLineSession: options.commandLineSession === true && routineRun === undefined,
     mode: initialSandboxExecutionAuthority.mode,
     cwd: workspaceRoot,
     env,
@@ -1246,8 +1249,16 @@ async function bootstrapLocalRuntimeSessionScoped(
     persistentSession: initialSandboxExecutionAuthority.persistentSession,
   });
   const sandboxStartupStatus = sandboxExecutionBroker.status();
+  // Only admit the conversation. The broker still refuses every launch
+  // that requires missing isolation, including hooks and tool servers.
+  const limitedChat = routineRun === undefined && (
+    ((inPipeSession() || sandboxExecutionBroker.commandLineSession) &&
+      sandboxStartupStatus.landlockFallback !== undefined && sandboxStartupStatus.landlockPolicyRefusal !== undefined) ||
+    (pipeWithoutIsolation(sandboxStartupStatus) &&
+      (sandboxExecutionBroker.commandLineSession || options.toolRegistryOptions?.toolPolicy?.frozenPermissionMode === true))
+  );
   if (
-    options.requireSandboxReadyAtStartup === true &&
+    options.requireSandboxReadyAtStartup === true && !limitedChat &&
     (runtimeOptions.nonInteractive === true ||
       sandboxStartupStatus.landlockPolicyRefusal === undefined)
   ) {
@@ -2357,7 +2368,7 @@ async function bootstrapLocalRuntimeSessionScoped(
         ]);
 
         if (
-          runtimeOptions.nonInteractive !== true &&
+          (limitedChat || runtimeOptions.nonInteractive !== true) &&
           sandboxStartupStatus.landlockPolicyRefusal !== undefined
         ) {
           const { buildLandlockFallbackWarning } = await import("../utils/doctorDiagnostic.js");
@@ -2369,7 +2380,9 @@ async function bootstrapLocalRuntimeSessionScoped(
                 type: "warning",
                 payload: {
                   cause: "sandbox_policy_unexpressible",
-                  message: `${warning.issue}. ${warning.fix}`,
+                  message: limitedChat
+                    ? "This computer can only isolate read-only commands here. Other commands need your approval outside the sandbox."
+                    : `${warning.issue}. ${warning.fix}`,
                 },
               },
             });

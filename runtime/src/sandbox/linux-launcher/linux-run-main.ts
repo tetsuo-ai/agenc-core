@@ -1,3 +1,4 @@
+import { bundledNodeLibraries, withoutBundledNodeLibraries } from "../launcher-environment.js";
 import { capabilityDigest } from "./capability-hint.js";
 import { createProcMountProbeArgs, runProcMountProbe, type ProcMountProbeOptions } from "./proc-probe.js";
 import { userRuntimeEnvironment } from "../../utils/runtimeEnvironment.js";
@@ -83,7 +84,7 @@ async function runLinuxSandboxOptions(
   const hostCommandCwd = options.inheritedCwd ? "." : options.commandCwd;
   // Each launcher process defaults its own React environment again. Restore
   // the incoming command environment before re-exec or an inner-stage hop.
-  const env = userRuntimeEnvironment(deps.env ?? process.env);
+  const env = withoutBundledNodeLibraries(userRuntimeEnvironment(deps.env ?? process.env));
   if (
     options.browserCdpOverStdio &&
     (options.allowNetworkForProxy ||
@@ -157,6 +158,9 @@ async function runLinuxSandboxOptions(
     deps.isNativeExecutable ?? isNativeElfExecutable,
   );
   const extraReadOnlyBindRoots = inferredInnerLauncherBindRoots(selfCommand);
+  const innerLibrary = !execDirectly && selfCommand[0] === process.execPath
+    ? bundledNodeLibraries().LD_LIBRARY_PATH : undefined;
+  if (innerLibrary) extraReadOnlyBindRoots.push(innerLibrary);
   const extraWritableBindRoots =
     preparedProxy === null ? [] : [preparedProxy.socketDir];
   const extraDeviceBindPaths = resolveSandboxDeviceBinds(env);
@@ -264,6 +268,8 @@ async function runLinuxSandboxOptions(
           launcher.supportsArgv0,
           selfCommand[0] ?? process.execPath,
         );
+    // Only the inner Node needs the library. Keep bubblewrap itself clean.
+    if (innerLibrary) finalArgs.unshift("--setenv", "LD_LIBRARY_PATH", innerLibrary);
     const protectedMonitor = startProtectedCreateMonitor(
       bwrapArgs.protectedCreateTargets,
       bwrapArgs.nestedGitScanRoots,

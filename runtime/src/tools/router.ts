@@ -1,3 +1,5 @@
+import { inPipeSession, pipeWithoutIsolation } from "../utils/pipe-session.js";
+import { escalationStaysConfined } from "../sandbox/escalation/confinement.js";
 import { prepareShellObservation } from "./side-effect-free-shell.js";
 import { sandboxModeRequiresPlatformIsolation } from "./runtimes/sandboxing.js";
 import { autoFixPostToolHookIsInactive } from "../services/autoFix/autoFixHook.js";
@@ -1264,14 +1266,31 @@ export class ToolRouter {
     let orchestrateDispatchAttempt = 0;
 
     try {
+      // With no isolation every command needs approval. With Landlock, pin the same
+      // read-only implementation we would otherwise select at dispatch.
+      // Anything else must go through the ordinary one-command escalation
+      // gate, even if a rule had allowed the sandboxed command.
+      const broker = opts.session.services.sandboxExecutionBroker;
+      const status = spec.tool.name === "exec_command" && opts.sandboxMode === "workspace_write" &&
+        (inPipeSession() || broker?.commandLineSession) && !escalationStaysConfined(opts.session)
+        ? broker?.status() : undefined;
+      const limited = status?.landlockPolicyRefusal !== undefined;
+      const inspection = limited ? await prepareShellObservation(
+        spec.tool, executionArgs, opts.turn.cwd, broker,
+        { owner: opts.session, ordinaryPathSandboxed: true },
+      ) : undefined;
+      const askOutside = (limited && !inspection) || (status !== undefined && pipeWithoutIsolation(status));
       const result = await orchestrateToolCall({
         tool: spec.tool,
-        approvalCtx,
+        approvalCtx: askOutside
+          ? { ...approvalCtx, requiresUserInteraction: true, runsWithoutSandbox: true }
+          : approvalCtx,
+        ...(askOutside ? { sandboxPermissions: "require_escalated" as const, maxAttempts: 1 } : {}),
         ...(opts.getActiveTurnId !== undefined
           ? { getActiveTurnId: opts.getActiveTurnId }
           : {}),
         ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
-        approvalPolicy: effectiveApprovalPolicy,
+        approvalPolicy: askOutside ? opts.approvalPolicy : effectiveApprovalPolicy,
         requestedApprovalPolicy: opts.approvalPolicy,
         sandboxMode: opts.sandboxMode,
         payload: executionPayload,
@@ -1358,7 +1377,7 @@ export class ToolRouter {
               invocation: dispatchInvocation,
             },
           );
-          const observationTool = await toolStage("sandbox_broker", () => prepareShellObservation(
+          const observationTool = limited || askOutside ? inspection : await toolStage("sandbox_broker", () => prepareShellObservation(
             spec.tool, dispatchArgs, opts.turn.cwd, opts.session.services.sandboxExecutionBroker,
             { owner: opts.session, ordinaryPathSandboxed: sandboxModeRequiresPlatformIsolation(sandbox) }));
           const executionTool = observationTool ?? spec.tool;

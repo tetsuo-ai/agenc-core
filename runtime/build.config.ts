@@ -196,6 +196,7 @@ function compileLinuxLandlockRun(): void {
       '-D_FORTIFY_SOURCE=2',
       '-fstack-protector-strong',
       '-Wl,-z,relro,-z,now',
+      '-fPIE', '-static-pie',
       '-o',
       landlockRunDist,
       landlockRunSource,

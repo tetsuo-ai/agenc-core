@@ -1,3 +1,4 @@
+import { bundledNodeLibraries, withoutBundledNodeLibraries } from "../launcher-environment.js";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -94,6 +95,8 @@ export class SessionSandbox {
     if (this.cleanupFailure) throw this.cleanupFailure;
     if (this.availability.startupFailed) return undefined;
     if (process.platform !== "linux" || this.active || this.starting || this.closing) return undefined;
+    // The reuse key and the per-command frame must describe the same clean environment.
+    input = { ...input, env: withoutBundledNodeLibraries(input.env) };
     const key = invocationKey(input);
     let current = this.key === key;
     try { current &&= this.identities.every(([file, identity]) => mountIdentity(file) === identity); }
@@ -137,7 +140,7 @@ export class SessionSandbox {
           // A declined direct launch may only execute this fixed no-op, never
           // the model command, before falling back to the ordinary launcher.
           const server = spawnContainedProcess(process.execPath, ["-e", "process.exit(125)"], {
-            cwd: input.cwd, env: launch.env, linuxContainment: "subreaper",
+            cwd: input.cwd, env: { ...launch.env, ...bundledNodeLibraries() }, linuxContainment: "subreaper",
             directBwrap: { prepare: () => registerDirectBwrapPlan(handoff),
               validateAdmission, signal: new AbortController().signal },
           });

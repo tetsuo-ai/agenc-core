@@ -5,7 +5,7 @@ import { admitsNamespaceInitMount, prepareNamespaceInitArtifact } from "./namesp
 import { serializeProcessBrokerV3Payload } from "../../utils/process-broker-protocol-v3.js";
 import { serializeProcessBrokerV2Payload } from "../../utils/process-broker-protocol-v2.js";
 import { permissionProfileToRuntimePermissions, resolvePermissionPath } from "../engine/policy.js";
-import { sanitizeSandboxLauncherEnvironment } from "../launcher-environment.js";
+import { sanitizeSandboxLauncherEnvironment, withoutBundledNodeLibraries } from "../launcher-environment.js";
 import { createBwrapCommandArgs } from "./bwrap.js";
 import { bubblewrapCapabilityContext } from "./capability-hint.js";
 import { parseLinuxSandboxLauncherArgs } from "./cli.js";
@@ -130,7 +130,7 @@ function preparePlan(input: DirectBwrapInput, namespaceInit: boolean, session = 
     // A separate launcher captures this session env before defaulting NODE_ENV,
     // then restores it. Applying the daemon's global original-env symbol here
     // would incorrectly remove an explicit per-session NODE_ENV=production.
-    const env = { ...input.env };
+    const env = withoutBundledNodeLibraries({ ...input.env });
     if (capabilityDigest(env) !== capabilityDigest(sanitizeSandboxLauncherEnvironment(env))) return undefined;
     const identities = [input.program, helper, shell].map(fileIdentity);
     const permissions = permissionProfileToRuntimePermissions(options.permissionProfile);
