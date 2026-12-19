@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
@@ -8,7 +8,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import {
   createNodeDaemonCliHost, parseAgenCDaemonCliArgs, runAgenCDaemonForeground,
 } from "../../src/app-server/daemon-cli.js";
-import { statusAgenCDaemon } from "../../src/app-server/daemon-control.js";
+import { runAgenCDaemonAction, statusAgenCDaemon } from "../../src/app-server/daemon-control.js";
+import { ensureAgenCDaemonAutostart } from "../../src/app-server/daemon-autostart.js";
+import { readDaemonRuntimeInfo, writeDaemonRuntimeInfo } from "../../src/app-server/daemon-runtime-info.js";
 
 const args = ["daemon", "start", "--foreground", "--stdio"];
 const cleanups: (() => Promise<void>)[] = [];
@@ -23,15 +25,30 @@ it("accepts pipes only for a foreground start", () => {
   }
 });
 
-async function start() {
+async function pipeHome(previous = false) {
   const home = await mkdtemp(join(tmpdir(), "pipe-"));
   cleanups.push(() => rm(home, { recursive: true, force: true }));
+  if (previous) {
+    await writeFile(join(home, "daemon.pid"), "5217\n");
+    writeDaemonRuntimeInfo(join(home, "daemon-runtime.json"), {
+      pid: 5217, transport: "stdio", instanceId: "previous", processStart: "linux:boot:120",
+      runtimeVersion: "development", commit: "unknown", buildTime: "unknown", startedAt: new Date().toISOString(),
+    });
+  }
+  return home;
+}
+
+async function start(previous?: { currentStart: string | null; samePid?: boolean }) {
+  const home = await pipeHome(!!previous);
+  const self = previous?.samePid ? 5217 : 5218;
   await writeFile(join(home, "config.toml"), 'config_version = 2\n[mcp.server]\nenabled = true\ntransport = "sse"\nport = 0\n');
   const host = {
-    ...createNodeDaemonCliHost(), pid: 5218, platform: "linux" as const,
+    ...createNodeDaemonCliHost(), pid: self, platform: "linux" as const,
     env: { HOME: home, AGENC_HOME: home, AGENC_DAEMON_WEBSOCKET_PORT: "invalid" },
-    isPidRunning: (pid: number) => pid === 5218,
-    readProcessIdentity: () => "test-start",
+    isPidRunning: (pid: number) => pid === self || (!!previous && pid === 5217),
+    readProcessIdentity: (pid: number) => previous && pid === 5217 &&
+      readDaemonRuntimeInfo(join(home, "daemon-runtime.json"))?.instanceId === "previous"
+      ? previous.currentStart : "test-start",
   };
   const input = new PassThrough();
   const output = new PassThrough();
@@ -80,7 +97,93 @@ it("reports an app owner using the recorded process start and refuses another ow
   expect(await statusAgenCDaemon(host, io)).toBe(0);
   expect(text).toContain("foreground for an app");
   expect(await statusAgenCDaemon({ ...host, readProcessIdentity: () => "different" }, io)).toBe(1);
+  expect(text).toMatch(/could not be verified.*start the app again/i);
   expect(await runAgenCDaemonForeground({ ...host, pid: 5219 }, io)).toBe(1);
+});
+
+it("reopens a pipe home after a crash when the OS reused the old process number", async () => {
+  for (const currentStart of ["linux:boot:120", null]) {
+    const owner = await start({ currentStart });
+    expect(await owner.running).toBe(1);
+    expect(owner.diagnostics()).toContain("Core is already running for this folder. Close it first.");
+    expect(existsSync(join(owner.home, "daemon.pid"))).toBe(true);
+    expect(existsSync(join(owner.home, "daemon-runtime.json"))).toBe(true);
+  }
+  // The new Core itself can get the old number. It needs a start time only
+  // for its new publication, after the old record is gone.
+  for (const previous of [{ currentStart: "linux:boot:321" }, { currentStart: null, samePid: true }]) {
+    const { rpc, home, host, input, running } = await start(previous);
+    await rpc("initialize", { protocolVersion: "1.39.0" });
+    expect(readDaemonRuntimeInfo(join(home, "daemon-runtime.json"))).toMatchObject({
+      pid: host.pid, transport: "stdio", processStart: "test-start",
+    });
+    expect(await readFile(join(home, "daemon.pid"), "utf8")).toBe(host.pid + "\n");
+    expect((await rpc("health.ping")).result.ok).toBe(true);
+    input.end();
+    await expect(running).resolves.toBe(0);
+    expect(existsSync(join(home, "daemon.pid"))).toBe(false);
+    expect(existsSync(join(home, "daemon-runtime.json"))).toBe(false);
+  }
+});
+
+it.each(["start", "autostart"])("clears a stale pipe record before socket %s", async action => {
+  const home = await pipeHome(true);
+  const infoPath = join(home, "daemon-runtime.json");
+  const pidPath = join(home, "daemon.pid");
+  const next = { pid: 5220, processStart: "next", instanceId: "new", runtimeVersion: "1.0.0",
+    commit: "test", buildTime: "today", startedAt: new Date().toISOString() };
+  let observed: string | null = "linux:boot:120";
+  const host = {
+    // No OS process discovery, service manager, child process or signal.
+    platform: "darwin" as const, pid: 5218, userHome: home, env: { AGENC_HOME: home },
+    entrypointPath: "/test/agenc", execPath: process.execPath, sleep: async () => {},
+    isPidRunning: (pid: number) => pid === 5217 || pid === next.pid,
+    readProcessIdentity: (pid: number) => pid === next.pid ? next.processStart : observed,
+    readCurrentRuntimeBuild: () => next,
+    spawnDetachedDaemon: vi.fn(() => {
+      expect(existsSync(infoPath)).toBe(false);
+      expect(existsSync(pidPath)).toBe(false);
+      writeDaemonRuntimeInfo(infoPath, next);
+      return next.pid;
+    }),
+    terminatePid: vi.fn(),
+  };
+  const run = async () => {
+    if (action === "autostart") {
+      await ensureAgenCDaemonAutostart({ host, isReady: () => true, requestDaemonInstanceIdentity: () => next,
+        findOrphanDaemonPids: () => [], findSupersededDaemonPids: () => [] });
+    } else {
+      let text = "";
+      const stream = { write: (s: string) => { text += s; return true; } };
+      const code = await runAgenCDaemonAction("start", host, { stdout: stream, stderr: stream },
+        { deferDaemonReadyWaitToCaller: true });
+      if (code) throw new Error(text);
+    }
+  };
+  for (observed of ["linux:boot:120", null]) {
+    await expect(run()).rejects.toThrow("Core is running in the foreground for an app. Close the app first.");
+    expect(host.spawnDetachedDaemon).not.toHaveBeenCalled();
+  }
+  observed = "linux:boot:321";
+  await run();
+  expect(host.spawnDetachedDaemon).toHaveBeenCalledOnce();
+  expect(host.terminatePid).not.toHaveBeenCalled();
+  expect(readDaemonRuntimeInfo(infoPath)).toEqual(next);
+  expect(await readFile(pidPath, "utf8")).toBe("5220\n");
+});
+
+it.each(["stop", "restart", "reload"] as const)("explains how to %s an app-owned Core", async action => {
+  const { rpc, host } = await start();
+  await rpc("initialize", { protocolVersion: "1.39.0" });
+  let text = "";
+  const stream = { write: (s: string) => { text += s; return true; } };
+  const noSocket = vi.fn(() => { throw new Error("No control socket"); });
+  const code = await runAgenCDaemonAction(action, host, { stdout: stream, stderr: stream },
+    { requestDaemonInstanceIdentity: noSocket });
+  expect(code).toBe(1);
+  expect(text).toMatch(/pipes.*close the app/i);
+  expect(noSocket).not.toHaveBeenCalled();
+  expect((await rpc("health.ping")).result.ok).toBe(true);
 });
 
 it("limits fallback to Unix socket permission and family errors", async () => {

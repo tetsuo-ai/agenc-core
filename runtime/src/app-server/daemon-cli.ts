@@ -288,6 +288,7 @@ import {
   type AgenCDaemonCliIo,
   AgenCDaemonRpcShutdownCoordinator,
   type AgenCDaemonWebSocketListenOptions,
+  clearStalePipeOwner,
   crossProviderSettingsFailureLine,
   discoverUntrackedAgenCDaemonSingleton,
   formatCleanupError,
@@ -457,17 +458,21 @@ async function runAgenCDaemonForegroundLocked(
   if (host.startupGuardReceiver?.wasRequested() === true) return 1;
   const pidPath = resolveAgenCDaemonPidPath(host.env, host.userHome);
   const { stdio } = options;
-  const existingPid = await readAgenCDaemonPid(pidPath);
+  let existingPid = await readAgenCDaemonPid(pidPath);
   const existingRuntimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(
     dirname(pidPath),
   );
-  const existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
-  const recorded = daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo);
-  if ((stdio || existingRuntimeInfo?.transport === "stdio") &&
-      recorded && recorded.pid !== host.pid && host.isPidRunning(recorded.pid)) {
-    io.stderr.write("agenc: Core is already running for this folder. Close it first.\n");
-    return 1;
+  let existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
+  if (existingRuntimeInfo && (existingRuntimeInfo.transport === "stdio" ||
+      (stdio && daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo)))) {
+    if (!await clearStalePipeOwner(host, pidPath, existingPid, existingRuntimeInfo)) {
+      io.stderr.write("agenc: Core is already running for this folder. Close it first.\n");
+      return 1;
+    }
+    if (existingPid === existingRuntimeInfo.pid) existingPid = null;
+    existingRuntimeInfo = null;
   }
+  const recorded = daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo);
   if (
     recorded !== null &&
     recorded.pid !== host.pid &&

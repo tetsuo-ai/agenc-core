@@ -9,6 +9,7 @@ import { captureResidentProcessIdentity, proveRecordedResidentInstance } from ".
 import { lstat, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
+  clearStalePipeOwner,
   createNodeDaemonCliHost,
   DEFAULT_DAEMON_REQUEST_TIMEOUT_MS,
   readAgenCDaemonPid,
@@ -344,9 +345,15 @@ async function ensureAgenCDaemonAutostartCycle(
     // numeric PID as the daemon: bind the sidecar to the authenticated socket
     // and stable process identity, then repair the pid file while the lifecycle
     // transaction excludes a concurrent publisher.
-    const initialInfo = readDaemonRuntimeInfo(runtimeInfoPath);
-    if (initialInfo?.transport === "stdio" && host.isPidRunning(initialInfo.pid)) {
-      throw new AgenCDaemonAutostartError("Core is running in the foreground for an app. Close the app first.");
+    let initialInfo = readDaemonRuntimeInfo(runtimeInfoPath);
+    if (initialInfo?.transport === "stdio") {
+      const owner = initialInfo;
+      const cleared = await withAgenCDaemonLifecycleLock(host, () => clearStalePipeOwner(host, pidPath, pid, owner));
+      if (!cleared) {
+        throw new AgenCDaemonAutostartError("Core is running in the foreground for an app. Close the app first.");
+      }
+      if (pid === owner.pid) pid = null;
+      initialInfo = null;
     }
     const initialSidecarIdentity = daemonInstanceIdentityFromRuntimeInfo(initialInfo);
     if (
