@@ -184,7 +184,7 @@ export function formatCliHelpText(): string {
     "       agenc state export <agent-id>",
     "       agenc state import",
     "       agenc trajectories export [--format sft|dpo] [--dir <path>] [--out <file>]",
-    "       agenc daemon start [--foreground]",
+    "       agenc daemon start [--foreground [--stdio]]",
     "       agenc daemon <stop|status|reload|restart>",
     "       agenc doctor [--json | --apparmor-profile]",
     "       agenc agent start <objective>",
@@ -4448,6 +4448,7 @@ export async function main(): Promise<number> {
   if (proxyCommand !== null) return runAgenCDaemonProxyCli(proxyCommand);
   const daemonCommand = parseAgenCDaemonCliArgs(argv);
   if (daemonCommand !== null) {
+    let pipeStartupWarning: string | undefined;
     if (
       daemonCommand.kind === "command" &&
       shouldRunDaemonStartupSecurityAudit(daemonCommand.action, process.env)
@@ -4460,9 +4461,9 @@ export async function main(): Promise<number> {
           inspectNativeCredentials: false,
         });
         if (audit.criticalCount > 0) {
-          process.stderr.write(
-            `agenc: WARNING. ${formatSecurityAuditSummaryLine(audit)}\n`,
-          );
+          const warning = `agenc: WARNING. ${formatSecurityAuditSummaryLine(audit)}\n`;
+          if (daemonCommand.stdio) pipeStartupWarning = warning;
+          else process.stderr.write(warning);
         }
       } catch {
         // Advisory only.
@@ -4470,7 +4471,10 @@ export async function main(): Promise<number> {
     }
     // The real daemon process must not keep the caller's working directory;
     // library callers (and tests running the daemon in-process) leave it.
-    return runAgenCDaemonCli(daemonCommand, { enterDaemonHome: true });
+    return runAgenCDaemonCli(daemonCommand, {
+      enterDaemonHome: true,
+      ...(pipeStartupWarning ? { pipeStartupWarning } : {}),
+    });
   }
   const retiredNotice = retiredCommandNotice(argv[0]);
   if (retiredNotice !== null) {

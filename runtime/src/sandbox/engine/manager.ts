@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 /**
  * Sandbox manager command transformation.
  *
@@ -149,6 +150,7 @@ export class SandboxManager {
         const allowProxyNetwork = allowNetworkForProxy(
           request.enforceManagedNetwork,
         );
+        if (allowProxyNetwork) requireLocalService("The managed sandbox proxy", "local sockets and a port");
         const inheritedReadOnlyCwd =
           request.command.cwdBinding === "inherited_readonly";
         if (inheritedReadOnlyCwd && request.command.cwd !== ".") {

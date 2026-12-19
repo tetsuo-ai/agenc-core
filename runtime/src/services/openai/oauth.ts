@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 /**
  * Sign in with ChatGPT through browser PKCE against auth.openai.com. The
  * captured client ID, callback port, proxy configuration, and token result are
@@ -266,6 +267,7 @@ export async function runOpenAiBrowserLogin(opts: {
   /** Cancels the wait and closes the callback listener at once. */
   readonly signal?: AbortSignal
 }): Promise<OpenAiBrowserLoginResult> {
+  requireLocalService("OpenAI browser sign-in", "a local port");
   const authority = oauthAuthority(opts.environment)
   const { verifier, challenge } = createPkcePair()
   const state = base64Url(randomBytes(16))

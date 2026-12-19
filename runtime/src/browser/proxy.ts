@@ -1,3 +1,4 @@
+import { requireLocalService } from "../utils/pipe-session.js";
 /**
  * In-process loopback egress proxy — the browser tool's single SSRF
  * enforcement point.
@@ -96,6 +97,7 @@ export class BrowserProxy {
   }
 
   async start(): Promise<number> {
+    requireLocalService("The browser proxy", "a local port");
     const server = createServer();
     server.on("request", (req, res) => {
       // Absolute-form request URL (proxy mode): http://host:port/path

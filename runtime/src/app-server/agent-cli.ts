@@ -10,6 +10,8 @@
 
 import { setAgenCTuiAttachmentIds } from "../tui/update-relaunch-state.js";
 import { createConnection } from "node:net";
+import type { ForegroundStdio } from "./transport/foreground-stdio.js";
+import { borrowPipeClient, currentPipeClient } from "./daemon-pipe-client.js";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   createStartupRestoreWait,
@@ -390,6 +392,8 @@ export function createAgenCJsonLineDaemonClient(
 export function createAgenCJsonLineDaemonRequestClient(
   options: AgenCJsonLineDaemonClientOptions = {},
 ): AgenCJsonLineDaemonRequestClient {
+  const pipe = currentPipeClient(options.env, options.userHome);
+  if (pipe && options.socketPath === undefined && options.authCookie === undefined) return pipe;
   const socketPath =
     options.socketPath ??
     resolveAgenCDaemonSocketPath(options.env, options.userHome);
@@ -420,6 +424,8 @@ export async function createConnectedAgenCJsonLineDaemonTuiClient(
   options: AgenCJsonLineDaemonClientOptions = {},
   startupGuard?: AgenCDaemonClientStartupGuard,
 ): Promise<AgenCJsonLineDaemonTuiClient> {
+  const pipe = currentPipeClient(options.env, options.userHome);
+  if (pipe && options.socketPath === undefined && options.authCookie === undefined) return borrowPipeClient(pipe);
   const socketPath =
     options.socketPath ??
     resolveAgenCDaemonSocketPath(options.env, options.userHome);
@@ -438,15 +444,28 @@ export async function createConnectedAgenCJsonLineDaemonTuiClient(
     socketPath,
     timeoutMs,
     startupGuard,
-    initializeParams: {
-      protocolVersion: AGENC_DAEMON_PROTOCOL_VERSION,
-      protocol: { version: AGENC_DAEMON_PROTOCOL_VERSION },
-      clientName: "agenc-agent-tui",
-      authCookie,
-      // The TUI runs /compact and /clear: a turn it prompts may name them.
-      capabilities: { [AGENC_SLASH_COMMAND_ADVICE_CAPABILITY]: true },
-    },
+    initializeParams: tuiInitializeParams(authCookie),
   });
+}
+
+export function connectPipeClient(pipe: ForegroundStdio): Promise<AgenCJsonLineDaemonTuiClient> {
+  return createReconnectableDaemonTuiClient({
+    socketPath: "Core pipes",
+    pipe,
+    timeoutMs: resolveAgenCDaemonRequestTimeoutMs(process.env, DEFAULT_DAEMON_REQUEST_TIMEOUT_MS),
+    initializeParams: tuiInitializeParams(),
+  });
+}
+
+function tuiInitializeParams(authCookie?: string): JsonObject {
+  return {
+    protocolVersion: AGENC_DAEMON_PROTOCOL_VERSION,
+    protocol: { version: AGENC_DAEMON_PROTOCOL_VERSION },
+    clientName: "agenc-agent-tui",
+    authCookie,
+    // The TUI runs /compact and /clear: a turn it prompts may name them.
+    capabilities: { [AGENC_SLASH_COMMAND_ADVICE_CAPABILITY]: true },
+  };
 }
 
 /**
@@ -513,6 +532,7 @@ async function initializeDaemonConnection(
 }
 
 async function createReconnectableDaemonTuiClient(options: {
+  readonly pipe?: ForegroundStdio;
   readonly socketPath: string;
   readonly timeoutMs: number;
   readonly initializeParams: JsonObject;
@@ -681,6 +701,7 @@ async function createReconnectableDaemonTuiClient(options: {
         socketPath,
         timeoutMs,
         options.startupGuard?.readinessTimeoutMs,
+        options.pipe,
       );
       let nextMethods: string[] = [];
       let nextCapabilities: string[] = [];
@@ -744,6 +765,7 @@ async function createReconnectableDaemonTuiClient(options: {
     if (current?.getConnectionState().status === "connected") {
       return current;
     }
+    if (options.pipe) throw new Error("The Core pipe closed.");
     if (options.startupGuard !== undefined && !options.startupGuard.canReconnect()) {
       throw new Error("Daemon startup connection changed before admission");
     }
@@ -851,7 +873,7 @@ async function createReconnectableDaemonTuiClient(options: {
 
   // The canonical identity probe has one bounded connection/response attempt.
   // Do not turn authentication or invalid identity failures into TUI retries.
-  if (options.startupGuard !== undefined) await connectAndInitializeOnce();
+  if (options.pipe || options.startupGuard !== undefined) await connectAndInitializeOnce();
   else await ensureConnected();
   return client;
 }
@@ -1160,12 +1182,15 @@ function connectPersistentDaemonClient(
   socketPath: string,
   timeoutMs: number,
   readinessTimeoutMs?: () => number | undefined,
+  pipe?: ForegroundStdio,
 ): Promise<AgenCJsonLineDaemonTuiClient> {
   return new Promise((resolve, reject) => {
     const initialReadinessTimeout = readinessTimeoutMs?.();
     const initializeDeadline = initialReadinessTimeout === undefined
       ? undefined : Date.now() + initialReadinessTimeout;
-    const socket = createConnection(socketPath);
+    const streams = pipe ?? createConnection(socketPath);
+    const socket = "input" in streams ? streams.input : streams;
+    const writer = "output" in streams ? streams.output : streams;
     const pending = new Map<
       RequestId,
       {
@@ -1249,7 +1274,7 @@ function connectPersistentDaemonClient(
             if (!pending.has(id) || closed) return;
             const cancelId = nextRequestId;
             nextRequestId += 1;
-            socket.write(
+            writer.write(
               encodeBoundedJsonLine({
                 jsonrpc: JSON_RPC_VERSION,
                 id: cancelId,
@@ -1334,7 +1359,7 @@ function connectPersistentDaemonClient(
           removeAbortListener = () => {
             options.signal?.removeEventListener("abort", sendAbortCancel);
           };
-          socket.write(encodedRequest);
+          writer.write(encodedRequest);
         }) as Promise<AgenCDaemonResultByMethod[typeof method]>;
       },
       subscribeToSessionEvents: (sessionId, cb) => {
@@ -1371,12 +1396,16 @@ function connectPersistentDaemonClient(
       close: closeClient,
     };
 
-    socket.once("connect", () => {
+    const onConnect = () => {
       connected = true;
       clearTimeout(timeout);
       setConnectionState({ status: "connected" });
       resolve(client);
-    });
+    };
+    if (pipe) {
+      socket.setEncoding("utf8");
+      onConnect();
+    } else socket.once("connect", onConnect);
     socket.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
       if (Buffer.byteLength(buffer, "utf8") > MAX_DAEMON_CLIENT_BUFFER_BYTES) {
@@ -1435,15 +1464,11 @@ function connectPersistentDaemonClient(
       failPending(error);
     });
     socket.once("close", () => {
-      if (!closed) {
-        setConnectionState({
-          status: "disconnected",
-          message: "Daemon connection closed",
-        });
-      }
+      const message = pipe ? "The Core pipe closed." : "Daemon connection closed";
+      if (!closed) setConnectionState({ status: "disconnected", message });
       closed = true;
       clearTimeout(timeout);
-      failPending(new Error("Daemon connection closed"));
+      failPending(new Error(message));
     });
   });
 }
@@ -1651,6 +1676,7 @@ export function defaultEnsureDaemonReady(
   ensureAutostart: typeof ensureAgenCDaemonAutostart = ensureAgenCDaemonAutostart,
 ): () => Promise<void> {
   return async () => {
+    if (currentPipeClient(env)) return;
     const host = {
       ...createNodeDaemonCliHost(),
       env,

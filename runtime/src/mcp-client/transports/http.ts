@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 /**
  * MCP Streamable HTTP transport.
  *
@@ -55,6 +56,7 @@ export async function createHttpMCPConnection(
   );
 
   const timeout = config.timeout ?? 30_000;
+  if (config.desktopAuthorityGrant !== undefined) requireLocalService("Desktop control", "a local socket");
   const socketAgent = config.desktopAuthorityGrant === undefined ? undefined :
     new (loadUndiciAgent())({ connect: { socketPath: config.desktopAuthorityGrant.socketPath } });
   const proxyOptions = socketAgent ? { dispatcher: socketAgent } : getProxyFetchOptions({

@@ -1,3 +1,4 @@
+import { requireLocalService } from "../../utils/pipe-session.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { auth, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -90,6 +91,7 @@ export interface AuthenticateMcpOptions {
 }
 
 export async function authenticateMcp(options: AuthenticateMcpOptions): Promise<void> {
+  requireLocalService("MCP browser sign-in", "a local port");
   const { config, name, home, environment } = options;
   assertMcpOAuthHttpsUrl(config.url);
   if (config.oauth === undefined || config.oauth.xaa) throw new McpAuthenticationError("This MCP server does not support standard OAuth authentication.");

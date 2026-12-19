@@ -1,3 +1,5 @@
+import { withPipeSession } from "../utils/pipe-session.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { clientFacingSessionEvent } from "./background-agent-runner/daemon-events.js";
 import { StartupResumeCwdPermissionError } from "../state/startup-resume-cwd.js";
 import { armDaemonExitWatchdog } from "./daemon-exit-watchdog.js";
@@ -122,6 +124,10 @@ import {
   type StartupSessionRestoreSummary,
 } from "./startup-session-restores.js";
 
+import { acquireLocalSqliteLock } from "../utils/sqlite-lock.js";
+import { AgenCStdioTransport } from "./transport/stdio.js";
+import type { ForegroundStdio } from "./transport/foreground-stdio.js";
+import { drainAgenCTransportRequests } from "./transport/request-drain.js";
 import { AgenCUnixSocketServer } from "./transport/unix-socket.js";
 
 import { AgenCWebSocketServer } from "./transport/websocket.js";
@@ -318,6 +324,7 @@ export async function runAgenCDaemonForeground(
   options: {
     readonly enterDaemonHome?: boolean;
     readonly releaseProvisionalLifecycleLock?: () => Promise<void>;
+    readonly stdio?: ForegroundStdio;
     readonly signalProcess?: AgenCSignalProcess;
     readonly beforeDaemonReady?: () => void | Promise<void>;
     readonly beforeDaemonReloadAdoption?: () => void | Promise<void>;
@@ -340,6 +347,9 @@ export async function runAgenCDaemonForeground(
   // Leave the caller's directory before anything else: it may not outlive
   // this process, and a dead cwd breaks every later child spawn (#2149).
   if (options.enterDaemonHome === true) {
+    if (options.stdio) {
+      await mkdir(resolveAgenCDaemonHome(host.env, host.userHome), { recursive: true, mode: 0o700 });
+    }
     enterDaemonWorkingDirectory(
       resolveAgenCDaemonHome(host.env, host.userHome),
       io,
@@ -353,7 +363,7 @@ export async function runAgenCDaemonForeground(
   );
   const release = options.releaseProvisionalLifecycleLock ?? await acquireAgenCDaemonLifecycleLock(host, (phase) => {
     writeAgenCDaemonStartupDebug(host, io, startupStartedAt, phase);
-  });
+  }, options.stdio ? 5_000 : undefined);
   writeAgenCDaemonStartupDebug(
     host,
     io,
@@ -362,22 +372,38 @@ export async function runAgenCDaemonForeground(
   );
   let released = false;
   let foregroundCompleted = false;
+  let releaseOwner: (() => void) | undefined;
   const releaseOnce = async () => {
     if (released) return;
     released = true;
     await release();
   };
   try {
-    const exitCode = await runAgenCDaemonForegroundLocked(host, io, {
+    const run = () => runAgenCDaemonForegroundLocked(host, io, {
       ...options,
       releaseLifecycleLock: releaseOnce,
+      // Never hold the publication barrier while serving. Keep a separate
+      // process lock through the last cleanup, even if metadata disappears.
+      takeOwnership: async () => {
+        releaseOwner = await acquireLocalSqliteLock(
+          join(resolveAgenCDaemonHome(host.env, host.userHome), "daemon-owner.lock.sqlite"),
+          { timeoutMs: 2_000, label: "Core ownership" },
+        );
+      },
     });
+    const exitCode = options.stdio
+      ? await withPipeSession(line => io.stderr.write(line), run)
+      : await run();
     foregroundCompleted = true;
     return exitCode;
   } finally {
     let releaseOk = true;
     try {
-      await releaseOnce();
+      try {
+        releaseOwner?.();
+      } finally {
+        await releaseOnce();
+      }
     } catch (error) {
       releaseOk = false;
       throw error;
@@ -389,7 +415,7 @@ export async function runAgenCDaemonForeground(
       }
       // Only this process can arm its own final exit guard. Embedded hosts
       // return to their owner instead. All durable cleanup has finished here.
-      if (host.pid === process.pid) await armDaemonExitWatchdog();
+      if (!options.stdio && host.pid === process.pid) await armDaemonExitWatchdog();
     }
   }
 }
@@ -398,6 +424,7 @@ async function runAgenCDaemonForegroundLocked(
   host: AgenCDaemonCliHost,
   io: AgenCDaemonCliIo,
   options: {
+    readonly stdio?: ForegroundStdio;
     readonly signalProcess?: AgenCSignalProcess;
     readonly beforeDaemonReady?: () => void | Promise<void>;
     readonly beforeDaemonReloadAdoption?: () => void | Promise<void>;
@@ -414,6 +441,7 @@ async function runAgenCDaemonForegroundLocked(
     readonly inspectLegacyDaemonProcess?: RunAgenCDaemonCliOptions["inspectLegacyDaemonProcess"];
     readonly findLegacyDaemonProcesses?: RunAgenCDaemonCliOptions["findLegacyDaemonProcesses"];
     readonly releaseLifecycleLock: () => Promise<void>;
+    readonly takeOwnership: () => Promise<void>;
     readonly startupRestoreMode?: "on-demand" | "background";
   },
 ): Promise<number> {
@@ -428,12 +456,18 @@ async function runAgenCDaemonForegroundLocked(
   // must win before recovery, services, MCP, or either listener is created.
   if (host.startupGuardReceiver?.wasRequested() === true) return 1;
   const pidPath = resolveAgenCDaemonPidPath(host.env, host.userHome);
+  const { stdio } = options;
   const existingPid = await readAgenCDaemonPid(pidPath);
   const existingRuntimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(
     dirname(pidPath),
   );
   const existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
   const recorded = daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo);
+  if ((stdio || existingRuntimeInfo?.transport === "stdio") &&
+      recorded && recorded.pid !== host.pid && host.isPidRunning(recorded.pid)) {
+    io.stderr.write("agenc: Core is already running for this folder. Close it first.\n");
+    return 1;
+  }
   if (
     recorded !== null &&
     recorded.pid !== host.pid &&
@@ -555,6 +589,7 @@ async function runAgenCDaemonForegroundLocked(
     untracked = await discoverUntrackedAgenCDaemonSingleton(
       host,
       options.findLegacyDaemonProcesses,
+      !stdio,
     );
   } catch (error) {
     io.stderr.write(
@@ -593,6 +628,7 @@ async function runAgenCDaemonForegroundLocked(
     startupStartedAt,
     "singleton admission complete",
   );
+  await options.takeOwnership();
   const configStartup = await tryResolveAgenCDaemonConfigStartup(host, io);
   if (configStartup === null) {
     return 1;
@@ -618,10 +654,10 @@ async function runAgenCDaemonForegroundLocked(
     warn: (message) => io.stderr.write(`${message}\n`),
   });
   let activeConfig = configStartup.config;
-  const socketPath = resolveAgenCDaemonSocketPath(host.env, host.userHome);
-  let webSocketListenOptions: AgenCDaemonWebSocketListenOptions;
+  const socketPath = stdio ? undefined : resolveAgenCDaemonSocketPath(host.env, host.userHome);
+  let webSocketListenOptions: AgenCDaemonWebSocketListenOptions | undefined;
   try {
-    webSocketListenOptions = resolveAgenCDaemonWebSocketListenOptions(host.env);
+    if (!stdio) webSocketListenOptions = resolveAgenCDaemonWebSocketListenOptions(host.env);
   } catch (error) {
     io.stderr.write(
       `agenc: daemon websocket configuration failed: ${formatCleanupError(error)}\n`,
@@ -629,16 +665,13 @@ async function runAgenCDaemonForegroundLocked(
     return 1;
   }
   const snapshotPath = resolveAgenCDaemonSnapshotPath(host.env, host.userHome);
-  const daemonCookie = await ensureAgenCDaemonCookie(
-    resolveAgenCDaemonCookiePath(host.env, host.userHome),
-  );
-  writeAgenCDaemonStartupDebug(
-    host,
-    io,
-    startupStartedAt,
-    "daemon cookie ready",
-  );
-  const cookieAuthenticator = new AgenCDaemonCookieAuthenticator(daemonCookie);
+  let cookieAuthenticator: AgenCDaemonCookieAuthenticator | undefined;
+  if (!stdio) {
+    cookieAuthenticator = new AgenCDaemonCookieAuthenticator(await ensureAgenCDaemonCookie(
+      resolveAgenCDaemonCookiePath(host.env, host.userHome),
+    ));
+    writeAgenCDaemonStartupDebug(host, io, startupStartedAt, "daemon cookie ready");
+  }
   const runtimeRoot = resolveRuntimePackageRootFromUrl(import.meta.url);
   const distVersion = host.readCurrentRuntimeBuild
     ? host.readCurrentRuntimeBuild()
@@ -817,7 +850,7 @@ async function runAgenCDaemonForegroundLocked(
     // Only the spawned, detached daemon (AGENC_DAEMON_RUN=1) redirects console
     // output into the size-capped rotating sink; a `--foreground` invocation run
     // directly by a user keeps writing to the inherited terminal.
-    if (host.env.AGENC_DAEMON_RUN === "1") {
+    if (!stdio && host.env.AGENC_DAEMON_RUN === "1") {
       const logSink = installAgenCDaemonLogSink({
         path: resolveAgenCDaemonLogPath(host.env, host.userHome),
       });
@@ -936,7 +969,7 @@ async function runAgenCDaemonForegroundLocked(
     }
     // The resolved retention was previously invisible: the live daemon grew a
     // 1.3 GB snapshot table without one log line saying which caps applied.
-    io.stderr.write(
+    if (!stdio) io.stderr.write(
       `agenc: daemon snapshot retention ${describeSnapshotRetention(activeConfig.agent?.retention)}\n`,
     );
     cleanup.register("daemon-snapshot-policy", async () => {
@@ -1307,7 +1340,7 @@ async function runAgenCDaemonForegroundLocked(
     // The MCP SSE listener resolves its bearer token from the daemon's own
     // environment or the native secure storage of the daemon's home, and
     // only when a listener actually starts. The daemon never prints it.
-    const mcpServerStartOptions: McpServerStartOptions = Object.freeze({
+    const mcpServerStartOptions = stdio ? undefined : Object.freeze({
       environment: Object.freeze({
         ...host.env,
         AGENC_HOME: configStartup.daemonHome,
@@ -1596,7 +1629,7 @@ async function runAgenCDaemonForegroundLocked(
       }),
       daemonIdentity,
       initializeAuthenticator: (params) =>
-        cookieAuthenticator.authenticateInitializeParams(params),
+        cookieAuthenticator?.authenticateInitializeParams(params) ?? null,
     });
     const connections = new Map<string, AgenCDaemonJsonRpcConnection>();
     const socketConnections = new Map<
@@ -1612,7 +1645,7 @@ async function runAgenCDaemonForegroundLocked(
       const current = connections.get(connectionKey);
       if (current !== undefined) return current;
       const next = dispatcher.createConnection({
-        localUnix: connectionKey.startsWith("unix:"),
+        localUnix: connectionKey === "stdio" || connectionKey.startsWith("unix:"),
         sendNotification: async (message) => {
           await socketConnections.get(connectionKey)?.send(message);
         },
@@ -1653,14 +1686,14 @@ async function runAgenCDaemonForegroundLocked(
       }
     };
     const systemNativePeerCredentialAddonPath =
-      options.nativePeerCredentialBinding === undefined
+      !stdio && options.nativePeerCredentialBinding === undefined
         ? resolveSystemNativePeerCredentialAddonPath()
         : undefined;
     const nativePeerCredentialAddonPath =
       options.nativePeerCredentialAddonPath ??
       systemNativePeerCredentialAddonPath;
     const resolveRoutineSessionId = (id: string) => agentManager.peekRoutineSessionId(id);
-    const socketServer = new AgenCUnixSocketServer({
+    const socketServer = stdio ? undefined : new AgenCUnixSocketServer({
       socketPath,
       resolveRoutineSessionId,
       nativePeerCredentialAddonPath,
@@ -1688,7 +1721,7 @@ async function runAgenCDaemonForegroundLocked(
       acceptAuthenticator: (message, context) =>
         message.method === "initialize" &&
         (daemonVerifiedIdentityForContext(context) !== null ||
-          cookieAuthenticator.authenticateInitializeMessage(message) !== null),
+          cookieAuthenticator?.authenticateInitializeMessage(message) != null),
       acceptAuthenticationTimeoutMs:
         options.socketAcceptAuthenticationTimeoutMs,
       onAuthenticationFailed: async (message, context) => {
@@ -1727,7 +1760,7 @@ async function runAgenCDaemonForegroundLocked(
         closeConnection(daemonTransportConnectionKey("unix", connectionId));
       },
     });
-    const webSocketServer = new AgenCWebSocketServer({
+    const webSocketServer = stdio ? undefined : new AgenCWebSocketServer({
       ...webSocketListenOptions,
       resolveRoutineSessionId,
       ready: () => !shuttingDown,
@@ -1737,7 +1770,7 @@ async function runAgenCDaemonForegroundLocked(
       // cookie/initialize check.
       acceptAuthenticator: (message) =>
         message.method === "initialize" &&
-        cookieAuthenticator.authenticateInitializeMessage(message) !== null,
+        cookieAuthenticator?.authenticateInitializeMessage(message) != null,
       acceptAuthenticationTimeoutMs:
         options.socketAcceptAuthenticationTimeoutMs,
       onAuthenticationFailed: async (message, context) => {
@@ -1773,6 +1806,41 @@ async function runAgenCDaemonForegroundLocked(
         );
       },
     });
+    let pipe: AgenCStdioTransport | undefined;
+    let resolvePipeClosed!: () => void;
+    const pipeClosed = new Promise<void>(resolve => { resolvePipeClosed = resolve; });
+    if (stdio) {
+      const connection = connectionFor("stdio");
+      // Only this inherited connection has pipe authority. No RPC parameter
+      // can supply it. The dispatcher still validates initialize and every
+      // attachment, approval, cancellation and session operation.
+      connection.markDaemonSocketIdentity({ transport: "daemon", verifiedBy: "stdio" });
+      const disconnect = () => {
+        stdio.boundShutdown?.();
+        shuttingDown = true;
+        resolvePipeClosed();
+      };
+      const send = (message: JsonObject) => transport.send(message);
+      const transport: AgenCStdioTransport = new AgenCStdioTransport({
+        input: stdio.input, output: stdio.output, resolveRoutineSessionId,
+        // stdin might have been constructed outside our async context.
+        onMessage: AsyncLocalStorage.bind(async (message: JsonObject) => {
+          if (shuttingDown) return;
+          if (rpcShutdown.blocksRequests) return send(daemonShuttingDownResponse(message));
+          const response = await connection.dispatch(message);
+          if (!shuttingDown) await rpcShutdown.send(message, response, send);
+        }),
+        onError: (error) => {
+          // A JSON parser error can quote the request, including credentials.
+          io.stderr.write(error instanceof RangeError
+            ? "agenc: The pipe message is too large.\n"
+            : "agenc: Core could not read or write a pipe message.\n");
+        },
+        onClose: disconnect,
+      });
+      pipe = transport;
+      socketConnections.set("stdio", { send, terminate: disconnect });
+    }
     writeAgenCDaemonStartupDebug(
       host,
       io,
@@ -1791,17 +1859,20 @@ async function runAgenCDaemonForegroundLocked(
       await runAgenCDaemonAuthorityCleanup({
         host,
         lifecycleLockHeld: !lifecycleLockReleased,
-        closeSocket: () => socketServer.close({ drainTimeoutMs: 5_000 }),
+        closeSocket: () => pipe
+          ? drainAgenCTransportRequests([pipe.close()], { drainTimeoutMs: 2_000 })
+          : socketServer?.close({ drainTimeoutMs: 5_000 }),
         removeMetadata: () =>
           removeOwnedForegroundDaemonMetadata({
             expected: daemonIdentity,
+            stdio: !!stdio,
             pidPath,
             runtimeInfoPath: existingRuntimeInfoPath,
           }),
       });
     });
     cleanup.register("daemon-websocket", async () => {
-      await webSocketServer.close({ drainTimeoutMs: 5_000 });
+      await webSocketServer?.close({ drainTimeoutMs: 5_000 });
     });
     cleanup.register("daemon-mcp-server", async () => {
       await activeMcpServer.close();
@@ -1856,7 +1927,8 @@ async function runAgenCDaemonForegroundLocked(
     const signalProcess = options.signalProcess ?? process;
     const shutdownSignal = installAgenCShutdownSignalHandlers((event) => {
       shuttingDown = true;
-      io.stderr.write(`${summarizeAgenCShutdown(event)}\n`);
+      if (stdio) stdio.boundShutdown?.();
+      else io.stderr.write(`${summarizeAgenCShutdown(event)}\n`);
     }, signalProcess);
     let exitCode = 0;
     let cleanupContext:
@@ -1889,37 +1961,40 @@ async function runAgenCDaemonForegroundLocked(
         exitCode = 1;
         return exitCode;
       }
-      await socketServer.listen();
-      writeAgenCDaemonStartupDebug(
-        host,
-        io,
-        startupStartedAt,
-        "control socket listening",
-      );
-      if (host.startupGuardReceiver?.wasRequested() === true) {
-        exitCode = 1;
-        return exitCode;
-      }
-      const webSocketAddress = await webSocketServer.listen();
-      writeAgenCDaemonStartupDebug(
-        host,
-        io,
-        startupStartedAt,
-        "websocket listening",
-      );
-      if (
-        webSocketListenOptions.fallbackToEphemeralPortOnAddrInUse &&
-        webSocketAddress.port !== webSocketListenOptions.port
-      ) {
+      let webSocketAddress: Awaited<ReturnType<AgenCWebSocketServer["listen"]>> | undefined;
+      if (socketServer && webSocketServer && webSocketListenOptions) {
+        await socketServer.listen();
+        writeAgenCDaemonStartupDebug(
+          host,
+          io,
+          startupStartedAt,
+          "control socket listening",
+        );
+        if (host.startupGuardReceiver?.wasRequested() === true) {
+          exitCode = 1;
+          return exitCode;
+        }
+        webSocketAddress = await webSocketServer.listen();
+        writeAgenCDaemonStartupDebug(
+          host,
+          io,
+          startupStartedAt,
+          "websocket listening",
+        );
+        if (
+          webSocketListenOptions.fallbackToEphemeralPortOnAddrInUse &&
+          webSocketAddress.port !== webSocketListenOptions.port
+        ) {
+          io.stderr.write(
+            `agenc: daemon websocket port ${webSocketListenOptions.port} is in ` +
+              `use by another process; listening on ephemeral port ` +
+              `${webSocketAddress.port} instead\n`,
+          );
+        }
         io.stderr.write(
-          `agenc: daemon websocket port ${webSocketListenOptions.port} is in ` +
-            `use by another process; listening on ephemeral port ` +
-            `${webSocketAddress.port} instead\n`,
+          `AgenC daemon websocket listening on ${webSocketAddress.url}\n`,
         );
       }
-      io.stderr.write(
-        `AgenC daemon websocket listening on ${webSocketAddress.url}\n`,
-      );
       const beforeDaemonReady = Promise.resolve(options.beforeDaemonReady?.());
       if (host.startupGuardReceiver === undefined) {
         await beforeDaemonReady;
@@ -1946,8 +2021,9 @@ async function runAgenCDaemonForegroundLocked(
             startedAt: new Date().toISOString(),
             // Records the port actually bound, which is not the default when
             // another daemon already holds it and the listener fell back.
-            webSocketUrl: webSocketAddress.url,
-            socketPath,
+            ...(webSocketAddress
+              ? { webSocketUrl: webSocketAddress.url, socketPath }
+              : { transport: "stdio" as const }),
           });
           await writeAgenCDaemonPid(pidPath, host.pid);
           await options.releaseLifecycleLock();
@@ -1972,7 +2048,12 @@ async function runAgenCDaemonForegroundLocked(
         // Only the committed listeners and identity publication may wake the
         // spawning parent. It still performs its authenticated instance proof.
         await host.startupGuardReceiver?.notifyReady();
-        io.stdout.write(`AgenC daemon running (pid ${host.pid})\n`);
+        if (pipe) {
+          stdio?.ready?.();
+          pipe.start();
+        } else {
+          io.stdout.write(`AgenC daemon running (pid ${host.pid})\n`);
+        }
         scheduleDaemonCompileCacheFlush();
         // The daemon serves from here on. Requests can now reopen saved
         // sessions through the bounded restore gate.
@@ -2006,6 +2087,7 @@ async function runAgenCDaemonForegroundLocked(
       }
 
       const termination = await Promise.race([
+        pipeClosed.then(() => ({ kind: "pipe_closed" as const })),
         shutdownSignal.completed.then((event) => ({
           kind: "signal" as const,
           event,
@@ -2042,7 +2124,7 @@ async function runAgenCDaemonForegroundLocked(
         cleanupContext = { reason: "daemon_shutdown" };
         startupCancelled = termination.kind === "startup_cancel";
         exitCode = startupCancelled ? 1 : 0;
-        if (termination.kind === "rpc_shutdown") {
+        if (termination.kind === "rpc_shutdown" && !stdio) {
           // A clean stop used to leave nothing in daemon.log, only a removed
           // heartbeat, so the log could not tell it from a kill. On Windows
           // this request is the only graceful stop: SIGTERM does not exist
@@ -2054,6 +2136,7 @@ async function runAgenCDaemonForegroundLocked(
       }
     } finally {
       shuttingDown = true;
+      stdio?.boundShutdown?.();
       try {
         // Any reload admitted before the ingress fence must either finish or
         // reject its prepared resources before MCP/socket cleanup begins.
@@ -2128,6 +2211,7 @@ async function runAgenCDaemonForegroundLocked(
 }
 
 async function removeOwnedForegroundDaemonMetadata(params: {
+  readonly stdio: boolean;
   readonly expected: AgenCDaemonInstanceIdentity;
   readonly pidPath: string;
   readonly runtimeInfoPath: string;
@@ -2136,7 +2220,7 @@ async function removeOwnedForegroundDaemonMetadata(params: {
   // its identity visible until it actually dies. Stop/restart and the next
   // admission remove stale metadata after proving process exit. Embedded
   // hosts finish their lifecycle here without terminating this process.
-  if (params.expected.pid === process.pid) return;
+  if (!params.stdio && params.expected.pid === process.pid) return;
   const runtimeInfoPathExists = existsSync(params.runtimeInfoPath);
   const recorded = daemonInstanceIdentityFromRuntimeInfo(
     readDaemonRuntimeInfo(params.runtimeInfoPath),
@@ -2225,7 +2309,7 @@ async function prepareConfiguredDaemonMcpServerChange(
   active: AgenCDaemonMcpServerHandle,
   config: AgenCConfig,
   io: AgenCDaemonCliIo,
-  startOptions: McpServerStartOptions,
+  startOptions: McpServerStartOptions | undefined,
 ): Promise<PreparedDaemonMcpServerChange> {
   const fingerprint = daemonMcpServerFingerprint(config);
   if (active.fingerprint === fingerprint) {
@@ -2273,8 +2357,13 @@ async function prepareConfiguredDaemonMcpServerChange(
 async function startConfiguredDaemonMcpServer(
   config: AgenCConfig,
   io: AgenCDaemonCliIo,
-  startOptions: McpServerStartOptions,
+  startOptions: McpServerStartOptions | undefined,
 ): Promise<AgenCDaemonMcpServerHandle> {
+  if (!startOptions) {
+    if (!resolveMcpServeDefaults(config.mcp?.server).enabled) return inactiveDaemonMcpServerHandle(config);
+    io.stderr.write("agenc: Inbound MCP is off. Core uses pipes and opens no port.\n");
+    return inactiveDaemonMcpServerHandle(config, "unsupported");
+  }
   try {
     const result = await startMcpServerFromConfig(config, startOptions);
     if (result.kind === "disabled") {
