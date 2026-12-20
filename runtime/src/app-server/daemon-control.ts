@@ -36,6 +36,7 @@ import {
 import { createConnection, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { AGENC_PORTAL_DEFAULT_LOCAL_DAEMON_ENDPOINT } from "../app-server-protocol/index.js";
 import { flushAgenCCompileCache } from "../bin/compile-cache.js";
 import type { AgenCSignalProcess } from "../lifecycle/signal-handlers.js";
@@ -74,6 +75,7 @@ import {
   readDaemonRuntimeInfo,
   removeDaemonRuntimeInfo,
   resolveAgenCDaemonRuntimeInfoPath,
+  type DaemonRuntimeInfo,
 } from "./daemon-runtime-info.js";
 import {
   AGENC_DAEMON_STARTUP_GUARD_ENV,
@@ -1379,6 +1381,29 @@ export async function discoverUntrackedAgenCDaemonSingleton(
 }
 
 
+/** Called under the lifecycle lock when either the old or the new Core uses pipes. */
+export async function clearStalePipeOwner(
+  host: AgenCDaemonCliHost,
+  pidPath: string,
+  pid: number | null,
+  info: DaemonRuntimeInfo,
+): Promise<boolean> {
+  // After a hard stop, the same number can belong to a different process.
+  // Never contact or signal that process. An unreadable start proves nothing.
+  if (info.pid !== host.pid && host.isPidRunning(info.pid)) {
+    if (!info.processStart) return false;
+    const start = await readAgenCDaemonProcessStart(info.pid, host.readProcessIdentity).catch(() => null);
+    if (start === info.processStart || (start === null && host.isPidRunning(info.pid))) return false;
+  }
+  const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
+  const unchanged = () => isDeepStrictEqual(readDaemonRuntimeInfo(path), info);
+  if ((await readAgenCDaemonPid(pidPath)) !== pid || !unchanged()) return false;
+  if (pid === info.pid) await removeAgenCDaemonPid(pidPath, pid);
+  if (!unchanged()) return false;
+  removeDaemonRuntimeInfo(path, info.instanceId);
+  return readDaemonRuntimeInfo(path) === null;
+}
+
 export async function startAgenCDaemon(
   host: AgenCDaemonCliHost,
   io: AgenCDaemonCliIo,
@@ -1411,10 +1436,15 @@ export async function startAgenCDaemon(
     let existingPid = await readAgenCDaemonPid(pidPath);
     const runtimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
     let runtimeInfo = readDaemonRuntimeInfo(runtimeInfoPath);
-    const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
-    if (runtimeInfo?.transport === "stdio" && host.isPidRunning(runtimeInfo.pid)) {
-      return { kind: "identity-conflict", message: "Core is running in the foreground for an app. Close the app first." };
+    if (runtimeInfo?.transport === "stdio") {
+      if (options.provisionalStart !== undefined) return { kind: "provisional-fallback" };
+      if (!await clearStalePipeOwner(host, pidPath, existingPid, runtimeInfo)) {
+        return { kind: "identity-conflict", message: "Core is running in the foreground for an app. Close the app first." };
+      }
+      if (existingPid === runtimeInfo.pid) existingPid = null;
+      runtimeInfo = null;
     }
+    const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
     if (options.provisionalStart !== undefined) {
       // This is an early exit from the canonical mutation, not another owner
       // discovery implementation. Even stale or malformed artifacts defer to
@@ -1984,6 +2014,8 @@ export async function removeDirectExitedDaemonMetadata(
 }
 
 
+const PIPE_CONTROL_GUIDANCE = "agenc: Core uses pipes. Close the app if it is open. Start the app again to reload changes.\n";
+
 export async function stopAgenCDaemon(
   host: AgenCDaemonCliHost,
   io: AgenCDaemonCliIo,
@@ -2006,6 +2038,10 @@ export async function stopAgenCDaemon(
     const runtimeInfo = readDaemonRuntimeInfo(runtimeInfoPath);
     const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
     let pid = pidSnapshot;
+    if (runtimeInfo?.transport === "stdio" && host.isPidRunning(runtimeInfo.pid)) {
+      io.stderr.write(PIPE_CONTROL_GUIDANCE);
+      return 1;
+    }
     if (recorded !== null) {
       let bound: BoundAgenCDaemonCliInstance | null = null;
       try {
@@ -2566,7 +2602,7 @@ export async function statusAgenCDaemon(
       // socket authority or permission to signal the recorded PID.
       const start = await readAgenCDaemonProcessStart(recorded.pid, host.readProcessIdentity);
       if (start !== recorded.processStart) {
-        io.stderr.write("agenc: Core's process could not be verified.\n");
+        io.stderr.write("agenc: Core's process could not be verified. Close any open session for this folder and start the app again.\n");
         return 1;
       }
       io.stdout.write(`Core is running in the foreground for an app (pid ${recorded.pid}).\n`);
@@ -3078,9 +3114,12 @@ export async function reloadAgenCDaemon(
   const pidPath = resolveAgenCDaemonPidPath(host.env, host.userHome);
   const pidSnapshot = await readAgenCDaemonPid(pidPath);
   const runtimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
-  const recorded = daemonInstanceIdentityFromRuntimeInfo(
-    readDaemonRuntimeInfo(runtimeInfoPath),
-  );
+  const runtimeInfo = readDaemonRuntimeInfo(runtimeInfoPath);
+  if (runtimeInfo?.transport === "stdio" && host.isPidRunning(runtimeInfo.pid)) {
+    io.stderr.write(PIPE_CONTROL_GUIDANCE);
+    return 1;
+  }
+  const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
   if (recorded === null) {
     const socketActive = await canConnectToUnixSocket(
       resolveAgenCDaemonSocketPath(host.env, host.userHome),
