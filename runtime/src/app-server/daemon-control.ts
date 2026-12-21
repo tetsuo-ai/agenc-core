@@ -6,7 +6,7 @@ import { installAgencDaemonWinSWService } from "../packaging/windows-winsw-servi
 import { readAgenCDaemonPid } from "./daemon-discovery.js";
 import { isAgenCDaemonRestartRequestId } from "./daemon-restart-outcome.js";
 export { readAgenCDaemonPid, AGENC_DAEMON_PID_MAX_BYTES } from "./daemon-discovery.js";
-import { withAgenCDaemonLifecycleLock, acquireAgenCDaemonLifecycleLock } from "./daemon-lifecycle-lock.js";
+import { withAgenCDaemonLifecycleLock, acquireAgenCDaemonLifecycleLock, isAgenCDaemonOwnerRunning } from "./daemon-lifecycle-lock.js";
 import {
   resolveAgenCDaemonReadyTimeoutMs,
   resolveAgenCDaemonStartMaxWaitMs,
@@ -1401,6 +1401,9 @@ async function isRecordedDaemonGone(
     if (!info.processStart) return false;
     const start = await readAgenCDaemonProcessStart(info.pid, host.readProcessIdentity).catch(() => null);
     if (start === info.processStart || (start === null && host.isPidRunning(info.pid))) return false;
+    // macOS prints the start in local time, so the start of a running owner
+    // changes with the time zone. That owner still holds its lock.
+    if (await isAgenCDaemonOwnerRunning(host)) return false;
   }
   const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
   return (await readAgenCDaemonPid(pidPath)) === pid && isDeepStrictEqual(readDaemonRuntimeInfo(path), info);

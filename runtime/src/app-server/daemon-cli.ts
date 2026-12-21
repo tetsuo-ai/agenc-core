@@ -124,7 +124,7 @@ import {
   type StartupSessionRestoreSummary,
 } from "./startup-session-restores.js";
 
-import { acquireLocalSqliteLock } from "../utils/sqlite-lock.js";
+import { acquireAgenCDaemonOwnerLock } from "./daemon-lifecycle-lock.js";
 import { AgenCStdioTransport } from "./transport/stdio.js";
 import type { ForegroundStdio } from "./transport/foreground-stdio.js";
 import { drainAgenCTransportRequests } from "./transport/request-drain.js";
@@ -386,10 +386,7 @@ export async function runAgenCDaemonForeground(
       // Never hold the publication barrier while serving. Keep a separate
       // process lock through the last cleanup, even if metadata disappears.
       takeOwnership: async () => {
-        releaseOwner = await acquireLocalSqliteLock(
-          join(resolveAgenCDaemonHome(host.env, host.userHome), "daemon-owner.lock.sqlite"),
-          { timeoutMs: 2_000, label: "Core ownership" },
-        );
+        releaseOwner = await acquireAgenCDaemonOwnerLock(host);
       },
     });
     const exitCode = options.stdio

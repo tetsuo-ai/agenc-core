@@ -101,6 +101,27 @@ it("reports an app owner using the recorded process start and refuses another ow
   expect(await runAgenCDaemonForeground({ ...host, pid: 5219 }, io)).toBe(1);
 });
 
+// macOS prints a start in local time, so it changes with the time zone.
+it.each(["pipes", "start", "autostart"] as const)("keeps the record of a running owner whose start prints differently before %s", async action => {
+  const { home, host, rpc } = await start();
+  await rpc("initialize", { protocolVersion: "1.39.0" });
+  const infoPath = join(home, "daemon-runtime.json");
+  const record = readDaemonRuntimeInfo(infoPath);
+  const other = { ...host, pid: 5219, readProcessIdentity: () => "the same start in another time zone",
+    spawnDetachedDaemon: vi.fn(() => { throw new Error("started a second Core"); }) };
+  let text = "";
+  const stream = { write: (s: string) => { text += s; return true; } };
+  const io = { stdout: stream, stderr: stream };
+  await (action === "pipes" ? runAgenCDaemonForeground(other, io, { stdio: { input: new PassThrough(), output: new PassThrough() } })
+    : action === "start" ? runAgenCDaemonAction("start", other, io, {})
+      : ensureAgenCDaemonAutostart({ host: other, io })).catch((error: Error) => { text += error.message; });
+  expect(text).toMatch(/Core is (already running for this folder|running in the foreground for an app)/);
+  expect(readDaemonRuntimeInfo(infoPath)).toEqual(record);
+  expect(await readFile(join(home, "daemon.pid"), "utf8")).toBe(host.pid + "\n");
+  expect(other.spawnDetachedDaemon).not.toHaveBeenCalled();
+  expect((await rpc("health.ping")).result.ok).toBe(true);
+});
+
 it("reopens a pipe home after a crash when the OS reused the old process number", async () => {
   for (const currentStart of ["linux:boot:120", null]) {
     const owner = await start({ currentStart });

@@ -83,6 +83,32 @@ export async function acquireAgenCDaemonLifecycleLock(
 
 
 /**
+ * Held by a Core from before it serves until its last cleanup. The operating
+ * system releases it when the process ends, whatever the record files say.
+ */
+export async function acquireAgenCDaemonOwnerLock(
+  host: Pick<AgenCDaemonCliHost, "env" | "userHome">,
+): Promise<() => void> {
+  return acquireLocalSqliteLock(
+    join(resolveAgenCDaemonHome(host.env, host.userHome), "daemon-owner.lock.sqlite"),
+    { timeoutMs: 2_000, label: "Core ownership" },
+  );
+}
+
+/** A lock that cannot be asked can still belong to a running Core. */
+export async function isAgenCDaemonOwnerRunning(
+  host: Pick<AgenCDaemonCliHost, "env" | "userHome">,
+): Promise<boolean> {
+  try {
+    (await acquireAgenCDaemonOwnerLock(host))();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+
+/**
  * The daemon restart lock: one `daemon restart --when-idle` step at a time
  * for a home. A restart holds it from its first look at the daemon until the
  * replacement reported its build, through the stop and the spawn, so another
