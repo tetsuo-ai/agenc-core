@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, lstatSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -163,7 +163,7 @@ const refusals = {
   status: "refusing daemon status for unverified pid",
   stop: "refusing to stop pid",
 };
-const undecided = ["same start", "unreadable start", "answering socket", "changed record"] as const;
+const undecided = ["same start", "unreadable start", "answering socket", "unknown socket", "changed record"] as const;
 
 it.each(Object.keys(refusals).flatMap(action => undecided.map(reason => [action as keyof typeof refusals, reason] as const)))(
   "refuses %s as before with: %s", async (action, reason) => {
@@ -174,6 +174,8 @@ it.each(Object.keys(refusals).flatMap(action => undecided.map(reason => [action 
     if (reason === "unreadable start") f.host.readProcessIdentity.mockReturnValue(null);
     // A daemon that runs, on a Mac whose time zone changed: ps prints its start in local time.
     if (reason === "answering socket") await listen(f.socketPath);
+    // A link to itself: the question fails, which does not say that nobody is there.
+    if (reason === "unknown socket") await symlink("daemon.sock", f.socketPath);
     if (reason === "changed record") {
       f.host.readProcessIdentity.mockImplementation(() => {
         info = { ...f.record, instanceId: "newer" };
