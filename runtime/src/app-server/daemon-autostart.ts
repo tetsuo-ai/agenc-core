@@ -9,7 +9,7 @@ import { captureResidentProcessIdentity, proveRecordedResidentInstance } from ".
 import { lstat, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
-  clearStalePipeOwner,
+  clearStaleDaemonRecord,
   createNodeDaemonCliHost,
   DEFAULT_DAEMON_REQUEST_TIMEOUT_MS,
   readAgenCDaemonPid,
@@ -348,7 +348,7 @@ async function ensureAgenCDaemonAutostartCycle(
     let initialInfo = readDaemonRuntimeInfo(runtimeInfoPath);
     if (initialInfo?.transport === "stdio") {
       const owner = initialInfo;
-      const cleared = await withAgenCDaemonLifecycleLock(host, () => clearStalePipeOwner(host, pidPath, pid, owner));
+      const cleared = await withAgenCDaemonLifecycleLock(host, () => clearStaleDaemonRecord(host, pidPath, pid, owner));
       if (!cleared) {
         throw new AgenCDaemonAutostartError("Core is running in the foreground for an app. Close the app first.");
       }
@@ -498,7 +498,11 @@ async function ensureAgenCDaemonAutostartCycle(
     const target = { pid, pidPath };
     const readinessDeadline = Date.now() +
       (options.waitTimeoutMs ?? resolveAgenCDaemonReadyTimeoutMs(host.env));
-    const waitingForReady = waitForAgenCDaemonReady(target, host, options);
+    const waitingForReady = waitForAgenCDaemonReady(target, host, options, async () => {
+      const info = readDaemonRuntimeInfo(runtimeInfoPath);
+      return info?.pid === target.pid && withAgenCDaemonLifecycleLock(
+        host, () => clearStaleDaemonRecord(host, pidPath, target.pid, info));
+    });
     // Start the existing readiness budget first. Observer work is never awaited
     // and cannot alter lifecycle checks, their failures or connection authority.
     if (options.onReadinessWaitStarted !== undefined) {
@@ -509,6 +513,14 @@ async function ensureAgenCDaemonAutostartCycle(
       }
     }
     const ready = await waitingForReady;
+    if (ready === "gone") {
+      return retryAutostartAfterRestart(
+        options,
+        restartCycle,
+        host,
+        "the recorded daemon was gone and its process number belonged to another program",
+      );
+    }
     if (ready === "exited") {
       // The daemon process died before becoming ready. Waiting longer cannot
       // help, and calling this a timeout sends the operator debugging the
@@ -767,11 +779,15 @@ async function recoverPidlessAgenCDaemon(params: {
     params.host,
     async () => {
       const pidSnapshot = await readAgenCDaemonPid(params.pidPath);
+      const info = readDaemonRuntimeInfo(runtimeInfoPath);
       const recorded = await proveRecordedAgenCDaemonInstance({
         pidPath: params.pidPath,
         runtimeInfoPath,
         host: params.host,
         options: params.options,
+      }).catch(async (error: unknown) => {
+        if (info === null || !await clearStaleDaemonRecord(params.host, params.pidPath, pidSnapshot, info)) throw error;
+        return null;
       });
       if (recorded === null) {
         // A concurrent detached start may have published its provisional pid
@@ -1822,12 +1838,13 @@ async function findPidlessAgenCDaemonProcesses(
   }
 }
 
-type DaemonReadyWaitOutcome = "ready" | "exited" | "timeout";
+type DaemonReadyWaitOutcome = "ready" | "exited" | "gone" | "timeout";
 
 async function waitForAgenCDaemonReady(
   target: AgenCDaemonConnectionTarget,
   host: AgenCDaemonCliHost,
   options: AgenCDaemonAutostartOptions,
+  clearIfGone: () => Promise<boolean>,
 ): Promise<DaemonReadyWaitOutcome> {
   const timeoutMs =
     options.waitTimeoutMs ?? resolveAgenCDaemonReadyTimeoutMs(host.env);
@@ -1842,6 +1859,7 @@ async function waitForAgenCDaemonReady(
     const hint = await host.waitSpawnedDaemonReady?.(target.pid, timeoutMs);
     if (hint === "ready" && await isReady(target)) return "ready";
   }
+  let checked = false;
   while (Date.now() - startedAt < timeoutMs) {
     if (await Promise.resolve(isReady(target))) return "ready";
     // A dead daemon can never become ready — bail out with the accurate
@@ -1849,6 +1867,10 @@ async function waitForAgenCDaemonReady(
     // (Checked after isReady so a custom isReady that ignores the pid still
     // gets one evaluation per poll.)
     if (!host.isPidRunning(target.pid)) return "exited";
+    // After a restart of the computer the number can belong to another
+    // program, which never becomes ready either.
+    if (!checked && await clearIfGone()) return "gone";
+    checked = true;
     await host.sleep(pollMs);
   }
   if (await Promise.resolve(isReady(target))) return "ready";

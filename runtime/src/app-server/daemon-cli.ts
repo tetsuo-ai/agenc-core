@@ -288,7 +288,7 @@ import {
   type AgenCDaemonCliIo,
   AgenCDaemonRpcShutdownCoordinator,
   type AgenCDaemonWebSocketListenOptions,
-  clearStalePipeOwner,
+  clearStaleDaemonRecord,
   crossProviderSettingsFailureLine,
   discoverUntrackedAgenCDaemonSingleton,
   formatCleanupError,
@@ -465,7 +465,7 @@ async function runAgenCDaemonForegroundLocked(
   let existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
   if (existingRuntimeInfo && (existingRuntimeInfo.transport === "stdio" ||
       (stdio && daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo)))) {
-    if (!await clearStalePipeOwner(host, pidPath, existingPid, existingRuntimeInfo)) {
+    if (!await clearStaleDaemonRecord(host, pidPath, existingPid, existingRuntimeInfo, true)) {
       io.stderr.write("agenc: Core is already running for this folder. Close it first.\n");
       return 1;
     }
@@ -503,10 +503,14 @@ async function runAgenCDaemonForegroundLocked(
       );
       return 1;
     } catch (error) {
-      io.stderr.write(
-        `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
-      );
-      return 1;
+      if (!await clearStaleDaemonRecord(host, pidPath, existingPid, existingRuntimeInfo!)) {
+        io.stderr.write(
+          `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
+        );
+        return 1;
+      }
+      if (existingPid === recorded.pid) existingPid = null;
+      existingRuntimeInfo = null;
     }
   }
   if (recorded !== null && !host.isPidRunning(recorded.pid)) {

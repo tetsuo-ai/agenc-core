@@ -1381,13 +1381,20 @@ export async function discoverUntrackedAgenCDaemonSingleton(
 }
 
 
-/** Called under the lifecycle lock when either the old or the new Core uses pipes. */
-export async function clearStalePipeOwner(
+/**
+ * Whether the recorded daemon is gone although its number is in use, for example
+ * after a restart of the computer. Pass `pipes` when either Core uses pipes.
+ */
+async function isRecordedDaemonGone(
   host: AgenCDaemonCliHost,
   pidPath: string,
   pid: number | null,
   info: DaemonRuntimeInfo,
+  pipes = info.transport === "stdio",
 ): Promise<boolean> {
+  // The start alone does not decide. macOS prints it in local time, so a daemon
+  // that still runs gets another one when the time zone changes. Ask its socket.
+  if (!pipes && await controlSocketMayAnswer(host)) return false;
   // After a hard stop, the same number can belong to a different process.
   // Never contact or signal that process. An unreadable start proves nothing.
   if (info.pid !== host.pid && host.isPidRunning(info.pid)) {
@@ -1396,10 +1403,30 @@ export async function clearStalePipeOwner(
     if (start === info.processStart || (start === null && host.isPidRunning(info.pid))) return false;
   }
   const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
-  const unchanged = () => isDeepStrictEqual(readDaemonRuntimeInfo(path), info);
-  if ((await readAgenCDaemonPid(pidPath)) !== pid || !unchanged()) return false;
+  return (await readAgenCDaemonPid(pidPath)) === pid && isDeepStrictEqual(readDaemonRuntimeInfo(path), info);
+}
+
+async function controlSocketMayAnswer(host: AgenCDaemonCliHost): Promise<boolean> {
+  try {
+    return await canConnectToUnixSocket(resolveAgenCDaemonSocketPath(host.env, host.userHome));
+  } catch {
+    // A socket that cannot be asked can still belong to a daemon.
+    return true;
+  }
+}
+
+/** Called under the lifecycle lock. Removes the record only if its daemon is gone. */
+export async function clearStaleDaemonRecord(
+  host: AgenCDaemonCliHost,
+  pidPath: string,
+  pid: number | null,
+  info: DaemonRuntimeInfo,
+  pipes?: boolean,
+): Promise<boolean> {
+  if (!await isRecordedDaemonGone(host, pidPath, pid, info, pipes)) return false;
   if (pid === info.pid) await removeAgenCDaemonPid(pidPath, pid);
-  if (!unchanged()) return false;
+  const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
+  if (!isDeepStrictEqual(readDaemonRuntimeInfo(path), info)) return false;
   removeDaemonRuntimeInfo(path, info.instanceId);
   return readDaemonRuntimeInfo(path) === null;
 }
@@ -1438,7 +1465,7 @@ export async function startAgenCDaemon(
     let runtimeInfo = readDaemonRuntimeInfo(runtimeInfoPath);
     if (runtimeInfo?.transport === "stdio") {
       if (options.provisionalStart !== undefined) return { kind: "provisional-fallback" };
-      if (!await clearStalePipeOwner(host, pidPath, existingPid, runtimeInfo)) {
+      if (!await clearStaleDaemonRecord(host, pidPath, existingPid, runtimeInfo)) {
         return { kind: "identity-conflict", message: "Core is running in the foreground for an app. Close the app first." };
       }
       if (existingPid === runtimeInfo.pid) existingPid = null;
@@ -1494,10 +1521,14 @@ export async function startAgenCDaemon(
           binding: { kind: "modern", bound },
         };
       } catch (error) {
-        return {
-          kind: "identity-conflict",
-          message: formatCleanupError(error),
-        };
+        if (!await clearStaleDaemonRecord(host, pidPath, pidSnapshot, runtimeInfo!)) {
+          return {
+            kind: "identity-conflict",
+            message: formatCleanupError(error),
+          };
+        }
+        if (existingPid === recorded.pid) existingPid = null;
+        runtimeInfo = null;
       }
     }
 
@@ -2069,10 +2100,13 @@ export async function stopAgenCDaemon(
         pid = bound.identity.pid;
       } catch (error) {
         if (host.isPidRunning(recorded.pid)) {
-          io.stderr.write(
-            `agenc: refusing to stop pid ${recorded.pid} without a complete authenticated daemon identity: ${formatCleanupError(error)}\n`,
-          );
-          return 1;
+          if (!await clearStaleDaemonRecord(host, pidPath, pidSnapshot, runtimeInfo!)) {
+            io.stderr.write(
+              `agenc: refusing to stop pid ${recorded.pid} without a complete authenticated daemon identity: ${formatCleanupError(error)}\n`,
+            );
+            return 1;
+          }
+          if (pid === recorded.pid) pid = null;
         }
         removeDaemonRuntimeInfo(runtimeInfoPath, recorded.instanceId);
       }
@@ -2595,6 +2629,7 @@ export async function statusAgenCDaemon(
   const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
   let pid: number | null = null;
   let authenticatedSocketReady = false;
+  let gonePid: number | null = null;
 
   if (recorded !== null && host.isPidRunning(recorded.pid)) {
     if (runtimeInfo?.transport === "stdio") {
@@ -2620,17 +2655,21 @@ export async function statusAgenCDaemon(
       // is accepting requests, even when daemon.pid is stale or missing.
       authenticatedSocketReady = true;
     } catch (error) {
-      io.stderr.write(
-        `agenc: refusing daemon status for unverified pid ${recorded.pid}: ${formatCleanupError(error)}\n`,
-      );
-      return 1;
+      if (!await isRecordedDaemonGone(host, pidPath, pidSnapshot, runtimeInfo!)) {
+        io.stderr.write(
+          `agenc: refusing daemon status for unverified pid ${recorded.pid}: ${formatCleanupError(error)}\n`,
+        );
+        return 1;
+      }
+      gonePid = recorded.pid;
     }
-  } else {
+  }
+  if (pid === null) {
     const legacySidecarPid = recorded === null ? runtimeInfo?.pid : undefined;
     const legacyPid =
       legacySidecarPid !== undefined && host.isPidRunning(legacySidecarPid)
         ? legacySidecarPid
-        : pidSnapshot !== null && host.isPidRunning(pidSnapshot)
+        : pidSnapshot !== null && pidSnapshot !== gonePid && host.isPidRunning(pidSnapshot)
           ? pidSnapshot
           : null;
     const daemonHome = resolveAgenCDaemonHome(host.env, host.userHome);
