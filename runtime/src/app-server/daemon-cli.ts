@@ -281,6 +281,7 @@ import {
   type AgenCDaemonCliIo,
   AgenCDaemonRpcShutdownCoordinator,
   type AgenCDaemonWebSocketListenOptions,
+  clearStaleDaemonRecord,
   crossProviderSettingsFailureLine,
   discoverUntrackedAgenCDaemonSingleton,
   formatCleanupError,
@@ -427,11 +428,11 @@ async function runAgenCDaemonForegroundLocked(
   // must win before recovery, services, MCP, or either listener is created.
   if (host.startupGuardReceiver?.wasRequested() === true) return 1;
   const pidPath = resolveAgenCDaemonPidPath(host.env, host.userHome);
-  const existingPid = await readAgenCDaemonPid(pidPath);
+  let existingPid = await readAgenCDaemonPid(pidPath);
   const existingRuntimeInfoPath = resolveAgenCDaemonRuntimeInfoPath(
     dirname(pidPath),
   );
-  const existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
+  let existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
   const recorded = daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo);
   if (
     recorded !== null &&
@@ -463,10 +464,14 @@ async function runAgenCDaemonForegroundLocked(
       );
       return 1;
     } catch (error) {
-      io.stderr.write(
-        `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
-      );
-      return 1;
+      if (!await clearStaleDaemonRecord(host, pidPath, existingPid, existingRuntimeInfo!)) {
+        io.stderr.write(
+          `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
+        );
+        return 1;
+      }
+      if (existingPid === recorded.pid) existingPid = null;
+      existingRuntimeInfo = null;
     }
   }
   if (recorded !== null && !host.isPidRunning(recorded.pid)) {

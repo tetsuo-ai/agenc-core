@@ -124,6 +124,7 @@ import { seedPendingEffectReview } from "../state/helpers/effect-review-fixture.
 import { bindLiveAgentSession } from "../../src/agents/live-session.js";
 import { assertNoLiveUnknownEffect, poisonLiveEffect } from "../../src/budget/effect-settlement-supervisor.js";
 import { registerChildApprovalSession, revokeChildApprovalSession } from "../../src/agents/child-approval-context.js";
+import { watchChildEffectReviews } from "../../src/session/child-effect-reviews.js";
 import type { ApprovalResolver } from "../../src/permissions/guardian/arbiter.js";
 import type { TurnContext } from "../session/turn-context.js";
 import type { Tool, ToolResult } from "../tools/types.js";
@@ -6022,6 +6023,67 @@ describe("AgenC delegate background-agent runner", () => {
     expect(terminalIndex).toBeGreaterThan(admissionIndex);
     expect(terminalIndex).toBe(canonical.length - 1);
     expect(cancelAdmissions).toHaveBeenCalledOnce();
+  });
+
+  it("survives a child's unknown outcome while its parent is being cancelled", async () => {
+    const parentId = "session-cancelled-parent";
+    const parent = makeTopLevelRunner({ conversationId: parentId });
+    const child = makeTopLevelRunner({ conversationId: "session-child-in-flight" });
+    const unwatch = watchChildEffectReviews(
+      parent.session as unknown as Session,
+      child.session as unknown as Session,
+    );
+    (
+      parent.session.services as typeof parent.session.services & {
+        executionAdmission?: { cancelAdmissions: () => unknown };
+      }
+    ).executionAdmission = {
+      cancelAdmissions: () => ({
+        affectedRunIds: [parentId],
+        voidedReservations: 0,
+        heldUnknownReservations: 0,
+      }),
+    };
+    await parent.runner.startAgent({
+      objective: "delegate and wait",
+      deferInitialTurn: true,
+      unattendedAllow: [],
+      unattendedDeny: [],
+    });
+    await parent.runner.prepareAgentCancellation(parentId, "operator");
+
+    // The cancelled child's running tool settles as an unknown outcome. The
+    // daemon ends on an error that leaves a microtask, so these run here.
+    const queued: Array<() => void> = [];
+    const queue = vi
+      .spyOn(globalThis, "queueMicrotask")
+      .mockImplementation((task) => { queued.push(task); });
+    try {
+      child.session.emit({
+        eventId: "child-outcome",
+        id: "child-outcome",
+        msg: {
+          type: "effect_unknown_outcome",
+          payload: {
+            runId: "session-child-in-flight",
+            stepId: "tool:child",
+            callId: "child-call",
+            toolName: "exec_command",
+            recoveryCategory: "side-effecting",
+            reason: "acknowledgement_lost",
+            requiresReview: true,
+            recordedAt: "2026-05-09T00:00:00.000Z",
+          },
+        },
+      });
+    } finally {
+      queue.mockRestore();
+    }
+    expect(queued.length).toBeGreaterThan(0);
+    for (const task of queued) expect(task).not.toThrow();
+
+    unwatch();
+    await parent.runner.stopAgent(parentId, "operator");
   });
 
   it("does not revive the removed runner-side budget monitor from unknown input", async () => {
