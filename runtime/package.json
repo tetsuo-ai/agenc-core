@@ -182,7 +182,7 @@
     "usehooks-ts": "^3.1.1",
     "vscode-jsonrpc": "9.0.0",
     "wrap-ansi": "^10.0.0",
-    "ws": "^8.18.0",
+    "ws": "^8.23.1",
     "xss": "1.0.15"
   },
   "devDependencies": {
