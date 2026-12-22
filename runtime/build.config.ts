@@ -869,7 +869,6 @@ const external = [
   'discord.js',
   '@whiskeysockets/baileys',
   'matrix-js-sdk',
-  'cheerio',
   'playwright',
   'edge-tts',
   '@modelcontextprotocol/sdk',
