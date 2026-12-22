@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { load as loadXml } from "cheerio";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveAgenCDaemonSocketPath } from "../../src/app-server/daemon-cli.js";
 import { installGatewayService } from "../../src/bin/gateway-cli.js";
@@ -10,6 +9,7 @@ import { resolveAgencHome } from "../../src/config/env.js";
 import { canonicalizeHomePath } from "../../src/config/home.js";
 import { serializeConfigToml } from "../../src/config/serialize.js";
 import { PairingStore } from "../../src/gateway/pairing.js";
+import { type PlistElement, plistEntries, readPlist } from "../helpers/plist.js";
 
 type ServicePlatform = "linux" | "darwin";
 
@@ -60,14 +60,12 @@ describe("gateway service home persistence", () => {
       expect(assignment.startsWith("AGENC_HOME=")).toBe(true);
       return { AGENC_HOME: assignment.slice("AGENC_HOME=".length) };
     }
-    const document = loadXml(definition, { xmlMode: true });
-    const dictionary = document("plist > dict > key").filter((_, key) =>
-      document(key).text() === "EnvironmentVariables",
-    ).next("dict");
-    expect(dictionary).toHaveLength(1);
-    const keys = dictionary.children("key");
-    expect(keys.map((_, key) => document(key).text()).get()).toEqual(["AGENC_HOME"]);
-    return { AGENC_HOME: keys.next("string").text() };
+    const variables = plistEntries(
+      plistEntries(readPlist(definition).children[0]).get("EnvironmentVariables"),
+    );
+    expect([...variables.keys()]).toEqual(["AGENC_HOME"]);
+    expect(variables.get("AGENC_HOME")!.name).toBe("string");
+    return { AGENC_HOME: variables.get("AGENC_HOME")!.text };
   }
 
   for (const platform of ["linux", "darwin"] as const) {
@@ -154,7 +152,8 @@ describe("gateway service home persistence", () => {
     expect(await install("darwin", join(home, "a & <home>"))).toBe(0);
     const definition = readFileSync(definitionPath("darwin"), "utf8");
     expect(definition).toContain("a &amp; &lt;home&gt;");
-    const document = loadXml(definition, { xmlMode: true });
-    expect(document("home")).toHaveLength(0);
+    const names = (element: PlistElement): string[] =>
+      [element.name, ...element.children.flatMap(names)];
+    expect(names(readPlist(definition))).not.toContain("home");
   });
 });

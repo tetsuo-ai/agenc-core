@@ -115,7 +115,6 @@
   "optionalDependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1049.0",
     "@mendable/firecrawl-js": "^4.25.4",
-    "cheerio": "^1.2.0",
     "google-auth-library": "^10.7.0",
     "image-processor-napi": "^0.0.1",
     "ollama": "^0.6.3",
