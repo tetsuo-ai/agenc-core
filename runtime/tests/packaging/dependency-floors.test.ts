@@ -9,6 +9,7 @@ const FLOORS = {
   "cross-spawn": "7.1.1",
   hono: "4.13.16",
   "node-forge": "1.4.4",
+  "source-map-js": "1.2.2",
 } as const;
 
 describe("lockfile version floors", () => {
