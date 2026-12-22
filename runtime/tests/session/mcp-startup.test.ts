@@ -1079,6 +1079,29 @@ describe("mcp-startup session-owned manager helpers", () => {
     }
   });
 
+  it("applies URL policies to the address a server is reached at", async () => {
+    const server = (name: string, endpoint: string) => [
+      `[mcp_servers.${name}]`, 'transport = "http"', `endpoint = ${JSON.stringify(endpoint)}`,
+    ];
+    const fixture = await createMcpAuthorityFixture({
+      user: [
+        ...server("inside", "https://mcp.example.com/team/server"),
+        ...server("outside", "https://mcp.example.com/team/../other/server"),
+        ...server("denied", "HTTPS://Mcp.example.com:443/denied/server"),
+      ],
+      managed: [
+        'allowedMcpServers = [{ serverUrl = "https://mcp.example.com/team/*" }, { serverUrl = "HTTPS://*" }]',
+        'deniedMcpServers = [{ serverUrl = "https://mcp.example.com/denied/*" }]',
+      ],
+    });
+    try {
+      const configs = await resolveSessionMcpConfig(fixture.store, {});
+      expect(configs.map((config) => config.name)).toEqual(["inside"]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
   it("lets an allowed lower-precedence definition survive a blocked shadow", async () => {
     const fixture = await createMcpAuthorityFixture({
       user: ["[mcp_servers.shared]", 'command = "blocked-user-bin"'],
