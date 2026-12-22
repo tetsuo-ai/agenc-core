@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 const FLOORS = {
   "cross-spawn": "7.1.1",
   hono: "4.13.16",
+  "node-forge": "1.4.4",
 } as const;
 
 describe("lockfile version floors", () => {
