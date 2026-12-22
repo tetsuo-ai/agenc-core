@@ -124,7 +124,7 @@ import {
   type StartupSessionRestoreSummary,
 } from "./startup-session-restores.js";
 
-import { acquireLocalSqliteLock } from "../utils/sqlite-lock.js";
+import { acquireAgenCDaemonOwnerLock } from "./daemon-lifecycle-lock.js";
 import { AgenCStdioTransport } from "./transport/stdio.js";
 import type { ForegroundStdio } from "./transport/foreground-stdio.js";
 import { drainAgenCTransportRequests } from "./transport/request-drain.js";
@@ -288,7 +288,7 @@ import {
   type AgenCDaemonCliIo,
   AgenCDaemonRpcShutdownCoordinator,
   type AgenCDaemonWebSocketListenOptions,
-  clearStalePipeOwner,
+  clearStaleDaemonRecord,
   crossProviderSettingsFailureLine,
   discoverUntrackedAgenCDaemonSingleton,
   formatCleanupError,
@@ -386,10 +386,7 @@ export async function runAgenCDaemonForeground(
       // Never hold the publication barrier while serving. Keep a separate
       // process lock through the last cleanup, even if metadata disappears.
       takeOwnership: async () => {
-        releaseOwner = await acquireLocalSqliteLock(
-          join(resolveAgenCDaemonHome(host.env, host.userHome), "daemon-owner.lock.sqlite"),
-          { timeoutMs: 2_000, label: "Core ownership" },
-        );
+        releaseOwner = await acquireAgenCDaemonOwnerLock(host);
       },
     });
     const exitCode = options.stdio
@@ -465,7 +462,7 @@ async function runAgenCDaemonForegroundLocked(
   let existingRuntimeInfo = readDaemonRuntimeInfo(existingRuntimeInfoPath);
   if (existingRuntimeInfo && (existingRuntimeInfo.transport === "stdio" ||
       (stdio && daemonInstanceIdentityFromRuntimeInfo(existingRuntimeInfo)))) {
-    if (!await clearStalePipeOwner(host, pidPath, existingPid, existingRuntimeInfo)) {
+    if (!await clearStaleDaemonRecord(host, pidPath, existingPid, existingRuntimeInfo, true)) {
       io.stderr.write("agenc: Core is already running for this folder. Close it first.\n");
       return 1;
     }
@@ -503,10 +500,14 @@ async function runAgenCDaemonForegroundLocked(
       );
       return 1;
     } catch (error) {
-      io.stderr.write(
-        `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
-      );
-      return 1;
+      if (!await clearStaleDaemonRecord(host, pidPath, existingPid, existingRuntimeInfo!)) {
+        io.stderr.write(
+          `agenc: refusing foreground daemon start because live daemon identity could not be authenticated: ${formatCleanupError(error)}\n`,
+        );
+        return 1;
+      }
+      if (existingPid === recorded.pid) existingPid = null;
+      existingRuntimeInfo = null;
     }
   }
   if (recorded !== null && !host.isPidRunning(recorded.pid)) {

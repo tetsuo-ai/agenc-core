@@ -147,6 +147,16 @@ A socket that accepts connections without a proven instance identity still
 stops autostart. A replacement after a hard kill starts on the first try;
 do not delete the socket by hand.
 
+After a restart of the computer `daemon.pid` and `daemon-runtime.json` are
+still there, and the operating system can have given the recorded process
+number to another program. The recorded daemon counts as gone when that
+process has another start time and nothing accepts a connection on the control
+socket. `start`, `stop` and autostart then remove both files, and `status`
+reports a stopped daemon. The other program is never signalled. The start time
+alone does not decide: macOS prints it in local time, so it also changes with
+the time zone. With the same or an unreadable start time, or a socket that
+accepts, all of them refuse.
+
 A direct `agenc daemon start` keeps waiting past the readiness budget
 (45 s by default) when the pid is still alive and the startup log is still
 advancing. Startup only reads the ids of saved sessions before the socket
