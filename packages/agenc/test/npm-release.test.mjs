@@ -120,9 +120,8 @@ async function archivePaths(path) {
   await listTar({
     file: path,
     strict: true,
-    onReadEntry(entry) {
+    onEntry(entry) {
       paths.push(entry.path);
-      entry.resume();
     },
   });
   return paths;

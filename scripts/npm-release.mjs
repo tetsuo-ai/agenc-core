@@ -171,63 +171,38 @@ function canonicalPayloadPath(value, label = "package payload path") {
 async function readCompleteArchive(archivePath) {
   const entries = new Map();
   const collisionPaths = new Map();
-  const pending = [];
   let totalBytes = 0;
   await listTar({
     file: archivePath,
     strict: true,
-    onReadEntry(entry) {
+    async onEntry(entry) {
       if (entry.type !== "File" || !entry.path.startsWith("package/")) {
-        entry.resume();
         throw new Error(`unsupported npm tarball member: ${entry.path}`);
       }
       const path = canonicalPayloadPath(entry.path.slice("package/".length), "npm tarball path");
       const collisionKey = path.normalize("NFC").toLowerCase();
       const prior = collisionPaths.get(collisionKey);
       if (prior !== undefined) {
-        entry.resume();
         throw new Error(`duplicate or portable-colliding npm tarball path: ${prior} and ${path}`);
       }
       collisionPaths.set(collisionKey, path);
       if (entries.size >= MAX_PACKAGE_ENTRIES || !Number.isSafeInteger(entry.size) ||
           entry.size < 1 || entry.size > MAX_PACKAGE_ENTRY_BYTES ||
           totalBytes + entry.size > MAX_PACKAGE_BYTES) {
-        entry.resume();
         throw new Error(`invalid or oversized npm tarball member: ${entry.path}`);
       }
       totalBytes += entry.size;
-      entries.set(path, undefined);
-      const chunks = [];
-      let bytes = 0;
-      pending.push(new Promise((resolveEntry, rejectEntry) => {
-        entry.on("data", (chunk) => {
-          bytes += chunk.length;
-          if (bytes > entry.size || bytes > MAX_PACKAGE_ENTRY_BYTES) {
-            rejectEntry(new Error(`${entry.path} exceeds its declared size`));
-            entry.resume();
-            return;
-          }
-          chunks.push(chunk);
-        });
-        entry.on("error", rejectEntry);
-        entry.on("end", () => {
-          const value = Buffer.concat(chunks);
-          if (value.length !== entry.size) {
-            rejectEntry(new Error(`${entry.path} did not match its declared size`));
-            return;
-          }
-          const mode = Number(entry.mode) & 0o777;
-          if (mode !== 0o644 && mode !== 0o755) {
-            rejectEntry(new Error(`${entry.path} has noncanonical mode ${mode.toString(8)}`));
-            return;
-          }
-          entries.set(path, { bytes: value, mode });
-          resolveEntry();
-        });
-      }));
+      const bytes = Buffer.from(await entry.arrayBuffer());
+      if (bytes.length !== entry.size) {
+        throw new Error(`${entry.path} did not match its declared size`);
+      }
+      const mode = Number(entry.mode) & 0o777;
+      if (mode !== 0o644 && mode !== 0o755) {
+        throw new Error(`${entry.path} has noncanonical mode ${mode.toString(8)}`);
+      }
+      entries.set(path, { bytes, mode });
     },
   });
-  await Promise.all(pending);
   return entries;
 }
 
