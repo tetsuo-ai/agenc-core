@@ -3,13 +3,21 @@ import { resolve } from "node:path";
 import { gte } from "semver";
 import { describe, expect, it } from "vitest";
 
-// Packages that only other packages ask for, so no version range of ours holds
-// them. No copy in the lockfile, nested ones included, may be older than this.
+// Lowest versions of packages whose version ranges, ours or those of other
+// packages, would accept an older one. No copy in the lockfile, nested ones
+// included, may be older than this.
 const FLOORS = {
+  "@vitest/mocker": "4.1.12",
   "cross-spawn": "7.1.1",
   hono: "4.13.16",
+  nanoid: "3.3.18",
   "node-forge": "1.4.4",
+  postcss: "8.5.23",
+  "smol-toml": "1.9.0",
   "source-map-js": "1.2.2",
+  vite: "8.1.7",
+  vitest: "4.1.12",
+  zod: "4.6.6",
 } as const;
 
 describe("lockfile version floors", () => {
