@@ -3,6 +3,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   symlink,
@@ -10,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { create as createTar } from "tar";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -32,6 +34,50 @@ afterEach(async () => {
     homes.splice(0).map((home) => rm(home, { recursive: true, force: true })),
   );
 });
+
+/** One archive member: a ustar header with its checksum, then the padded body. */
+function member(path: string, type: string, body = "", linkpath = ""): Buffer {
+  const header = Buffer.alloc(512);
+  header.write(path, 0, 100);
+  header.write("0000755\0", 100);
+  header.write("0000000\0".repeat(2), 108);
+  header.write(`${Buffer.byteLength(body).toString(8).padStart(11, "0")}\0`, 124);
+  header.write("00000000000\0", 136);
+  header.write(" ".repeat(8), 148);
+  header.write(type, 156);
+  header.write(linkpath, 157, 100);
+  header.write("ustar\u000000", 257);
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  header.write(`${checksum.toString(8).padStart(6, "0")}\0 `, 148);
+  const content = Buffer.alloc(Math.ceil(Buffer.byteLength(body) / 512) * 512);
+  content.write(body);
+  return Buffer.concat([header, content]);
+}
+
+/** Answers the registry requests of an install with this platform archive. */
+function registryWith(archive: Buffer): typeof globalThis.fetch {
+  const tarball =
+    "https://registry.npmjs.org/@ledgerhq/wallet-cli-linux-x64/-/wallet-cli-linux-x64-2.0.1.tgz";
+  return (async (input: URL | RequestInfo) => {
+    const url = String(input);
+    if (url === tarball) return new Response(archive);
+    return Response.json(url.endsWith("/latest")
+      ? {
+          name: "@ledgerhq/wallet-cli",
+          version: "2.0.1",
+          optionalDependencies: { "@ledgerhq/wallet-cli-linux-x64": "2.0.1" },
+        }
+      : {
+          name: "@ledgerhq/wallet-cli-linux-x64",
+          version: "2.0.1",
+          bin: { "wallet-cli": "./bin/wallet-cli" },
+          dist: {
+            tarball,
+            integrity: `sha512-${createHash("sha512").update(archive).digest("base64")}`,
+          },
+        });
+  }) as typeof globalThis.fetch;
+}
 
 describe("Ledger wallet-cli managed installation", () => {
   test("reports missing without executing an unrelated PATH command", async () => {
@@ -353,6 +399,41 @@ describe("Ledger wallet-cli managed installation", () => {
         "utf8",
       ),
     ).resolves.toBe("fixture notices");
+  });
+
+  test.each([
+    [
+      "a symbolic link",
+      [member("package/bin", "2", "", "/tmp"), member("package/bin/wallet-cli", "0", "binary")],
+      "unsupported entry type: SymbolicLink",
+    ],
+    [
+      "a path that leaves the package",
+      [member("package/bin/wallet-cli", "0", "binary"), member("package/../../outside", "0", "x")],
+      "unsafe path",
+    ],
+    [
+      "two executables",
+      [member("package/bin/wallet-cli", "0", "binary"), member("package/bin/wallet-cli", "0", "other")],
+      "exactly one executable",
+    ],
+  ])("refuses an archive with %s and installs nothing", async (_name, members, message) => {
+    const agencHome = await tempAgencHome();
+    const verifyExecutable = vi.fn(async () => {});
+
+    await expect(
+      installLatestWalletCli({
+        agencHome,
+        dependencies: {
+          fetchImpl: registryWith(gzipSync(Buffer.concat([...members, Buffer.alloc(1_024)]))),
+          platform: "linux",
+          arch: "x64",
+          verifyExecutable,
+        },
+      }),
+    ).rejects.toThrow(message);
+    expect(verifyExecutable).not.toHaveBeenCalled();
+    await expect(readdir(join(agencHome, "tools", "wallet-cli"))).resolves.toEqual([]);
   });
 
   test("refuses an archive whose bytes do not match npm sha512 metadata", async () => {
