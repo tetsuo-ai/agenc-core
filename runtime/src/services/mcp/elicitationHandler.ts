@@ -12,6 +12,7 @@ import {
 } from '../../utils/hooks.js'
 import { logMCPDebug, logMCPError } from '../../utils/log.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
+import { normalizedUrlText } from '../../utils/urlText.js'
 
 /** Configuration for the waiting state shown after the user opens a URL. */
 export type ElicitationWaitingState = {
@@ -199,7 +200,7 @@ export async function runElicitationHooks(
 ): Promise<ElicitResult | undefined> {
   try {
     const mode = params.mode === 'url' ? 'url' : 'form'
-    const url = 'url' in params ? (params.url as string) : undefined
+    const url = 'url' in params ? normalizedUrlText(params.url as string) : undefined
     const elicitationId =
       'elicitationId' in params
         ? (params.elicitationId as string | undefined)

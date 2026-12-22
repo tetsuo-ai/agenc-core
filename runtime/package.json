@@ -182,7 +182,8 @@
     "vscode-jsonrpc": "9.0.0",
     "wrap-ansi": "^10.0.0",
     "ws": "^8.23.1",
-    "xss": "1.0.15"
+    "xss": "1.0.15",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

@@ -45,6 +45,9 @@
     "typecheck:test-support": "npm run typecheck:test-support --workspace=@tetsuo-ai/runtime"
   },
   "overrides": {
+    "@anthropic-ai/sandbox-runtime": {
+      "zod": "4.6.7"
+    },
     "rollup": "^4.59.0"
   },
   "devEngines": {
