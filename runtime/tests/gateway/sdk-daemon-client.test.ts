@@ -28,6 +28,8 @@ interface SpawnCall {
   readonly permissionMode?: string;
   readonly unattendedAllow?: readonly string[];
   readonly unattendedDeny?: readonly string[];
+  readonly envOverrides?: Readonly<Record<string, string>>;
+  readonly runtimeOptions?: Record<string, unknown>;
   readonly metadata?: Record<string, string>;
 }
 
@@ -76,6 +78,28 @@ function fakeSdk(options: { sessionIdForSpawn?: string | null } = {}) {
 }
 
 describe("createSdkDaemonClient (daemon agent provisioning)", () => {
+  test("createSession sends the runtimeOptions and client env snapshot agent.create requires", async () => {
+    const sdk = fakeSdk();
+    const env = { AGENC_HOME: "/srv/bot", DEEPSEEK_API_KEY: "k", PATH: "/usr/bin" };
+    const module: SdkModule = {
+      ...sdk.module,
+      collectClientEnvOverrides: (from) => ({ DEEPSEEK_API_KEY: String(from?.DEEPSEEK_API_KEY) }),
+    };
+    const client = await createSdkDaemonClient({ sdk: module, env });
+
+    await client.createSession({ label: "tg|default|c1" });
+
+    expect(sdk.spawnCalls[0].envOverrides).toEqual({ DEEPSEEK_API_KEY: "k" });
+    expect(sdk.spawnCalls[0].runtimeOptions).toEqual({
+      simpleMode: false,
+      dangerouslyBypassApprovalsAndSandbox: false,
+      stdinDataMode: false,
+      remoteMode: false,
+      pluginStorageRoot: "/srv/bot/plugins",
+      allowUntrustedHooks: false,
+    });
+  });
+
   test("createSession spawns a passive agent and adopts the agent's own session", async () => {
     const sdk = fakeSdk();
     const client = await createSdkDaemonClient({ sdk: sdk.module });
