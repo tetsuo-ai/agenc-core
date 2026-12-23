@@ -425,26 +425,52 @@ resolve_system_tool() {
   # /usr/bin is immutable under SIP. Requiring a single link therefore made
   # every macOS install fail once the pinned gh archive is a zip.
   #
-  # The guarantee is preserved by the checks that remain: the file is
-  # root-owned, not group/other writable, and every parent directory up to the
-  # root is likewise root-owned and not group/other writable. An extra hard
-  # link cannot be created inside such a tree by a non-root user, and a link
-  # made elsewhere still cannot alter the root-owned inode's contents.
+  # Require root ownership and reject group or other writes on the tool
+  # and its parents. A read-only system with an unmapped root has the
+  # narrower exception below. It applies only to fixed system paths.
   node -e '
-    const { lstatSync, realpathSync, statSync } = require("node:fs");
+    const { lstatSync, readFileSync, realpathSync, statSync } = require("node:fs");
     const { dirname, isAbsolute } = require("node:path");
+
+    // A sandbox can mount the system read-only and map just the caller.
+    // In that case even / reports the overflow UID. Never extend this
+    // exception to a PATH tool or to any downloaded file.
+    function isUnmappedSystemOwner(candidate, path, uid) {
+      const root = statSync("/").uid;
+      if (root !== uid) return false;
+      if (process.platform !== "linux" || !/^\/(usr\/)?bin\/(tar|unzip)$/.test(candidate) ||
+          !/^\/(usr\/)?bin\/(tar|unzip)$/.test(path) ||
+          root !== Number(readFileSync("/proc/sys/kernel/overflowuid", "utf8").trim())) return false;
+      const map = readFileSync("/proc/self/uid_map", "utf8").trim().split(/\n/);
+      for (const line of map) {
+        const [start, outer, length] = line.trim().split(/\s+/).map(Number);
+        if (![start, outer, length].every(Number.isSafeInteger) || start <= 0 || length <= 0 ||
+            (start <= root && root < start + length)) return false;
+      }
+      let readOnlyRoot = false;
+      for (const line of readFileSync("/proc/self/mountinfo", "utf8").split(/\n/)) {
+        const [, , , , mount, flags] = line.split(" ");
+        if (mount === "/" || mount === path || path.startsWith(mount + "/")) {
+          if (!flags.split(",").includes("ro")) return false;
+          if (mount === "/") readOnlyRoot = true;
+        }
+      }
+      return readOnlyRoot;
+    }
     for (const candidate of process.argv.slice(1)) {
       if (!candidate || !isAbsolute(candidate)) continue;
       try {
         const path = realpathSync(candidate);
         const file = lstatSync(path);
         if (!file.isFile() || file.isSymbolicLink() ||
-            (file.mode & 0o111) === 0 || (file.mode & 0o022) !== 0 || file.uid !== 0) continue;
+            (file.mode & 0o111) === 0 || (file.mode & 0o022) !== 0) continue;
+        if (file.uid !== 0 && !isUnmappedSystemOwner(candidate, path, file.uid)) continue;
         let parent = dirname(path);
         let trusted = true;
         while (true) {
           const metadata = statSync(parent);
-          if (!metadata.isDirectory() || metadata.uid !== 0 || (metadata.mode & 0o022) !== 0) {
+          if (!metadata.isDirectory() || (metadata.mode & 0o022) !== 0 ||
+              (metadata.uid !== 0 && metadata.uid !== file.uid)) {
             trusted = false;
             break;
           }
@@ -463,7 +489,7 @@ resolve_system_tool() {
 }
 PATH_TAR="$(command -v tar 2>/dev/null || true)"
 SYSTEM_TAR="$(resolve_system_tool /usr/bin/tar /bin/tar "$PATH_TAR")" || \
-  fail "a root-owned, single-link, non-writable tar executable under trusted system directories is required"
+  fail "a protected system tar executable under trusted system directories is required"
 node -e '
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(process.argv[1]) || /[\r\n]/.test(process.argv[1])) process.exit(1);
 ' "$REPO" || fail "release repository must be an owner/name using URL-safe characters"
@@ -903,7 +929,7 @@ verify_official_provenance() {
   else
     PATH_UNZIP="$(command -v unzip 2>/dev/null || true)"
     SYSTEM_UNZIP="$(resolve_system_tool /usr/bin/unzip /bin/unzip "$PATH_UNZIP")" || {
-      log "a root-owned, single-link, non-writable unzip executable under trusted system directories is required"
+      log "a protected system unzip executable under trusted system directories is required"
       return 1
     }
     "$SYSTEM_UNZIP" -qq "$GH_ARCHIVE" "$GH_DIR/bin/gh" -d "$GH_ROOT" || return 1
