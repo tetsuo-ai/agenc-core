@@ -80,6 +80,7 @@ const LIVE_METADATA_PROVIDERS = new Set([
   "qwen",
   "qwen-token-plan",
   "cerebras",
+  "trustedrouter",
 ]);
 
 export type ModelMetadataSource =
@@ -1060,6 +1061,8 @@ function shouldQueryLiveEndpoint(
     provider === "openai-compatible" ||
     provider === "ollama" ||
     provider === "ollama-cloud" ||
+    // TrustedRouter is a router: its /models list owns the model IDs and limits.
+    provider === "trustedrouter" ||
     hasCustomProviderBaseUrl(
       provider,
       providerBaseUrl(params.config, provider, env),
