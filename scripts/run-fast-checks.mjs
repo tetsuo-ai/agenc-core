@@ -247,7 +247,10 @@ export function commandsForPlan(plan, {
 } = {}) {
   if (!plan.typecheck) return [];
 
-  const commands = [{ executable: npmExecutable, args: ["run", "typecheck"] }];
+  const commands = [
+    { executable: npmExecutable, args: ["run", "typecheck"] },
+    { executable: process.execPath, args: ["scripts/check-no-nul-sources.mjs"] },
+  ];
   const existingRuntimeNodeTests = plan.runtimeNodeTests.filter(fileExists);
   if (existingRuntimeNodeTests.length > 0) {
     commands.push({ executable: process.execPath, args: ["--test", ...existingRuntimeNodeTests] });

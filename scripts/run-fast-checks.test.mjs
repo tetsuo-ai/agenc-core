@@ -70,6 +70,11 @@ test("runtime source and tests select separate Vitest modes", () => {
   const related = commandsForPlan(plan, { fileExists: () => true })
     .find((command) => command.args.includes("related"));
   assert.equal(related.args.includes("src/session/Session.ts"), true);
+  const commands = commandsForPlan(plan, { fileExists: () => true });
+  assert.equal(
+    commands.some((command) => command.args.includes("scripts/check-no-nul-sources.mjs")),
+    true,
+  );
 });
 
 test("runtime Vitest plans check ripgrep before typecheck and test discovery", () => {
@@ -262,7 +267,7 @@ test("native C and C# sources typecheck only", () => {
     assert.equal(plan.typecheck, true, file);
     assert.deepEqual(plan.runtimeInputs, [], file);
     assert.equal(plan.policy, false, file);
-    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"]], file);
+    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"], ["scripts/check-no-nul-sources.mjs"]], file);
   }
 });
 
@@ -272,7 +277,7 @@ test("deleted native C does not use the JS/TS fail-closed mapping", () => {
     fileExists: () => false,
     isDirectory: () => false,
   });
-  assert.deepEqual(commands.map((command) => command.args), [["run", "typecheck"]]);
+  assert.deepEqual(commands.map((command) => command.args), [["run", "typecheck"], ["scripts/check-no-nul-sources.mjs"]]);
 });
 
 test("required-gate inventory outside the policy selector typechecks only", () => {
@@ -283,7 +288,7 @@ test("required-gate inventory outside the policy selector typechecks only", () =
     const plan = classifyChangedFiles([file]);
     assert.equal(plan.policy, false, file);
     assert.equal(plan.typecheck, true, file);
-    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"]], file);
+    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"], ["scripts/check-no-nul-sources.mjs"]], file);
   }
 });
 
@@ -295,6 +300,6 @@ test("runtime lock and toolchain files do not select policy tests", () => {
     const plan = classifyChangedFiles([file]);
     assert.equal(plan.policy, false, file);
     assert.equal(plan.typecheck, true, file);
-    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"]], file);
+    assert.deepEqual(commandsForPlan(plan).map((command) => command.args), [["run", "typecheck"], ["scripts/check-no-nul-sources.mjs"]], file);
   }
 });

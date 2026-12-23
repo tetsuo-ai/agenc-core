@@ -256,6 +256,6 @@ export const fetchMcpSkillsForClient = memoizeWithLRU(
   // name-only key collided (the second session got the first's cached skills).
   // Mirrors getServerCacheKey in services/mcp/client.ts.
   (client: MCPServerConnection) =>
-    `${client.name} ${JSON.stringify(client.config ?? {})}`,
+    `${client.name}\u0000${JSON.stringify(client.config ?? {})}`,
   MCP_SKILLS_FETCH_CACHE_SIZE,
 );
