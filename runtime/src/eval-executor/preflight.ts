@@ -47,7 +47,7 @@ export const DEFAULT_PREFLIGHT_TIMEOUTS: PreflightTimeouts = {
  * image per environment.
  */
 export const DEFAULT_PARSER_FALLBACK_IMAGE =
-  "node:26.12.1-bookworm@sha256:dc5ba49acad07ed5c0defe487a0f14726a8882064683460bcb8168e03e2f74f3";
+  "node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be";
 
 export interface PreflightExecutionOptions {
   readonly parserFallbackImage?: string;
