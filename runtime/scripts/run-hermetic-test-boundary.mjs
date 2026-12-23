@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { createHermeticRunRoot } from "../tests/helpers/hermetic-env.mjs";
 
 export const PINNED_NODE_IMAGE =
-  "node:26.12.1-bookworm@sha256:dc5ba49acad07ed5c0defe487a0f14726a8882064683460bcb8168e03e2f74f3";
+  "node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be";
 export const DOCKER_LOG_BOUNDARY_ARGS = Object.freeze(["--log-driver=none"]);
 export const DOCKER_GATE_LABEL_ARGS = Object.freeze([
   "--label",
@@ -473,7 +473,7 @@ export function containerIdentityForDockerHost({
 }
 
 /**
- * The pinned image bundles its own npm (node:26.12.1 ships npm 11.20.0), but
+ * The pinned image bundles its own npm (node:26.15.1 ships npm 11.20.0), but
  * the repository pins npm (release-toolchain.json, devEngines) and some tests
  * run npm inside the container. The host npm that runs `npm test` (or, when
  * the boundary is started with node directly, the npm installed next to that

@@ -524,7 +524,7 @@ function writeInstrumentedInstallPs1(dir: string): string {
 }
 
 function makeBootstrapNodeDistribution(dir: string): string {
-  const distribution = join(dir, "node-v26.12.1-linux-x64");
+  const distribution = join(dir, "node-v26.15.1-linux-x64");
   const bin = join(distribution, "bin");
   mkdirSync(bin, { recursive: true });
   const node = join(bin, "node");
@@ -532,8 +532,8 @@ function makeBootstrapNodeDistribution(dir: string): string {
     mode: 0o755,
   });
   chmodSync(node, 0o755);
-  const archive = join(dir, "node-v26.12.1-linux-x64.tar.gz");
-  const result = spawnSync("tar", ["-czf", archive, "-C", dir, "node-v26.12.1-linux-x64"]);
+  const archive = join(dir, "node-v26.15.1-linux-x64.tar.gz");
+  const result = spawnSync("tar", ["-czf", archive, "-C", dir, "node-v26.15.1-linux-x64"]);
   expect(result.status, result.stderr?.toString()).toBe(0);
   return archive;
 }
@@ -579,12 +579,12 @@ function writeBootstrapFixtureInstallSh(
   let source = readFileSync(INSTALL_SH, "utf8");
   source = replaceExactlyOnce(
     source,
-    'NODE_DIST_SHA="0fd1eb7770598f52a21995edf6ed35fc690400fa437c2386af329519e9143132"',
+    'NODE_DIST_SHA="1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"',
     `NODE_DIST_SHA="${sha256(readFileSync(archive))}"`,
   );
   source = replaceExactlyOnce(
     source,
-    "NODE_DIST_BYTES=62907493",
+    "NODE_DIST_BYTES=64168271",
     `NODE_DIST_BYTES=${statSync(archive).size}`,
   );
   source = replaceExactlyOnce(
@@ -612,14 +612,14 @@ function writeBootstrapFixtureInstallSh(
 }
 
 function makeBootstrapWindowsNodeDistribution(dir: string): string {
-  const distribution = join(dir, "node-v26.12.1-win-x64");
+  const distribution = join(dir, "node-v26.15.1-win-x64");
   mkdirSync(distribution, { recursive: true });
   const node = join(distribution, "node.exe");
   writeFileSync(node, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`, {
     mode: 0o755,
   });
   chmodSync(node, 0o755);
-  const archive = join(dir, "node-v26.12.1-win-x64.zip");
+  const archive = join(dir, "node-v26.15.1-win-x64.zip");
   const result = spawnSync(
     "pwsh",
     [
@@ -649,12 +649,12 @@ function writeBootstrapFixtureInstallPs1(
   let source = readFileSync(INSTALL_PS1, "utf8");
   source = replaceExactlyOnce(
     source,
-    '$nodeDistributionSha256 = "b3efd5c70cba3308ed46e7e699a9b8aac075bbc6b027fcb39c84c31acc25e2b4"',
+    '$nodeDistributionSha256 = "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"',
     `$nodeDistributionSha256 = "${sha256(readFileSync(archive))}"`,
   );
   source = replaceExactlyOnce(
     source,
-    "$nodeDistributionBytes = 41901456",
+    "$nodeDistributionBytes = 41382715",
     `$nodeDistributionBytes = ${statSync(archive).size}`,
   );
   if (options.bootstrapUrl !== undefined) {
@@ -3160,7 +3160,7 @@ describe.skipIf(process.platform === "win32")("install.sh", () => {
       },
     });
     expect(res.status, res.stderr).toBe(0);
-    expect(res.stderr).toContain("using private Node.js 26.12.1 bootstrap");
+    expect(res.stderr).toContain("using private Node.js 26.15.1 bootstrap");
     const installed = paths(home, artifact.sha);
     expect(parseInstallShWrapper(installed.wrapper)).toMatchObject({
       nodeBin: installed.privateNode,
@@ -3471,7 +3471,7 @@ function registerInstallPs1Tests(): void {
       }, installerPath);
 
       expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-      expect(result.stdout).toContain("using private Node.js 26.12.1 bootstrap");
+      expect(result.stdout).toContain("using private Node.js 26.15.1 bootstrap");
       const installed = windowsPaths(home, artifact.sha);
       expect(parseGeneratedWrapper(installed.wrapper)).toMatchObject({
         nodeBin: installed.privateNode,

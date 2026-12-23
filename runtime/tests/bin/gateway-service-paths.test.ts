@@ -2,9 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { load as loadXml } from "cheerio";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGatewayService } from "../../src/bin/gateway-cli.js";
+import { plistEntries, readPlist } from "../helpers/plist.js";
 
 type ServicePlatform = "linux" | "darwin";
 
@@ -50,13 +50,10 @@ describe("gateway service executable paths", () => {
       expect(decoded.shift()).toBe("--");
       return decoded;
     }
-    const document = loadXml(definition, { xmlMode: true });
-    const array = document("plist > dict > key").filter((_, key) =>
-      document(key).text() === "ProgramArguments",
-    ).next("array");
-    expect(array).toHaveLength(1);
-    expect(array.children()).toHaveLength(4);
-    return array.children("string").map((_, value) => document(value).text()).get();
+    const array = plistEntries(readPlist(definition).children[0]).get("ProgramArguments");
+    expect(array?.name).toBe("array");
+    expect(array!.children.map(value => value.name)).toEqual(["string", "string", "string", "string"]);
+    return array!.children.map(value => value.text);
   }
 
   for (const platform of ["linux", "darwin"] as const) {

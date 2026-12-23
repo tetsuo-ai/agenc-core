@@ -400,7 +400,7 @@ export async function assertCanonicalNpmPackageModes(tarball, workspaceRoot) {
   const invalid = [];
   await listTar({
     file: tarball,
-    onReadEntry(entry) {
+    onEntry(entry) {
       const mode = (entry.mode ?? 0) & 0o777;
       const expected = entry.type === "Directory" || executable.has(entry.path) ? 0o755 : 0o644;
       if (entry.type !== "SymbolicLink" && mode !== expected) {

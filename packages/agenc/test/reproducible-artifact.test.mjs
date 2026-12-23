@@ -140,7 +140,7 @@ test("canonical runtime archives ignore creation order, mtimes, and umask modes"
     const gzip = readFileSync(firstArchive);
     assert.deepEqual([...gzip.subarray(4, 8)], [0, 0, 0, 0], "gzip mtime must be zero");
     const paths = [];
-    await listTar({ file: firstArchive, onReadEntry: (entry) => paths.push(entry.path) });
+    await listTar({ file: firstArchive, onEntry: (entry) => paths.push(entry.path) });
     assert.ok(paths.includes("node_modules/a-package/package.json"));
     assert.ok(paths.includes("node_modules/z-package/index.js"));
     assert.ok(validateRuntimeArchive(firstArchive).entries > 0);

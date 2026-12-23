@@ -1502,34 +1502,23 @@ export async function writeCanonicalArchive({ installRoot, artifactPath, epoch }
     {
       cwd: installRoot,
       file: artifactPath,
-      filter(path, metadata) {
-        metadata.mtime = fixedTime;
-        // fs.Stats predicates derive the entry type from the high mode bits.
-        // Preserve those bits while normalizing only permissions; clearing
-        // them makes node-tar silently treat every selected path as unsupported.
-        const entryType = metadata.mode & 0o170000;
+      gzip: { level: 9 },
+      mtime: fixedTime,
+      noDirRecurse: true,
+      onWriteEntry(entry) {
         // Windows fs.Stat/chmod does not model POSIX execute bits for regular
         // files, so node.exe commonly arrives here as 0666 even after chmod.
         // The archive contract is platform-neutral and requires its private
         // Node entrypoint to be executable; bind that canonical path explicitly.
-        const normalizedPath = path.replaceAll("\\", "/").replace(/^\.\//, "");
         const privateNodeExecutable =
-          normalizedPath === "node_modules/.agenc-node/bin/node" ||
-          normalizedPath === "node_modules/.agenc-node/node.exe";
-        const permissions =
-          metadata.isDirectory() ? 0o755
-          : metadata.isSymbolicLink() ? 0o777
-          : privateNodeExecutable || metadata.mode & 0o111 ? 0o755
-          : 0o644;
-        metadata.mode = entryType | permissions;
-        return true;
+          entry.path === "node_modules/.agenc-node/bin/node" ||
+          entry.path === "node_modules/.agenc-node/node.exe";
+        entry.mode =
+          entry.type === "Directory" || entry.type === "SymbolicLink" ||
+          privateNodeExecutable || entry.mode & 0o111 ? 0o755 : 0o644;
       },
-      gzip: { level: 9, mtime: 0 },
-      mtime: fixedTime,
-      noDirRecurse: true,
       portable: true,
       strict: true,
-      umask: 0o022,
     },
     entries,
   );

@@ -1,5 +1,7 @@
 import { z } from 'zod/v4'
 
+import { urlSchema } from '../urlSchema.js'
+
 const MANIFEST_VERSIONS = ['0.1', '0.2', '0.3', '0.4'] as const
 const LOCALE_PLACEHOLDER_REGEX = /\$\{locale\}/i
 const BCP47_REGEX = /^[A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
@@ -14,12 +16,12 @@ const McpServerConfigSchema = z.strictObject({
 const McpbManifestAuthorSchema = z.strictObject({
   name: z.string(),
   email: z.email().optional(),
-  url: z.url().optional(),
+  url: urlSchema().optional(),
 })
 
 const McpbManifestRepositorySchema = z.strictObject({
   type: z.string(),
-  url: z.url(),
+  url: urlSchema(),
 })
 
 const McpbManifestPlatformOverrideSchema = McpServerConfigSchema.partial()
@@ -111,9 +113,9 @@ function mcpbManifestSchema(version: (typeof MANIFEST_VERSIONS)[number]) {
     long_description: z.string().optional(),
     author: McpbManifestAuthorSchema,
     repository: McpbManifestRepositorySchema.optional(),
-    homepage: z.url().optional(),
-    documentation: z.url().optional(),
-    support: z.url().optional(),
+    homepage: urlSchema().optional(),
+    documentation: urlSchema().optional(),
+    support: urlSchema().optional(),
     icon: z.string().optional(),
     screenshots: z.array(z.string()).optional(),
     server: mcpbManifestServerSchema(version),
@@ -134,7 +136,7 @@ function mcpbManifestSchema(version: (typeof MANIFEST_VERSIONS)[number]) {
       ? base
       : {
           ...base,
-          privacy_policies: z.array(z.url()).optional(),
+          privacy_policies: z.array(urlSchema()).optional(),
           ...(version === '0.2'
             ? {}
             : {

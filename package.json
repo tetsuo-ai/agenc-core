@@ -45,6 +45,11 @@
     "typecheck:test-support": "npm run typecheck:test-support --workspace=@tetsuo-ai/runtime"
   },
   "overrides": {
+    "@anthropic-ai/sandbox-runtime": {
+      "zod": "4.6.7"
+    },
+    "axios": "1.21.1",
+    "hono": "4.13.26",
     "rollup": "^4.59.0"
   },
   "devEngines": {
@@ -69,7 +74,7 @@
   },
   "devDependencies": {
     "spdx-expression-parse": "4.0.0",
-    "tar": "7.5.23",
+    "tar": "8.1.5",
     "typescript": "^6.0.3"
   }
 }

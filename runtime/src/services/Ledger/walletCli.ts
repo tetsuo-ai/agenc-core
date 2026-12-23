@@ -782,16 +782,12 @@ async function extractVerifiedPackage(
   await list({
     file: archivePath,
     strict: true,
-    onentry(entry: ReadEntry) {
+    onEntry(entry: ReadEntry) {
       const path = normalizedArchivePath(entry.path);
       if (!archivePathIsSafe(path)) {
         throw new Error(`wallet-cli archive contains an unsafe path: ${path}`);
       }
-      if (
-        entry.type !== "File" &&
-        entry.type !== "Directory" &&
-        entry.meta !== true
-      ) {
+      if (entry.type !== "File" && entry.type !== "Directory") {
         throw new Error(
           `wallet-cli archive contains unsupported entry type: ${entry.type}`,
         );

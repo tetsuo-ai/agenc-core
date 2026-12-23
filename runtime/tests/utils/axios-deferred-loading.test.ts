@@ -49,6 +49,9 @@ describe.sequential("deferred axios transport", () => {
     try {
       await expect(hook.execHttpHook({ type: "http", url: "http://127.0.0.1:1" }, "Stop", "{}", {}))
         .resolves.toMatchObject({ ok: false, error: expect.stringContaining("HTTP hook blocked") });
+      policy.mockReturnValue({ allowedHttpHookUrls: ["http://127.0.0.1:1/granted/*"] });
+      await expect(hook.execHttpHook({ type: "http", url: "http://127.0.0.1:1/granted/../other" }, "Stop", "{}", {}))
+        .resolves.toMatchObject({ ok: false, error: expect.stringContaining("HTTP hook blocked") });
       expect(evaluations.axios).toBe(0);
     } finally {
       policy.mockRestore();

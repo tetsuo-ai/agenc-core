@@ -50,6 +50,44 @@ test('honors an explicit sandbox executable before resolving default ripgrep', a
   expect(fixture.unavailable).not.toHaveBeenCalled()
 })
 
+test('builds a configuration the sandbox library reads without losing a field', async () => {
+  const settings: AgenCConfig = {
+    configVersion: 2,
+    permissions: { allow: ['web_fetch(domain:example.com)'], deny: ['web_fetch(domain:blocked.example.com)'] },
+    sandbox: {
+      network: {
+        allowedDomains: ['*.npmjs.org'],
+        allowUnixSockets: ['/run/a.sock'],
+        allowAllUnixSockets: false,
+        allowLocalBinding: true,
+        httpProxyPort: 8080,
+        socksProxyPort: 1080,
+      },
+      filesystem: { allowWrite: ['/w'], denyWrite: ['/w/no'], denyRead: ['/r'], allowRead: ['/r/yes'] },
+      ignoreViolations: { git: ['/usr/bin'] },
+      enableWeakerNestedSandbox: true,
+      enableWeakerNetworkIsolation: true,
+      ripgrep: { command: '/custom/rg', args: ['--no-config'] },
+    },
+  }
+  const fixture = await sandboxFixture(settings)
+  const config = fixture.convertToSandboxRuntimeConfig(settings)
+  // The library drops what it does not know, so a misnamed field would be missing.
+  expect(fixture.SandboxRuntimeConfigSchema.parse(config)).toEqual(config)
+  expect(Object.keys(config).sort()).toEqual([
+    'enableWeakerNestedSandbox', 'enableWeakerNetworkIsolation', 'filesystem', 'ignoreViolations', 'network', 'ripgrep',
+  ])
+  expect(config.network).toEqual({
+    allowedDomains: expect.arrayContaining(['*.npmjs.org', 'example.com']),
+    deniedDomains: ['blocked.example.com'],
+    allowUnixSockets: ['/run/a.sock'],
+    allowAllUnixSockets: false,
+    allowLocalBinding: true,
+    httpProxyPort: 8080,
+    socksProxyPort: 1080,
+  })
+})
+
 test('reports missing ripgrep through dependency errors without throwing during configuration', async () => {
   const fixture = await sandboxFixture()
   expect(fixture.convertToSandboxRuntimeConfig({ configVersion: 2 }).ripgrep).toBeUndefined()
