@@ -48,6 +48,8 @@
     "@anthropic-ai/sandbox-runtime": {
       "zod": "4.6.7"
     },
+    "axios": "1.21.1",
+    "hono": "4.13.26",
     "rollup": "^4.59.0"
   },
   "devEngines": {
