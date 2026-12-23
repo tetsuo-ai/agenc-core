@@ -6,7 +6,7 @@ the same reviewed immutable runtime contract.
 Prerequisites: `tar` and access to a model through your own provider key,
 provider sign-in, or local Ollama, LM Studio, or compatible server. OpenRouter
 free models also require your own OpenRouter key. The standalone installer
-supplies its own verified Node 26.12.1 runtime; npm and SDK installs require
+supplies its own verified Node 26.15.1 runtime; npm and SDK installs require
 host Node **>=26.5 <27**.
 
 Related: [INDEX](INDEX.md) · [install](install.md) · [onboarding](onboarding.md) ·
