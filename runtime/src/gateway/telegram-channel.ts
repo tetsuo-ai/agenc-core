@@ -701,10 +701,9 @@ export class TelegramChannelAdapter implements ChannelAdapter {
   }
 
   async #resolveBotIdentity(): Promise<void> {
-    if (
-      this.#groupAddressing !== "mentions" ||
-      this.#transport.getMe === undefined
-    ) {
+    // Every addressing mode needs the username: in "all" mode the adapter
+    // must still tell a command for another bot from one for this bot.
+    if (this.#transport.getMe === undefined) {
       return;
     }
     try {
@@ -964,11 +963,30 @@ export class TelegramChannelAdapter implements ChannelAdapter {
     );
   }
 
+  /**
+   * True when the first token is a command addressed to another bot,
+   * `/start@OtherBot`: the `@name` suffix is not this bot's username,
+   * compared without case. A bare command, a command for this bot, or an
+   * unknown username all answer false, so those keep today's behaviour.
+   */
+  #isCommandForAnotherBot(text: string): boolean {
+    const username = this.#botIdentity?.username;
+    if (username === undefined) return false;
+    const trimmed = text.trimStart();
+    if (!trimmed.startsWith("/")) return false;
+    const token = trimmed.split(/\s/, 1)[0] ?? trimmed;
+    const at = token.indexOf("@");
+    if (at === -1) return false;
+    const mentioned = token.slice(at + 1).toLowerCase();
+    return mentioned.length > 0 && mentioned !== username.toLowerCase();
+  }
+
   #normalizedTextForAddressing(
     text: string,
     message: TelegramMessage,
   ): string | null {
     const isPrivate = message.chat.type === "private";
+    if (!isPrivate && this.#isCommandForAnotherBot(text)) return null;
     if (isPrivate || this.#groupAddressing === "all") return text;
     if (text.trimStart().startsWith("/")) return text;
 
