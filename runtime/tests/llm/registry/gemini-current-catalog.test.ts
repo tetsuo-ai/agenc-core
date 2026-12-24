@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 
 import { childModelProfile } from "../../../src/agents/provider-selector-profiles.js";
 import { resolveProviderModelCapabilities } from "../../../src/llm/capabilities.js";
-import { GeminiProvider } from "../../../src/llm/providers/gemini/index.js";
+import { GeminiProvider, geminiValidatesCallSignatures } from "../../../src/llm/providers/gemini/index.js";
+import { geminiTransportFetch } from "../../../src/llm/providers/gemini/transport.js";
 import { createGeminiEndpointPlan } from "../../../src/llm/providers/gemini/endpoint-plan.js";
 import {
   GEMINI_THINKING_MODELS,
@@ -23,7 +24,7 @@ import * as modelConfigs from "../../../src/utils/model/configs.js";
 
 /** Ids that answered a live generateContent request under their own name. */
 const SERVED = [
-  "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen",
+  "gemini-4-carbon", "gemini-4-hydrogen",
   "gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools",
   "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
   "gemini-3-flash-preview", "gemma-4-31b-it", "gemma-4-26b-a4b-it", "gemini-robotics-er-2-preview",
@@ -101,8 +102,39 @@ describe("Gemini catalog against the API of 2026-11-15", () => {
     expect((await requestBody("gemini-4-hydrogen", { maxOutputTokens: 65_536 }, true)).body.generationConfig.maxOutputTokens).toBe(65_536);
   });
 
-  test("xhigh is a level of Hydrogen only", () => {
-    expect(GEMINI_THINKING_MODELS.filter((row) => row.levels.includes("xhigh")).map((row) => row.model)).toEqual(["gemini-4-hydrogen"]);
+  test("xhigh is a level of Neon, Helium and Hydrogen only", () => {
+    expect(GEMINI_THINKING_MODELS.filter((row) => row.levels.includes("xhigh")).map((row) => row.model)).toEqual(["gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"]);
+  });
+
+  // The model, thinking and pricing pages on ai.google.dev, read 2026-12-23.
+  test.each([
+    ["gemini-4-neon", ["low", "medium", "high", "xhigh"], 18, 0.15],
+    ["gemini-helium", ["minimal", "low", "medium", "high", "xhigh"], 9, 0.075],
+  ] as const)("registers %s with its levels, limits, price and wire rules", async (model, levels, million, cached) => {
+    expect(resolveGeminiThinkingModel(model)).toMatchObject({ control: "thinkingLevel", levels, defaultLevel: "high" });
+    expect(resolveRegisteredModelCatalogEntry({ provider: "gemini", model })).toMatchObject({
+      visibility: "list", contextWindow: 1_048_576, maxOutputTokens: 65_536, maxOutputTokensUpperLimit: 65_536, supportsToolUse: true,
+    });
+    expect(resolveProviderModelCapabilities({ provider: "gemini", model })).toMatchObject({ supportsExtendedThinking: true, acceptsReasoningEffort: true });
+    // A million tokens in and out, and a million read from the cache; no long-context tier.
+    expect(computeUsdCostWithResolution(usage(model, 1_000_000, 1_000_000), DEFAULT_MODEL_COSTS)).toMatchObject({ known: true, costUsd: expect.closeTo(million, 7) });
+    expect(computeUsdCostWithResolution(usage(model, 1_000_000, 0, 1_000_000), DEFAULT_MODEL_COSTS).costUsd).toBeCloseTo(cached, 7);
+    // One call returns 65,536 tokens, streamed or not.
+    for (const stream of [false, true]) {
+      const { url, body } = await requestBody(model, { reasoningEffort: "xhigh", maxOutputTokens: 65_536 }, stream);
+      expect(url).toContain(`/models/${model}:${stream ? "streamGenerateContent" : "generateContent"}`);
+      expect(body.generationConfig).toMatchObject({ maxOutputTokens: 65_536, thinkingConfig: { thinkingLevel: "xhigh" } });
+    }
+    // Gemini 3 and newer refuse a function call without its thought signature, and Gemini 4 wants a longer wait.
+    expect(geminiValidatesCallSignatures(model)).toBe(true);
+    expect(geminiTransportFetch(model, fetch)).not.toBe(fetch);
+  });
+
+  test("answers gemini-4-argon as Google does: with Carbon, at Carbon's price, and out of the picker", () => {
+    expect(resolveGeminiThinkingModel("gemini-4-argon")?.routedTo).toBe("gemini-4-carbon");
+    expect(resolveRegisteredModelCatalogEntry({ provider: "gemini", model: "gemini-4-argon" })?.visibility).toBe("hide");
+    const cost = (model: string) => computeUsdCostWithResolution(usage(model, 1_000_000, 1_000_000), DEFAULT_MODEL_COSTS).costUsd;
+    expect(cost("gemini-4-argon")).toBe(cost("gemini-4-carbon"));
   });
 
   test("prices gemini-3.1-flash-lite-preview as the model that answers it", () => {

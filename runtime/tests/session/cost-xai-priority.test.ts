@@ -56,6 +56,12 @@ describe("xAI priority processing is priced at the served tier", () => {
     });
   });
 
+  it("doubles once more from 200K prompt tokens on", () => {
+    const long = call("grok-4.7", 200_000, 10_000);
+    expect(priced(long).costUsd).toBeCloseTo((200_000 * 4 + 10_000 * 12) * PER_M, 12);
+    expect(priced({ ...long, speed: "fast" }).costUsd).toBeCloseTo((200_000 * 8 + 10_000 * 24) * PER_M, 12);
+  });
+
   it("doubles cached input and reasoning output too", () => {
     const usage = call("grok-4.7", 100_000, 10_000, {
       cachedInputTokens: 60_000,

@@ -28,15 +28,16 @@ key and its default remains **`x-ai/grok-4.5`**.
 
 ## Gemini reasoning effort
 
-Core defaults to `gemini-3.8-flash` for the Gemini provider. Gemini 4 Argon
-(`gemini-4-argon`) leads the model list, followed by Gemini 4 Carbon
-(`gemini-4-carbon`). Neither has a free tier, and both cost more per token
-than Flash. Carbon is Google's strongest reasoning model and spends more
-thinking tokens per turn than Argon, so it is slower and uses more tokens.
-Choose either with `/model` or an explicit model setting.
-Gemini 4 Hydrogen (`gemini-4-hydrogen`) follows them: it costs less than
-Argon and Carbon, has a free tier, and is the only Gemini model with an
-`xhigh` level. `gemini-3.1-pro-preview` remains selectable the same way.
+Core defaults to `gemini-3.8-flash` for the Gemini provider. Gemini Carbon
+(`gemini-4-carbon`), Google's strongest reasoning model, leads the model list,
+followed by Gemini Neon (`gemini-4-neon`), Gemini Helium (`gemini-helium`) and
+Gemini Hydrogen (`gemini-4-hydrogen`). Carbon and Neon have no free tier and
+cost more per token than Flash. Neon, Helium and Hydrogen are the Gemini models
+with an `xhigh` level. Choose any of them with `/model` or an explicit model
+setting. `gemini-3.1-pro-preview` remains selectable the same way.
+
+`gemini-4-argon` is deprecated. Google answers it with `gemini-4-carbon` since
+December 15, 2026, so AgenC treats it like the routed ids below.
 
 `gemini-3.7-flash` and `gemini-3.5-flash` are deprecated. Google answers them
 with `gemini-3.8-flash` and `gemini-3.6-flash`, so AgenC hides them from the
@@ -64,30 +65,31 @@ supported-level metadata.
 
 | Model | Explicit levels | Provider default when omitted |
 | --- | --- | --- |
-| `gemini-4-argon` | `low`, `medium`, `high` | `medium` |
 | `gemini-4-carbon` | `low`, `medium`, `high` | `medium` |
+| `gemini-4-neon` | `low`, `medium`, `high`, `xhigh` | `high` |
+| `gemini-helium` | `minimal`, `low`, `medium`, `high`, `xhigh` | `high` |
 | `gemini-4-hydrogen` | `low`, `medium`, `high`, `xhigh` | `high` |
 | `gemini-3.8-flash` | `low`, `medium`, `high` | `medium` |
 | `gemini-3.1-pro-preview` | `low`, `medium`, `high` | `high` |
 | `gemini-3.6-flash` | `minimal`, `low`, `medium`, `high` | `medium` |
 | `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` | `minimal`, `low`, `medium`, `high` | `minimal` |
+| `gemini-4-argon` (deprecated) | `low`, `medium`, `high` | `medium` |
 | `gemini-3.7-flash` (deprecated) | `low`, `medium`, `high` | `medium` |
 | `gemini-3.5-flash` (deprecated) | `minimal`, `low`, `medium`, `high` | `medium` |
 | `gemini-3.1-flash-lite-preview` (served by 3.1 Flash-Lite) | `minimal`, `low`, `medium`, `high` | `minimal` |
 | `gemini-3-flash-preview` | `minimal`, `low`, `medium`, `high` | `high` |
 
-Gemini 4 Argon, Carbon and Hydrogen each share one 1,048,576-token window between input,
+The Gemini 4 models each share one 1,048,576-token window between input,
 thinking and output. A streamed response may use 65,536 output tokens. On Argon
 and Carbon a non-streaming call returns at most 32,768, so AgenC lowers the
-limit it sends on non-streaming calls to those two models; Hydrogen returns
-65,536 either way. Thinking tokens count toward the limit. Argon and Carbon have the same
+limit it sends on non-streaming calls to those two models; Neon, Helium and
+Hydrogen return 65,536 either way. Thinking tokens count toward the limit. Argon and Carbon have the same
 built-in tools and per-token prices. Explicit context caching is unsupported
 on Gemini 4, and Google ignores sampling parameters.
 
 Native Gemini 4 calls can think silently for more than five minutes,
-which is where Node's fetch gives up on a response by default. For the three
-Gemini 4 models (Argon, Carbon and Hydrogen, the last one by its exact id
-`gemini-4-hydrogen` as well) the header and body silence limits are 20 minutes, the wait Google asks
+which is where Node's fetch gives up on a response by default. For the
+Gemini 4 models (`gemini-helium` is one of them) the header and body silence limits are 20 minutes, the wait Google asks
 of a client. A request that already carries a longer limit, or none, keeps it.
 The limit is finite on purpose: a connection that died without a reset would
 otherwise hold the turn until someone cancelled it. This applies to streaming,
@@ -109,7 +111,7 @@ runs at its own default until a level is chosen again.
 
 Unsupported explicit levels fail before a request is sent. AgenC does not
 translate `minimal`, `xhigh`, or `max` into a different Gemini level; `xhigh`
-is sent only to Gemini 4 Hydrogen, which has that level. Unknown
+is sent only to Gemini Neon, Helium and Hydrogen, which have that level. Unknown
 model variants do not inherit levels from a name prefix. Gemini 2.5 Pro,
 Flash, and Flash-Lite use `thinkingBudget` on the native `generateContent`
 API, so AgenC does not accept named effort levels for those models or invent
@@ -131,9 +133,9 @@ the rate in effect when it ran, switching at 00:00 UTC on the first day of the
 new price. Argon and Carbon cost $2 per million input tokens and $10 per
 million output tokens through November 30, then $4 and $20. Implicit caching
 discounts input by 95% ($0.10, then $0.20 per million cached tokens). Output
-prices include thinking tokens. Gemini 4 Hydrogen costs $1.50 per million
-input tokens, $7.50 per million output tokens and $0.075 per million cached
-tokens, with no announced change. `gemini-2.5-pro` is billed at the
+prices include thinking tokens. Gemini Neon costs $3 per million input tokens,
+$15 per million output tokens and $0.15 per million cached tokens. Gemini
+Helium and Hydrogen cost $1.50, $7.50 and $0.075, with no announced change. `gemini-2.5-pro` is billed at the
 `gemini-3.8-flash` rates once Google routes it there; because that is a
 lower price, AgenC switches at 08:00 UTC on December 2, 2026, so an estimate
 near the change errs high. A Gemini model with no price row shows its
@@ -306,7 +308,11 @@ default. The xAI reasoning gate is fail-closed: Grok 4.3, Grok 4.5, Grok 4.6, Gr
 and the documented 4.20 multi-agent family may receive the provider parameter;
 unknown variants have it stripped instead of inheriting support from a name
 prefix. Grok 4.3's catalog default effort is `low`; Grok 4.5 and Grok 4.6
-default to `high`.
+default to `high`. Grok 4.3 alone takes `none`, which turns its reasoning off.
+
+Prices are those of xAI's models page (read 2026-12-23). A request whose prompt
+reaches 200,000 tokens costs twice as much for all of its tokens, at the Fast
+tier as well. The Grok 4.20 models have a 1M-token window.
 
 Sources checked for the Grok 4.5 catalog entry on 2026-07-10:
 [xAI Grok 4.5](https://docs.x.ai/developers/grok-4-5),

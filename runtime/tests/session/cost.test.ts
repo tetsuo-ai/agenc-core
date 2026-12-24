@@ -537,22 +537,23 @@ describe("cost helpers", () => {
     });
   });
 
-  test("default + catalog grok models price as known and non-reasoning ones are not charged the reasoning surcharge", () => {
+  test("every catalog grok model prices as known, under its own name and with no surcharge for reasoning", () => {
     // grok-4.3 is the grok provider default (provider-info.ts). Both it and
     // grok-build-0.1 used to mis-resolve: grok-4.3 collapsed onto the
     // reasoning entry (wrong reasoning surcharge) and grok-build-0.1 fell to
     // DEFAULT_UNKNOWN_MODEL_COST. Since DEFAULT_MODEL_COSTS feeds dollar_cap
     // enforcement, mispricing here enforces budgets at the wrong threshold.
-    const nonReasoningModels = [
+    const grokModels = [
       "grok-4.7",
       "grok-4.6",
       "grok-4.5",
       "grok-4.3",
       "grok-build-0.1",
+      "grok-4.20-0309-reasoning",
       "grok-4.20-0309-non-reasoning",
       "grok-4.20-multi-agent-0309",
     ];
-    for (const model of nonReasoningModels) {
+    for (const model of grokModels) {
       const match = resolveModelCostEntry(
         { model, provider: "grok" },
         DEFAULT_MODEL_COSTS,
@@ -560,12 +561,9 @@ describe("cost helpers", () => {
       expect(match, `${model} should resolve to a known cost entry`).not.toBe(
         null,
       );
-      // Resolves to its OWN key — not collapsed onto grok-4.20-0309-reasoning.
-      expect(
-        match!.key,
-        `${model} should not collapse onto the reasoning entry`,
-      ).not.toBe("grok-4.20-0309-reasoning");
-      // Non-reasoning variants must NOT carry the reasoning surcharge.
+      // Resolves to its OWN key — not collapsed onto another variant.
+      expect(match!.key).toMatch(new RegExp(`^(?:xai:)?${model.replaceAll(".", "\\.")}$`, "u"));
+      // xAI bills reasoning tokens inside the output tokens it reports.
       expect(
         match!.entry.reasoningOutputUsdPer1K,
         `${model} should not be charged the reasoning surcharge`,
@@ -573,9 +571,9 @@ describe("cost helpers", () => {
     }
 
     // Concretely: grok-4.3 with reasoning tokens reported is billed at the
-    // plain output rate only (no reasoning add-on). input 10k * 0.003/1k = 0.03;
-    // output 5k * 0.012/1k = 0.06 → 0.09. If grok-4.3 collapsed onto the
-    // reasoning entry, the 2k reasoning tokens would add 2k * 0.012/1k = 0.024.
+    // plain output rate only. input 10k * 0.00125/1k = 0.0125; output
+    // 5k * 0.0025/1k = 0.0125 → 0.025 (docs.x.ai/developers/models/grok-4.3,
+    // 2026-12-23).
     const usage = {
       model: "grok-4.3",
       provider: "grok",
@@ -590,7 +588,7 @@ describe("cost helpers", () => {
     };
     const resolution = computeUsdCostWithResolution(usage, DEFAULT_MODEL_COSTS);
     expect(resolution.known).toBe(true);
-    expect(resolution.costUsd).toBeCloseTo(0.09, 6);
+    expect(resolution.costUsd).toBeCloseTo(0.025, 6);
 
     // The grok provider default specifically must be a known cost.
     const defaultModel = BUILT_IN_PROVIDER_DEFAULT_MODELS.grok;
@@ -601,13 +599,27 @@ describe("cost helpers", () => {
         DEFAULT_MODEL_COSTS,
       ),
     ).not.toBe(null);
+  });
 
-    // The genuine reasoning variant keeps its surcharge.
-    const reasoning = resolveModelCostEntry(
-      { model: "grok-4.20-0309-reasoning", provider: "grok" },
-      DEFAULT_MODEL_COSTS,
-    );
-    expect(reasoning?.entry.reasoningOutputUsdPer1K).toBe(0.012);
+  // docs.x.ai/developers/models, read 2026-12-23, per 1M tokens: input, cached
+  // input, output. A prompt that reaches 200K tokens pays twice as much for
+  // the whole request.
+  test.each([
+    ["grok-4.7", 2, 0.5, 6],
+    ["grok-4.6", 2, 0.5, 6],
+    ["grok-4.5", 2, 0.3, 6],
+    ["grok-4.3", 1.25, 0.2, 2.5],
+    ["grok-4.20-0309-reasoning", 1.25, 0.2, 2.5],
+    ["grok-4.20-0309-non-reasoning", 1.25, 0.2, 2.5],
+    ["grok-4.20-multi-agent-0309", 1.25, 0.2, 2.5],
+  ] as const)("prices %s by xAI's table, below and from 200K prompt tokens", (model, input, cached, output) => {
+    const cost = (prompt: number) => computeUsdCostWithResolution({
+      model, provider: "grok", inputTokens: prompt, cachedInputTokens: 50_000, outputTokens: 10_000,
+      cacheCreationInputTokens: 0, reasoningOutputTokens: 4_000, webSearchRequests: 0, totalTokens: prompt + 10_000, turns: 1, singleCall: true,
+    }, DEFAULT_MODEL_COSTS).costUsd;
+    const at = (prompt: number) => ((prompt - 50_000) * input + 50_000 * cached + 10_000 * output) / 1_000_000;
+    expect(cost(199_999)).toBeCloseTo(at(199_999), 9);
+    expect(cost(200_000)).toBeCloseTo(2 * at(200_000), 9);
   });
 
   test("grok-4.5 uses official input, cached-input, and output pricing", () => {
@@ -620,7 +632,7 @@ describe("cost helpers", () => {
       key: "grok-4.5",
       entry: {
         inputUsdPer1K: 0.002,
-        cachedInputUsdPer1K: 0.0005,
+        cachedInputUsdPer1K: 0.0003,
         outputUsdPer1K: 0.006,
       },
     });

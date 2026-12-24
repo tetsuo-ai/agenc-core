@@ -142,10 +142,10 @@ export function resolveSessionReasoningEffort(
           : contract?.levels.includes("none") === true)) {
       return "none";
     }
-    // OpenAI models that document `none` (GPT-6 Sol and Luna) run a
-    // reasoning default when the field is omitted, so the opt-out has to be
+    // OpenAI models that document `none` (GPT-6 Sol and Luna) and Grok 4.3 run
+    // a reasoning default when the field is omitted, so the opt-out has to be
     // sent literally. Elsewhere `none` still means "send no effort".
-    return selection?.provider === "openai" &&
+    return (selection?.provider === "openai" || selection?.provider === "grok") &&
       (supportedReasoningLevels?.includes("none") === true ||
         contract?.levels.includes("none") === true)
       ? "none"

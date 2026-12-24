@@ -287,7 +287,7 @@ function isGeminiThinkingModel(model: string): boolean {
   // models.
   return matchesModelFamily(
     model,
-    /(?:^|[/:])(?:gemini-(?:2\.5|[3-9]\d*(?:\.\d+)?|[1-9]\d+(?:\.\d+)?)|gemma-(?:[4-9]|[1-9]\d)|gemini-robotics-er-2|gemini-(?:pro|flash|flash-lite)-latest)(?:$|[-_.:])/,
+    /(?:^|[/:])(?:gemini-(?:2\.5|[3-9]\d*(?:\.\d+)?|[1-9]\d+(?:\.\d+)?)|gemma-(?:[4-9]|[1-9]\d)|gemini-robotics-er-2|gemini-helium|gemini-(?:pro|flash|flash-lite)-latest)(?:$|[-_.:])/,
   );
 }
 

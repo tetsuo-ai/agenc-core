@@ -62,13 +62,13 @@ describe("cached prompt tokens that are part of the reported prompt", () => {
     expect(DEFAULT_MODEL_COSTS["minimax:MiniMax-M2.7"]?.fastMode).toBeUndefined();
   });
 
-  it.each(["grok-4.7", "grok-4.6", "grok-4.5", "xai:grok-4.7"])(
+  it.each([["grok-4.7", 0.5], ["grok-4.6", 0.5], ["grok-4.5", 0.3], ["xai:grok-4.7", 0.5]] as const)(
     "bills a cached %s call once, at the cached rate",
-    (model) => {
+    (model, cached) => {
       // A real grok-4.7 request: 55,500 prompt tokens of which 47,872 cached,
       // 938 output tokens.
       expect(usd(call(model, "grok", 55_500, 47_872, 938))).toBeCloseTo(
-        (55_500 - 47_872) * 2 * PER_M + 47_872 * 0.5 * PER_M + 938 * 6 * PER_M,
+        (55_500 - 47_872) * 2 * PER_M + 47_872 * cached * PER_M + 938 * 6 * PER_M,
         12,
       );
     },

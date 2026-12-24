@@ -33,6 +33,7 @@ interface GeminiThinkingModel {
 const PRO_LEVELS = Object.freeze(["low", "medium", "high"] as const);
 const FLASH_LEVELS = Object.freeze(["minimal", ...PRO_LEVELS] as const);
 const HYDROGEN_LEVELS = Object.freeze([...PRO_LEVELS, "xhigh"] as const);
+const HELIUM_LEVELS = Object.freeze([...FLASH_LEVELS, "xhigh"] as const);
 const BUDGET_LEVELS = Object.freeze([] as const);
 
 // Levels per model probed live on generateContent (2026-09-11): 3.8 Flash,
@@ -59,6 +60,13 @@ const BUDGET_LEVELS = Object.freeze([] as const);
 // GET /v1beta/models reports outputTokenLimit 65,536 for it, so it has no
 // lower non-streaming cap.
 //
+// Gemini Neon and Gemini Helium (model, thinking and pricing pages, read
+// 2026-12-23): both think at high by default and take xhigh, Helium takes
+// minimal as well. One call returns up to 65,536 tokens, streamed or not. The
+// longer answers of up to 1M tokens need background calls, which Core does
+// not make. Argon is deprecated: since 2026-12-15 Google answers it with
+// Carbon, at Carbon's price, and new projects cannot call it.
+//
 // Checked against the docs and the live API on 2026-11-15:
 // - gemini-3-pro-preview was shut down on 2026-03-09 and answers HTTP 404, so
 //   it has no row any more.
@@ -79,9 +87,11 @@ const BUDGET_LEVELS = Object.freeze([] as const);
 // live request for each returned modelVersion "gemini-3.8-flash" and
 // "gemini-3.6-flash" on 2026-10-28.
 export const GEMINI_THINKING_MODELS: readonly GeminiThinkingModel[] = Object.freeze(([
-  { model: "gemini-4-argon", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "medium", curated: true, maxOutputTokens: 65_536, nonStreamingMaxOutputTokens: 32_768 },
   { model: "gemini-4-carbon", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "medium", curated: true, maxOutputTokens: 65_536, nonStreamingMaxOutputTokens: 32_768 },
+  { model: "gemini-4-neon", control: "thinkingLevel", levels: HYDROGEN_LEVELS, defaultLevel: "high", curated: true, maxOutputTokens: 65_536 },
+  { model: "gemini-helium", control: "thinkingLevel", levels: HELIUM_LEVELS, defaultLevel: "high", curated: true, maxOutputTokens: 65_536 },
   { model: "gemini-4-hydrogen", control: "thinkingLevel", levels: HYDROGEN_LEVELS, defaultLevel: "high", curated: true, maxOutputTokens: 65_536 },
+  { model: "gemini-4-argon", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "medium", curated: true, maxOutputTokens: 65_536, nonStreamingMaxOutputTokens: 32_768, routedTo: "gemini-4-carbon" },
   { model: "gemini-3.1-pro-preview", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "high", curated: true },
   { model: "gemini-3.8-flash", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "medium", curated: true },
   { model: "gemini-3.7-flash", control: "thinkingLevel", levels: PRO_LEVELS, defaultLevel: "medium", curated: true, routedTo: "gemini-3.8-flash" },

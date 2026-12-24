@@ -20,8 +20,10 @@ import type { LLMChatOptions } from "../../src/llm/types.js";
 const MODEL_LEVELS = [
   // Thinking guide (generate-content) 2026-10-28: low, medium (default),
   // high; a live MINIMAL request answers HTTP 400.
-  ["gemini-4-argon", ["low", "medium", "high"]],
   ["gemini-4-carbon", ["low", "medium", "high"]],
+  // Thinking guide 2026-12-23: both default to high, Helium takes minimal too.
+  ["gemini-4-neon", ["low", "medium", "high", "xhigh"]],
+  ["gemini-helium", ["minimal", "low", "medium", "high", "xhigh"]],
   // Thinking guide and live probes 2026-11-15: Hydrogen adds xhigh.
   ["gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]],
   ["gemini-3.1-pro-preview", ["low", "medium", "high"]],
@@ -43,6 +45,8 @@ const DEPRECATED_MODEL_LEVELS = [
 const ROUTED_MODEL_LEVELS = [
   ["gemini-3.7-flash", ["low", "medium", "high"], "gemini-3.8-flash"],
   ["gemini-3.5-flash", ["minimal", "low", "medium", "high"], "gemini-3.6-flash"],
+  // Deprecated: answered by Carbon since 2026-12-15 (models page, 2026-12-23).
+  ["gemini-4-argon", ["low", "medium", "high"], "gemini-4-carbon"],
   // Listed as shut down, still answered by gemini-3.1-flash-lite (2026-11-15).
   ["gemini-3.1-flash-lite-preview", ["minimal", "low", "medium", "high"], "gemini-3.1-flash-lite"],
 ] as const;
@@ -162,8 +166,8 @@ describe("Gemini reasoning metadata", () => {
     expect(resolveGeminiThinkingModel(model)?.defaultLevel).toBe(level);
   });
 
-  test("leads the picker with Gemini 4 Argon and keeps 3.8 Flash as the provider default", () => {
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.gemini.slice(0, 2)).toEqual(["gemini-4-argon", "gemini-4-carbon"]);
+  test("leads the picker with the Gemini 4 models and keeps 3.8 Flash as the provider default", () => {
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.gemini.slice(0, 4)).toEqual(["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"]);
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.gemini).toBe("gemini-3.8-flash");
   });
 });

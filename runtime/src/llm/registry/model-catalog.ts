@@ -692,6 +692,16 @@ const GROK_REASONING_LEVELS = Object.freeze([
   "high",
 ] as const satisfies readonly ReasoningEffort[]);
 /**
+ * Grok 4.3 alone takes `none`, which turns its reasoning off. Its model page
+ * lists `xhigh` too, the reasoning guide does not (both read 2026-12-23), so
+ * that level is not offered.
+ */
+const GROK_4_3_REASONING_LEVELS = Object.freeze([
+  "none",
+  ...GROK_REASONING_LEVELS,
+] as const satisfies readonly ReasoningEffort[]);
+
+/**
  * Grok 4.6 and 4.7 expose the documented `xhigh` depth tier.
  * Reusing GROK_REASONING_LEVELS would silently drop the level xAI documents,
  * leaving the highest effort tier unreachable from the picker.
@@ -1668,7 +1678,7 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       webSearchToolType: "none",
       supportsReasoningSummaries: false,
       defaultReasoningSummary: "none",
-      supportedReasoningLevels: GROK_REASONING_LEVELS,
+      supportedReasoningLevels: GROK_4_3_REASONING_LEVELS,
       defaultReasoningLevel: "low",
       additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
       priority: 32,
@@ -1678,8 +1688,9 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       provider: "grok",
       model: "grok-4.20-0309-reasoning",
       displayName: "grok-4.20-0309-reasoning",
-      contextWindow: 2_000_000,
-      maxContextWindow: 2_000_000,
+      // 1M on the models page (docs.x.ai/developers/models, 2026-12-23).
+      contextWindow: 1_000_000,
+      maxContextWindow: 1_000_000,
       inputModalities: TEXT_IMAGE_MODALITIES,
       supportsToolUse: true,
       supportsParallelToolCalls: true,
@@ -1698,8 +1709,9 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       provider: "grok",
       model: "grok-4.20-0309-non-reasoning",
       displayName: "grok-4.20-0309-non-reasoning",
-      contextWindow: 2_000_000,
-      maxContextWindow: 2_000_000,
+      // 1M on the models page (docs.x.ai/developers/models, 2026-12-23).
+      contextWindow: 1_000_000,
+      maxContextWindow: 1_000_000,
       inputModalities: TEXT_IMAGE_MODALITIES,
       supportsToolUse: true,
       supportsParallelToolCalls: true,
@@ -1722,8 +1734,9 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       provider: "grok",
       model: "grok-4.20-multi-agent-0309",
       displayName: "grok-4.20-multi-agent-0309",
-      contextWindow: 2_000_000,
-      maxContextWindow: 2_000_000,
+      // 1M on the models page (docs.x.ai/developers/models, 2026-12-23).
+      contextWindow: 1_000_000,
+      maxContextWindow: 1_000_000,
       inputModalities: TEXT_IMAGE_MODALITIES,
       supportsToolUse: false,
       supportsParallelToolCalls: false,

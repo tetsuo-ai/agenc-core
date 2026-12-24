@@ -621,6 +621,9 @@ const COST_TIER_GEMINI_4_ARGON = geminiDatedTier([2, 10, 0.1], [4, 20, 0.2], "20
 // Gemini 4 Hydrogen (pricing page, read 2026-11-15): $1.50 / $7.50 / $0.075,
 // no end date, no long-context tier, implicit caching only; has a free tier.
 const COST_TIER_GEMINI_4_HYDROGEN = geminiTier([1.5, 7.5, 0.075]);
+// Gemini Neon (pricing page, read 2026-12-23): $3 / $15 / $0.15. Gemini Helium
+// costs what Hydrogen costs. Implicit caching only, no long-context tier.
+const COST_TIER_GEMINI_4_NEON = geminiTier([3, 15, 0.15]);
 const COST_TIER_GEMINI_3_1_PRO = geminiTier([2, 12, 0.2], [4, 18, 0.4]);
 const COST_TIER_GEMINI_3_FLASH = geminiDatedTier([0.75, 3.75, 0.075], [1.5, 7.5, 0.15], "2027-01-01");
 const COST_TIER_GEMINI_3_FLASH_LITE = geminiTier([0.3, 2.5, 0.03]);
@@ -993,51 +996,43 @@ const COST_TIER_SONNET_5_5: Readonly<ModelCostEntry> = Object.freeze({
   cachedInputUsdPer1K: 0.0001,
 });
 
-/**
- * Non-reasoning grok-4.x tier. Same illustrative input/output rates as
- * `grok-4.20-0309-reasoning` (0.003 / 0.012 per 1K, pending confirmed xAI
- * pricing) but WITHOUT `reasoningOutputUsdPer1K`: these models do not bill a
- * separate reasoning-token rate, so charging the reasoning surcharge here
- * would over-count cost and trip `dollar_cap` budgets at the wrong threshold.
- * grok-4.3 (the grok provider default) and grok-build-0.1 both belong here.
- */
-const COST_TIER_GROK_4X_NON_REASONING: Readonly<ModelCostEntry> = Object.freeze({
+/** grok-build-0.1 is on no price page: an illustrative rate, on the high side. */
+const COST_TIER_GROK_BUILD: Readonly<ModelCostEntry> = Object.freeze({
   inputUsdPer1K: 0.003,
   outputUsdPer1K: 0.012,
   webSearchUsdPerRequest: 0.01,
 });
 
 /**
- * Official Grok 4.5 token pricing, including prompt-cache reads. xAI counts
- * cached tokens inside the prompt tokens it reports (its prompt caching docs:
- * "prompt_tokens: 125 with cached_tokens: 98"), so the cached part is billed
- * at the cached rate only, not also at the input rate.
+ * A Grok row of the text price table (docs.x.ai/developers/models, read
+ * 2026-12-23) in USD per 1M tokens: input, cached input, output. Reasoning
+ * bills at the output rate. xAI counts cached tokens inside the prompt tokens
+ * it reports (its prompt caching docs: "prompt_tokens: 125 with
+ * cached_tokens: 98"), so the cached part is billed at the cached rate only,
+ * not also at the input rate. A request whose prompt reaches 200K tokens pays
+ * twice as much for all of its tokens.
+ *
+ * `priority`: the Fast tier, service_tier "priority", bills every token type
+ * at 2x, with the cache discount applied first, and only when the response
+ * reports "priority" (docs.x.ai/developers/pricing, Priority Processing
+ * Pricing, 2026-09-24). Server-side tool calls are not tokens and keep their
+ * own rate.
  */
-const COST_TIER_GROK_45: Readonly<ModelCostEntry> = Object.freeze({
-  inputUsdPer1K: 0.002,
-  outputUsdPer1K: 0.006,
-  cachedInputUsdPer1K: 0.0005,
-  cachedInputIncludedInInputTokens: true,
-  webSearchUsdPerRequest: 0.01,
-});
-
-// Grok 4.7 and 4.6 bill $2 / $0.50 / $6 per 1M below 200K prompt tokens.
-// Priority processing (the Fast tier, service_tier "priority") bills every
-// token type at 2x (input, cached input, output and reasoning, which these
-// models bill at the output rate), with the cache discount applied first,
-// and only when the response reports "priority" (docs.x.ai/developers/pricing,
-// Priority Processing Pricing, 2026-09-24). Server-side tool calls are not
-// tokens and keep their own rate.
-const COST_TIER_GROK_4_6_AND_4_7: Readonly<ModelCostEntry> = Object.freeze({
-  ...COST_TIER_GROK_45,
-  fastMode: Object.freeze({
-    inputUsdPer1K: 0.004,
-    outputUsdPer1K: 0.012,
-    cachedInputUsdPer1K: 0.001,
+function grokTier([input, cached, output]: readonly [number, number, number], priority = false): Readonly<ModelCostEntry> {
+  const rates = (times: number): Readonly<ModelCostEntry> => Object.freeze({
+    inputUsdPer1K: input * times / 1000,
+    outputUsdPer1K: output * times / 1000,
+    cachedInputUsdPer1K: cached * times / 1000,
     cachedInputIncludedInInputTokens: true,
     webSearchUsdPerRequest: 0.01,
-  }),
-});
+  });
+  const at = (times: number): Readonly<ModelCostEntry> => priority ? { ...rates(times), fastMode: rates(times * 2) } : rates(times);
+  return Object.freeze({ ...at(1), longContext: Object.freeze({ aboveInputTokens: 199_999, rates: Object.freeze(at(2)) }) });
+}
+const COST_TIER_GROK_4_6_AND_4_7 = grokTier([2, 0.5, 6], true);
+const COST_TIER_GROK_45 = grokTier([2, 0.3, 6]);
+/** Grok 4.3 and every Grok 4.20 model. */
+const COST_TIER_GROK_4_3 = grokTier([1.25, 0.2, 2.5]);
 
 /** Register a grok model under both its `xai:`-qualified and bare slug. */
 function grokCostAliases(
@@ -1143,43 +1138,16 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
       outputUsdPer1K: 0.01,
       webSearchUsdPerRequest: 0.01,
     },
-    "xai:grok-4.20-0309-reasoning": {
-      inputUsdPer1K: 0.003,
-      outputUsdPer1K: 0.012,
-      reasoningOutputUsdPer1K: 0.012,
-      webSearchUsdPerRequest: 0.01,
-    },
-    "grok-4.20-0309-reasoning": {
-      inputUsdPer1K: 0.003,
-      outputUsdPer1K: 0.012,
-      reasoningOutputUsdPer1K: 0.012,
-      webSearchUsdPerRequest: 0.01,
-    },
-    // Default + catalog grok variants that do NOT bill a separate reasoning
-    // surcharge. Grok 4.5 reasoning tokens are covered by its output rate.
-    // grok-4.3 is the grok provider default (provider-info.ts); pricing these
-    // explicitly stops the blanket grok-4* → reasoning collapse from charging
-    // them the reasoning rate and skewing dollar_cap budget enforcement.
-    // grok-4.6 bills at the SAME rate as 4.5 below 200k prompt tokens
-    // ($2 in / $0.50 cached / $6 out per 1M). Above 200k xAI doubles it
-    // ($4 / $1 / $12); this table has no prompt-size tier, so a >200k turn is
-    // under-counted. Under-counting is the deliberate side to err on — the
-    // alternative trips dollar_cap budgets early on every short turn.
-    // Grok 4.7 launch pricing has the same base rates and long-context caveat,
-    // which applies to their priority-processing rates too.
+    // The grok catalog, each by name, so that no variant takes the price of
+    // another through the prefix routes below.
     ...grokCostAliases("grok-4.7", COST_TIER_GROK_4_6_AND_4_7),
     ...grokCostAliases("grok-4.6", COST_TIER_GROK_4_6_AND_4_7),
     ...grokCostAliases("grok-4.5", COST_TIER_GROK_45),
-    ...grokCostAliases("grok-4.3", COST_TIER_GROK_4X_NON_REASONING),
-    ...grokCostAliases("grok-build-0.1", COST_TIER_GROK_4X_NON_REASONING),
-    ...grokCostAliases(
-      "grok-4.20-0309-non-reasoning",
-      COST_TIER_GROK_4X_NON_REASONING,
-    ),
-    ...grokCostAliases(
-      "grok-4.20-multi-agent-0309",
-      COST_TIER_GROK_4X_NON_REASONING,
-    ),
+    ...grokCostAliases("grok-4.3", COST_TIER_GROK_4_3),
+    ...grokCostAliases("grok-4.20-0309-reasoning", COST_TIER_GROK_4_3),
+    ...grokCostAliases("grok-4.20-0309-non-reasoning", COST_TIER_GROK_4_3),
+    ...grokCostAliases("grok-4.20-multi-agent-0309", COST_TIER_GROK_4_3),
+    ...grokCostAliases("grok-build-0.1", COST_TIER_GROK_BUILD),
     ...openAiCostAliases("gpt-6-astra", COST_TIER_GPT_6_ASTRA),
     ...openAiCostAliases("gpt-6-sol", COST_TIER_GPT_6_SOL),
     "openai:gpt-6.3-astra": COST_TIER_GPT_6_2_ASTRA,
@@ -1386,6 +1354,8 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     // Gemini rates and sources sit with the COST_TIER_GEMINI_* rows above.
     ...geminiCostAliases("gemini-4-argon", COST_TIER_GEMINI_4_ARGON),
     ...geminiCostAliases("gemini-4-carbon", COST_TIER_GEMINI_4_ARGON),
+    ...geminiCostAliases("gemini-4-neon", COST_TIER_GEMINI_4_NEON),
+    ...geminiCostAliases("gemini-helium", COST_TIER_GEMINI_4_HYDROGEN),
     ...geminiCostAliases("gemini-4-hydrogen", COST_TIER_GEMINI_4_HYDROGEN),
     ...geminiCostAliases("gemini-3.1-pro-preview", COST_TIER_GEMINI_3_1_PRO),
     ...geminiCostAliases("gemini-3.1-pro-preview-customtools", COST_TIER_GEMINI_3_1_PRO),

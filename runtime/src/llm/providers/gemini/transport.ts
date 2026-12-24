@@ -8,12 +8,14 @@ export const GEMINI_4_SILENCE_LIMIT_MS = REASONING_SILENCE_LIMIT_MS;
 /**
  * The Gemini 4 models, by exact id. Hydrogen (released 2026-11-12, default
  * thinking level high, also takes xhigh) is named here so it has the wait
- * whether or not the model registry lists it yet.
+ * whether or not the model registry lists it yet, and Helium because its id
+ * does not say that it is one.
  */
 const GEMINI_4_SILENT_MODELS: ReadonlySet<string> = new Set([
   "gemini-4-argon",
   "gemini-4-carbon",
   "gemini-4-hydrogen",
+  "gemini-helium",
 ]);
 
 /** Other Gemini models keep the original fetch and every option unchanged. */

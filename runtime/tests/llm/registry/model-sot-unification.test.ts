@@ -269,7 +269,7 @@ describe("model SoT: grok-4.3 context window is consistent (1M everywhere)", () 
     ).toBe(ONE_MILLION);
   });
 
-  it("preserves grok-4.20 family context windows (2M) and reasoning gating", async () => {
+  it("gives the grok-4.20 family its context window (1M on xAI's models page) and keeps its reasoning gating", async () => {
     for (const model of [
       "grok-4.20-0309-reasoning",
       "grok-4.20-0309-non-reasoning",
@@ -279,8 +279,8 @@ describe("model SoT: grok-4.3 context window is consistent (1M everywhere)", () 
         provider: "grok",
         model,
       });
-      expect(adapter?.contextWindowTokens).toBe(2_000_000);
-      expect(getContextWindowForModel(model)).toBe(2_000_000);
+      expect(adapter?.contextWindowTokens).toBe(ONE_MILLION);
+      expect(getContextWindowForModel(model)).toBe(ONE_MILLION);
     }
 
     const manager = new StaticModelsManager({

@@ -627,9 +627,10 @@ export const GEMINI_SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator";
  * Gemma and the other families are not documented to validate them.
  */
 export function geminiValidatesCallSignatures(model: string): boolean {
-  const match = /^gemini-(\d+)(?:[.-]|$)/u.exec(
-    canonicalGeminiModelName(model).trim().toLowerCase(),
-  );
+  const id = canonicalGeminiModelName(model).trim().toLowerCase();
+  // A Gemini 4 model whose id has no number.
+  if (id === "gemini-helium") return true;
+  const match = /^gemini-(\d+)(?:[.-]|$)/u.exec(id);
   return match !== null && Number(match[1]) >= 3;
 }
 

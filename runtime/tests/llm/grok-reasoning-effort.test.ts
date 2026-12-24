@@ -11,6 +11,8 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveProviderModelCapabilities } from "./capabilities.js";
+import { resolveRegisteredModelCatalogEntry } from "./registry/model-catalog.js";
+import { resolveSessionReasoningEffort } from "../session/session-reasoning-effort.js";
 import { supportsXaiReasoningEffortParam } from "./structured-output.js";
 import { buildXaiResponsesRequest } from "./wire/responses-xai.js";
 import { GrokProvider } from "./providers/grok/adapter.js";
@@ -33,6 +35,16 @@ describe("grok reasoning_effort capability gate", () => {
     const built = (provider as unknown as BuildParamsAccess).buildParams(USER_TURN, { reasoningEffort });
     expect(built.params.reasoning).toEqual({ effort: reasoningEffort });
     expect(buildXaiResponsesRequest({ model: "grok-4.7", messages: USER_TURN, options: { reasoningEffort } }).reasoning).toEqual({ effort: reasoningEffort });
+  });
+  // docs.x.ai reasoning guide, 2026-12-23: only grok-4.3 accepts "none"; without the field it reasons at low.
+  it("turns the reasoning of Grok 4.3 off with a literal none, and of no other Grok", () => {
+    const levels = (model: string) => resolveRegisteredModelCatalogEntry({ provider: "grok", model })!.supportedReasoningLevels;
+    expect(levels("grok-4.3")).toEqual(["none", "low", "medium", "high"]);
+    const none = resolveSessionReasoningEffort("none", levels("grok-4.3"), { provider: "grok", model: "grok-4.3" });
+    expect(none).toBe("none");
+    const provider = new GrokProvider({ apiKey: "test-key", model: "grok-4.3" });
+    expect((provider as unknown as BuildParamsAccess).buildParams(USER_TURN, { reasoningEffort: none }).params.reasoning).toEqual({ effort: "none" });
+    for (const model of ["grok-4.5", "grok-4.6", "grok-4.7"]) expect(resolveSessionReasoningEffort("none", levels(model), { provider: "grok", model })).toBeUndefined();
   });
   it("predicate: accepts documented depth and multi-agent models only", () => {
     expect(supportsXaiReasoningEffortParam("grok-4.3")).toBe(true);
