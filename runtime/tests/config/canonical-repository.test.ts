@@ -309,6 +309,43 @@ describe("strict layered repository", () => {
     ]));
   });
 
+  test("has no service tier where the last layer that names one says default", async () => {
+    const root = temp("agenc-no-service-tier");
+    const home = join(root, "home");
+    const settings = join(root, "settings.toml");
+    const managed = join(root, "managed.toml");
+    const cwd = join(root, "work");
+    mkdirSync(cwd, { recursive: true });
+    const tier = (path: string, word: string) => write(path, `config_version = 2\nservice_tier = "${word}"\n`);
+    const load = (options: Partial<Parameters<typeof loadLayeredConfig>[0]> = {}) => loadLayeredConfig({
+      env: { AGENC_HOME: home, HOME: root },
+      cwd,
+      managedConfigPath: managed,
+      managedDropInDir: join(root, "missing-drop-ins"),
+      ...options,
+    });
+    tier(join(home, "config.toml"), "priority");
+    tier(settings, "default");
+    expect((await load()).config.service_tier).toBe("priority");
+
+    const without = await load({ flagConfigPath: settings });
+    expect(without.config).not.toHaveProperty("service_tier");
+    expect(without.provenance).not.toHaveProperty("service_tier");
+    // Each file is still shown as it is written.
+    expect(without.sources.find((layer) => layer.scope === "flag")?.config).toMatchObject({ service_tier: "default" });
+
+    tier(managed, "flex");
+    expect((await load({ flagConfigPath: settings })).config.service_tier).toBe("flex");
+    tier(managed, "default");
+    expect((await load()).config).not.toHaveProperty("service_tier");
+
+    // No other word means that, and a profile still names a tier.
+    tier(settings, "standard");
+    await expect(load({ flagConfigPath: settings })).rejects.toThrow("service_tier");
+    write(settings, 'config_version = 2\n[profiles.calm]\nservice_tier = "default"\n');
+    await expect(load({ flagConfigPath: settings })).rejects.toThrow("calm.service_tier");
+  });
+
   test("rejects a late synthetic CLI root-marker authority", async () => {
     const root = temp("agenc-late-cli-root-markers");
     const cwd = join(root, "project", "nested");

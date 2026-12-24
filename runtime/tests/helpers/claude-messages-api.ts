@@ -57,6 +57,8 @@ interface Rules {
   readonly forcedTools?: boolean;
   /** `error` answers 400 to a changed prefix, `allow` lets the block through. */
   readonly prefix?: "error" | "allow";
+  /** Takes `speed: "fast"` with its beta header. */
+  readonly fast?: boolean;
   /** Whose thinking it reads besides its own. */
   readonly reads: readonly string[];
 }
@@ -66,13 +68,14 @@ const RULES: Readonly<Record<string, Rules>> = {
   "claude-fable-5-2": { thinking: ["adaptive"], prefix: "error", reads: ["claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] },
   "claude-fable-5-1": { thinking: ["adaptive"], prefix: "allow", reads: ["claude-opus-5-5"] },
   "claude-opus-5-6": { thinking: ["adaptive"], prefix: "error", reads: ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"] },
-  "claude-opus-5-5": { thinking: ["adaptive"], prefix: "allow", reads: ["claude-sonnet-5-5", "claude-haiku-5-5"] },
+  "claude-opus-5-5": { thinking: ["adaptive"], prefix: "allow", fast: true, reads: ["claude-sonnet-5-5", "claude-haiku-5-5"] },
   "claude-sonnet-5-6": { thinking: ["adaptive"], prefix: "error", reads: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] },
   "claude-sonnet-5-5": { thinking: ["adaptive", "between_tools"], offUpToHigh: true, prefix: "allow", reads: ["claude-haiku-5-5"] },
   "claude-haiku-5-5": { thinking: ["adaptive", "disabled"], offUpToHigh: true, forcedTools: true, prefix: "allow", reads: [] },
 };
 
 const BINDING_CONTROLS = "thinking-binding-controls-2026-08-01";
+const FAST_MODE = "fast-mode-2026-02-01";
 const isThinking = (block: Block): boolean => block.type === "thinking" || block.type === "redacted_thinking";
 const signatureOf = (block: Block): string => String((block.type === "thinking" ? block.signature : block.data) ?? "");
 const blocksOf = (content: WireMessage["content"]): readonly Block[] =>
@@ -185,7 +188,7 @@ export class ClaudeMessagesApi {
       if (field in body) return refuse(`\`${field}\` is deprecated for this model.`);
     }
     if (body.max_tokens !== undefined && body.max_tokens > 128_000) return refuse(`max_tokens: ${body.max_tokens} > 128000`);
-    if (body.speed !== undefined) return refuse(`'${body.model}' does not support the \`speed\` parameter.`);
+    if (body.speed !== undefined && !(rules.fast && betas.includes(FAST_MODE))) return refuse(`'${body.model}' does not support the \`speed\` parameter.`);
     if (body.messages.length === 0) return refuse("messages: at least one message is required");
     if (body.messages.at(-1)!.role === "assistant") {
       return refuse("This model does not support assistant message prefill. The conversation must end with a user message.");

@@ -1663,6 +1663,14 @@ async function loadLayeredConfigInternal(
     delete provenance.reasoning_effort;
   }
 
+  // A settings file says "default" for no tier, over one that a lower layer names. The word ends here: whoever reads the
+  // merged config knows a tier or none.
+  if ((config.service_tier as string | undefined) === "default") {
+    const { service_tier: _none, ...withoutTier } = config;
+    config = withoutTier;
+    delete provenance.service_tier;
+  }
+
   config = mergeConfigs(config, {
     configVersion: CANONICAL_CONFIG_VERSION,
   });

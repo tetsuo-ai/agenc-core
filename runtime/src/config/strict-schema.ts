@@ -614,7 +614,8 @@ const ROOT_FIELD_VALIDATORS = {
   reasoning_summary: enumValidator("reasoning_summary", ["auto", "concise", "detailed", "none"]),
   approvals_reviewer: enumValidator("approvals_reviewer", ["user", "auto_review"]),
   model_verbosity: enumValidator("model_verbosity", ["low", "medium", "high"]),
-  service_tier: enumValidator("service_tier", ["priority", "flex"]),
+  // "default" is no tier, over the one a lower layer names. The merged config leaves it out (loadLayeredConfig).
+  service_tier: enumValidator("service_tier", ["priority", "flex", "default"]),
   personality: enumValidator("personality", ["none", "friendly", "pragmatic"]),
   agent_max_threads: fieldValidator("agent_max_threads", optionalPositiveInteger),
   agent_max_depth: fieldValidator("agent_max_depth", optionalNonNegativeInteger),
