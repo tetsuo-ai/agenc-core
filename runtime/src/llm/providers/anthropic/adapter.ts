@@ -266,6 +266,8 @@ function completeThinkingBlock(
     content: "",
     done: false,
     thinkingBlockStop: { index },
+    // Signed: the reasoning is done, so what may follow quietly is new.
+    ...(block.signature.length > 0 ? { bufferedContentProgress: true } : {}),
   });
 }
 
@@ -946,11 +948,15 @@ export class AnthropicProvider implements LLMProvider {
             const block = thinkingBlocks.get(index);
             const text = typeof delta.thinking === "string" ? delta.thinking : "";
             if (block && text.length > 0 && !block.redacted) {
+              // Claude 5.6 sends a summary when the reasoning it sums up is
+              // done, minutes later at times: its first words are progress.
+              const first = block.text.length === 0;
               block.text += text;
               onChunk({
                 content: "",
                 done: false,
                 thinkingDelta: { delta: text, index },
+                ...(first ? { bufferedContentProgress: true } : {}),
               });
             }
             continue;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { streamModel, StreamModelError } from "../../src/phases/stream-model.js";
 import { REASONING_NO_PROGRESS_MS, StreamProgressError, StreamProgressTracker } from "../../src/llm/stream-progress.js";
+import { AnthropicProvider } from "../../src/llm/providers/anthropic/adapter.js";
 import { buildInitialTurnState } from "../../src/session/turn-state.js";
 import { mkCtx, mkSession } from "../fixtures.js";
 import { answer, longReasoningTrace, recordingAdmission, repeatingSample, scriptedProvider, type Sample } from "../helpers/stream-progress-fixture.js";
@@ -191,5 +192,49 @@ describe("shared stream progress guard", () => {
     await vi.advanceTimersByTimeAsync(25 * 60_000 + 1);
     expect(await pending).toBeUndefined();
     expect(events.some(event => event.msg.type === "warning" && event.msg.payload.cause === "stream_idle_warning")).toBe(true);
+  });
+
+  // Opus 5.6 and Sonnet 5.6 send a thinking block's summary when its reasoning is done; until then the
+  // Messages API keeps the stream open with empty deltas ("Summaries that don't stream", 2026-12-23).
+  test("Claude may reason quietly for a while before each of its thinking summaries", async () => {
+    vi.useFakeTimers();
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    const bytes = new TextEncoder();
+    const provider = new AnthropicProvider({ apiKey: "test", model: "claude-opus-5-6", fetchImpl: async () =>
+      new Response(new ReadableStream<Uint8Array>({ async start(body) {
+        const send = (type: string, data: object) => {
+          try { body.enqueue(bytes.encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)); } catch { /* The reader has gone. */ }
+        };
+        send("message_start", { message: { model: "claude-opus-5-6", usage: { input_tokens: 10, output_tokens: 1 } } });
+        for (const [index, words] of ["The problem has two parts. For the first one I compare the files that I was given with the notes, line by line, and write down where they differ.",
+          "Now the second part. The totals have to be added again."].entries()) {
+          send("content_block_start", { index, content_block: { type: "thinking", thinking: "", signature: "" } });
+          for (let minute = 0; minute < 5; minute += 1) {
+            await wait(60_000);
+            send("content_block_delta", { index, delta: { type: "thinking_delta", thinking: "" } });
+          }
+          for (const word of words.split(/(?<= )/u)) {
+            await wait(20);
+            send("content_block_delta", { index, delta: { type: "thinking_delta", thinking: word } });
+          }
+          send("content_block_delta", { index, delta: { type: "signature_delta", signature: "c2lnbmVk" } });
+          send("content_block_stop", { index });
+        }
+        send("content_block_start", { index: 2, content_block: { type: "text", text: "" } });
+        send("content_block_delta", { index: 2, delta: { type: "text_delta", text: "Both parts are done." } });
+        send("content_block_stop", { index: 2 });
+        send("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 20_000 } });
+        send("message_stop", {});
+        try { body.close(); } catch { /* The reader has gone. */ }
+      } }), { headers: { "content-type": "text/event-stream" } }) });
+    const ctx = mkCtx();
+    const { session } = mkSession({ provider, model: "claude-opus-5-6" });
+    const state = buildInitialTurnState(ctx, { role: "user", content: "Solve the problem" });
+    const pending = streamModel(state, ctx, session, {
+      input: state.messages, tools: [], parallelToolCalls: false, baseInstructions: "", maxOutputTokens: 64_000,
+    }).then(() => undefined, error => error);
+    await vi.advanceTimersByTimeAsync(12 * 60_000);
+    expect(await pending).toBeUndefined();
+    expect(state.assistantMessages.at(-1)?.text).toBe("Both parts are done.");
   });
 });
