@@ -547,6 +547,16 @@ export function fitOutputReservationToContext(
 const LEAST_ANSWER_TOKENS: Readonly<Partial<Record<string, number>>> = Object.freeze({
   medium: 16_384, high: 16_384, xhigh: 32_768, max: 65_536,
 });
+const SHORT_ANSWER_TOKENS = 8_192;
+
+/**
+ * That goes for the first answer. A conversation that has one goes on while
+ * the cap still pays for a short answer: its work so far is paid for, and a
+ * refused call would lose it with most of the cap unspent.
+ */
+function leastAnswerTokens(reasoningEffort: string | undefined, goesOn = false): number {
+  return goesOn ? SHORT_ANSWER_TOKENS : LEAST_ANSWER_TOKENS[reasoningEffort ?? "none"] ?? SHORT_ANSWER_TOKENS;
+}
 
 /**
  * The same for a cost cap: the prompt is fixed, so the answer gets what the
@@ -561,12 +571,14 @@ export function fitOutputReservationToCost(input: {
   readonly costUsd: number;
   readonly maxOutputTokens: number;
   readonly reasoningEffort?: string;
+  /** Whether the conversation already holds an answer of the model. */
+  readonly goesOn?: boolean;
 }): number | undefined {
   const { remainingUsd, promptCostUsd, costUsd, maxOutputTokens } = input;
   if (costUsd <= remainingUsd) return maxOutputTokens;
   // One token less, so that rounding never takes the reservation over the cap.
   const fitted = Math.floor(((remainingUsd - promptCostUsd) * maxOutputTokens) / (costUsd - promptCostUsd)) - 1;
-  return fitted >= (LEAST_ANSWER_TOKENS[input.reasoningEffort ?? "none"] ?? 8_192) ? Math.min(fitted, maxOutputTokens) : undefined;
+  return fitted >= leastAnswerTokens(input.reasoningEffort, input.goesOn) ? Math.min(fitted, maxOutputTokens) : undefined;
 }
 
 export async function runAdmittedModelCall(
@@ -935,15 +947,16 @@ async function runAdmittedModelAttempt(
       paidServerTools.length === 0 && profile?.supportsMaxOutputTokens === true) {
     const remainingUsd = client?.getRemainingCostUsd?.();
     const { reasoningEffort } = accountingOptions;
+    const goesOn = params.messages.some((message) => message.role === "assistant");
     const fit = (ceiling: number, rates: ModelCostEntry) => remainingUsd === undefined ? undefined : fitOutputReservationToCost({
       remainingUsd, promptCostUsd: costOf(0, rates) ?? 0, costUsd: costOf(ceiling, rates) ?? 0, maxOutputTokens: ceiling,
-      ...(reasoningEffort !== undefined && { reasoningEffort }),
+      goesOn, ...(reasoningEffort !== undefined && { reasoningEffort }),
     });
     let fitted = fit(admittedMaxOutputTokens, reservedRates);
     // A request over some length costs more for all of its tokens, and the answer counts with it here. What is left
     // may still pay for an answer that keeps the call below that length.
     const short = (pricedEntry(effectiveModel, pricingProvider).longContext?.aboveInputTokens ?? 0) - maxInputTokens;
-    if (short < admittedMaxOutputTokens && short >= (LEAST_ANSWER_TOKENS[reasoningEffort ?? "none"] ?? 8_192)) {
+    if (short < admittedMaxOutputTokens && short >= leastAnswerTokens(reasoningEffort, goesOn)) {
       const rates = ratesFor(short), shorter = fit(short, rates);
       if (fitted !== admittedMaxOutputTokens && shorter !== undefined && shorter > (fitted ?? 0)) {
         fitted = shorter;

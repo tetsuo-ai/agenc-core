@@ -27,7 +27,7 @@ const INPUT = 10_000, PROMPT_USD = 0.05, TOKEN_USD = 0.00002;
 let runs = 0;
 
 /** A session of its own with this cap, against a stand-in for the Messages API. */
-function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["reasoningEffort"], holdsCeiling = true, model = "claude-opus-5-6") {
+function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["reasoningEffort"], holdsCeiling = true, model = "claude-opus-5-6", goesOn = false) {
   const runId = `run-${runs += 1}`;
   const client = kernel.bindClient({ cwd: join(directory, "workspace"),
     scope: { runId, sessionId: runId, autonomous: false, ...(maxCostUsd !== undefined && { maxCostUsd }) } });
@@ -48,6 +48,7 @@ function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["r
   const session = { conversationId: runId, abortTerminal() {},
     services: { executionAdmission: client, admissionRequired: true, agentControl: {} } } as unknown as Session;
   const messages: LLMMessage[] = [{ role: "user", content: "work" }];
+  if (goesOn) messages.push({ role: "assistant", content: "One part is done." }, { role: "user", content: "go on" });
   let step = 0;
   return {
     client,
@@ -94,6 +95,20 @@ it("needs more room at more effort, because the thinking is part of the answer",
   expect(ceiling).toBeGreaterThan(47_000);
 });
 
+it("goes on after its first answer while the cap pays for a short one, whatever the effort", async () => {
+  const later = (cap: number, effort: LLMChatOptions["reasoningEffort"]) => chat(cap, effort, true, "claude-opus-5-6", true);
+  // Pays for 47,500 tokens after the prompt: too little to begin at this effort, enough to go on.
+  const ceiling = await later(1, "max").call(1);
+  expect(ceiling).toBeLessThanOrEqual(47_500);
+  expect(ceiling).toBeGreaterThan(47_000);
+  // 10,000 tokens and 7,500.
+  expect(await later(0.25, "max").call(1)).toBeGreaterThan(9_500);
+  for (const effort of ["max", "low"] as const) await expect(later(0.2, effort).call(1)).rejects.toThrow("budget_exceeded");
+  // The same for a call that has to stay short to keep its price.
+  expect(await chat(0.0065, "xhigh", true, "claude-haiku-5-5", true).call(1)).toBeGreaterThan(8_192);
+  await expect(chat(0.0065, "xhigh", true, "claude-haiku-5-5").call(1)).rejects.toThrow("budget_exceeded");
+});
+
 it("keeps a ceiling that the provider would not hold, and one that nothing caps", async () => {
   await expect(chat(1, "low", false).call(1)).rejects.toThrow("budget_exceeded");
   expect(await chat(undefined, "max").call(1)).toBe(128_000);
@@ -112,6 +127,7 @@ it("never raises a small ceiling, and leaves one alone that is smaller than any 
   expect(fitOutputReservationToCost({ ...ask, costUsd: 0.09, maxOutputTokens: 2_000 })).toBe(2_000);
   expect(fitOutputReservationToCost({ ...ask, costUsd: 0.2, maxOutputTokens: 7_500 })).toBeUndefined();
   expect(fitOutputReservationToCost({ ...ask, remainingUsd: 0.01, costUsd: 2, maxOutputTokens: 64_000 })).toBeUndefined();
+  expect(fitOutputReservationToCost({ ...ask, goesOn: true, costUsd: 0.2, maxOutputTokens: 7_500 })).toBeUndefined();
 });
 
 it("keeps the cap for the next try when the API was too busy to take a call", async () => {
