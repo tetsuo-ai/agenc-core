@@ -10,7 +10,7 @@ import { assertModelCatalogSelection } from "../../src/llm/model-catalog-selecti
 import { StaticModelsManager } from "../../src/llm/models-manager.js";
 import { AnthropicProvider } from "../../src/llm/providers/anthropic/adapter.js";
 import { anthropicSupportsFastMode } from "../../src/llm/providers/anthropic/fast-mode.js";
-import { resolveRegisteredModelCatalogEntry } from "../../src/llm/registry/model-catalog.js";
+import { listRegisteredModelCatalogEntries, resolveRegisteredModelCatalogEntry } from "../../src/llm/registry/model-catalog.js";
 import { BUILT_IN_PROVIDER_DEFAULT_MODELS, BUILT_IN_PROVIDER_MODEL_CATALOG } from "../../src/llm/registry/provider-info.js";
 import { getTokenizerConfigForProvider } from "../../src/llm/token-estimation.js";
 import type { LLMChatOptions, LLMMessage, LLMTool } from "../../src/llm/types.js";
@@ -37,7 +37,7 @@ describe.each(MODELS)("$name", ({ model, name, effort, key, usd }) => {
       displayName: name, contextWindow: 1_000_000, maxOutputTokens: 64_000, maxOutputTokensUpperLimit: 128_000,
       inputModalities: ["text", "image"], supportedReasoningLevels: EFFORTS, defaultReasoningLevel: effort, visibility: "list",
     });
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic.slice(0, 3)).toContain(model);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic.slice(0, 4)).toContain(model);
     expect(() => assertModelCatalogSelection(defaultConfig(), "anthropic", model, {})).not.toThrow();
     const manager = new StaticModelsManager({ config: defaultConfig(), fallbackProvider: "anthropic" });
     expect(await manager.getModelInfo(model)).toMatchObject({
@@ -113,6 +113,9 @@ it("asks no Claude model since 4.6 to complete an answer", async () => {
   }
 });
 
-it("starts with Opus 5.5 where nobody chose, which needs no data retention", () => {
+it("starts with Opus 5.5 where nobody chose, which needs no data retention, in the list too", () => {
   expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.anthropic).toBe("claude-opus-5-5");
+  expect(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic[0]).toBe("claude-opus-5-5");
+  const listed = listRegisteredModelCatalogEntries("anthropic").filter(entry => entry.visibility === "list");
+  expect([...listed].sort((a, b) => a.priority - b.priority).map(entry => entry.model)).toEqual(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic);
 });

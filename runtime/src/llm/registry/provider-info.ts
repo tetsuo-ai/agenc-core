@@ -574,13 +574,14 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   // Current lineup verified against the authenticated Models API and
   // platform.claude.com (2026-09-29), followed by older supported choices.
   // Haiku 5.5 joins on 2026-10-07; Haiku 4.5 stays selectable as legacy.
-  // Opus 5.6, Sonnet 5.6 and Fable 5.2 lead from 2026-12-23.
+  // The provider default leads, then the models of 2026-12-23. AgenC Desktop
+  // takes the first one where nothing else names a model.
   anthropic: Object.freeze([
+    "claude-opus-5-5",
     "claude-opus-5-6",
     "claude-sonnet-5-6",
     "claude-fable-5-2",
     "claude-haiku-5-5",
-    "claude-opus-5-5",
     "claude-sonnet-5-5",
     "claude-fable-5-1",
     "claude-sonnet-5",

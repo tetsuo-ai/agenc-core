@@ -764,9 +764,9 @@ const GEMINI_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
     })),
   );
 
-// The current Claude models lead the picker: Opus 5.6, Sonnet 5.6, Fable 5.2
-// and Haiku 5.5 (platform.claude.com models overview, 2026-12-23), then the
-// ones before them, newest first.
+// The provider default leads the picker, then the current models: Opus 5.6,
+// Sonnet 5.6, Fable 5.2 and Haiku 5.5 (platform.claude.com models overview,
+// 2026-12-23), then the ones before them, newest first.
 //
 // Claude Opus 5.5 (platform.claude.com model page, effort and pricing docs,
 // 2026-09-22): 1M context, 128K max output, all five effort levels with
@@ -801,7 +801,7 @@ const ANTHROPIC_OPUS_5_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   ] as const satisfies readonly ReasoningEffort[]),
   defaultReasoningLevel: "medium",
   additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
-  priority: 4,
+  priority: 0,
   visibility: "list",
 });
 
@@ -815,14 +815,14 @@ const ANTHROPIC_OPUS_5_6_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   ...ANTHROPIC_OPUS_5_5_ENTRY,
   model: "claude-opus-5-6",
   displayName: "Claude Opus 5.6",
-  priority: 0,
+  priority: 1,
 });
 
 const ANTHROPIC_SONNET_5_6_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   ...ANTHROPIC_OPUS_5_5_ENTRY,
   model: "claude-sonnet-5-6",
   displayName: "Claude Sonnet 5.6",
-  priority: 1,
+  priority: 2,
 });
 
 const ANTHROPIC_FABLE_5_2_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
@@ -830,7 +830,7 @@ const ANTHROPIC_FABLE_5_2_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   model: "claude-fable-5-2",
   displayName: "Claude Fable 5.2",
   defaultReasoningLevel: "high",
-  priority: 2,
+  priority: 3,
 });
 
 // Official model pages and authenticated Models API, checked 2026-09-29:
@@ -850,7 +850,7 @@ const ANTHROPIC_HAIKU_5_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   ...ANTHROPIC_OPUS_5_5_ENTRY,
   model: "claude-haiku-5-5",
   displayName: "Claude Haiku 5.5",
-  priority: 3,
+  priority: 4,
 });
 
 const ANTHROPIC_HAIKU_4_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
