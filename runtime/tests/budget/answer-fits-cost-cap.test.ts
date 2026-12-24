@@ -23,12 +23,11 @@ afterEach(() => {
 });
 
 /** Claude Opus 5.6: at most $5 for a million tokens in (a cache write) and $20 out. */
-const model = "claude-opus-5-6";
 const INPUT = 10_000, PROMPT_USD = 0.05, TOKEN_USD = 0.00002;
 let runs = 0;
 
 /** A session of its own with this cap, against a stand-in for the Messages API. */
-function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["reasoningEffort"], holdsCeiling = true) {
+function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["reasoningEffort"], holdsCeiling = true, model = "claude-opus-5-6") {
   const runId = `run-${runs += 1}`;
   const client = kernel.bindClient({ cwd: join(directory, "workspace"),
     scope: { runId, sessionId: runId, autonomous: false, ...(maxCostUsd !== undefined && { maxCostUsd }) } });
@@ -98,6 +97,14 @@ it("needs more room at more effort, because the thinking is part of the answer",
 it("keeps a ceiling that the provider would not hold, and one that nothing caps", async () => {
   await expect(chat(1, "low", false).call(1)).rejects.toThrow("budget_exceeded");
   expect(await chat(undefined, "max").call(1)).toBe(128_000);
+});
+
+it("prices an answer that keeps the call short without the surcharge for a long one", async () => {
+  // Claude Haiku 5.5 costs five times as much above 100,000 tokens. The whole ceiling would count as such a call.
+  const ceiling = await chat(0.03, "medium", true, "claude-haiku-5-5").call(1);
+  // At most $0.20 for a million tokens in (a cache write) and $0.50 out: about 55,000 tokens for the answer.
+  expect(ceiling).toBeGreaterThan(55_000);
+  expect(ceiling).toBeLessThanOrEqual((0.03 - INPUT * 0.2e-6) / 0.5e-6);
 });
 
 it("never raises a small ceiling, and leaves one alone that is smaller than any answer", () => {

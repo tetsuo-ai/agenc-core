@@ -913,16 +913,17 @@ async function runAdmittedModelAttempt(
       : countedInputTokens;
   const unboundedPaidServerTool =
     hasHardCostCap && paidServerTools.length > 0;
-  const reservedRates = reservationRates(
+  const ratesFor = (outputTokens: number) => reservationRates(
     effectiveModel,
     pricingProvider,
     maxInputTokens,
-    admittedMaxOutputTokens,
+    outputTokens,
     accountingProjection.options,
     providerFactoryOptions,
   );
-  const costOf = (outputTokens: number) => maximumTokenCostUsd(
-    reservedRates,
+  let reservedRates = ratesFor(admittedMaxOutputTokens);
+  const costOf = (outputTokens: number, rates = reservedRates) => maximumTokenCostUsd(
+    rates,
     maxInputTokens,
     outputTokens,
     paidServerTools,
@@ -932,10 +933,22 @@ async function runAdmittedModelAttempt(
   if (hasHardCostCap && maximumCost !== null && accountingFailureReason === undefined &&
       paidServerTools.length === 0 && profile?.supportsMaxOutputTokens === true) {
     const remainingUsd = client?.getRemainingCostUsd?.();
-    const fitted = remainingUsd === undefined ? undefined : fitOutputReservationToCost({
-      remainingUsd, promptCostUsd: costOf(0) ?? 0, costUsd: maximumCost, maxOutputTokens: admittedMaxOutputTokens,
-      ...(accountingOptions.reasoningEffort !== undefined && { reasoningEffort: accountingOptions.reasoningEffort }),
+    const { reasoningEffort } = accountingOptions;
+    const fit = (ceiling: number, rates: ModelCostEntry) => remainingUsd === undefined ? undefined : fitOutputReservationToCost({
+      remainingUsd, promptCostUsd: costOf(0, rates) ?? 0, costUsd: costOf(ceiling, rates) ?? 0, maxOutputTokens: ceiling,
+      ...(reasoningEffort !== undefined && { reasoningEffort }),
     });
+    let fitted = fit(admittedMaxOutputTokens, reservedRates);
+    // A request over some length costs more for all of its tokens, and the answer counts with it here. What is left
+    // may still pay for an answer that keeps the call below that length.
+    const short = (pricedEntry(effectiveModel, pricingProvider).longContext?.aboveInputTokens ?? 0) - maxInputTokens;
+    if (short < admittedMaxOutputTokens && short >= (LEAST_ANSWER_TOKENS[reasoningEffort ?? "none"] ?? 8_192)) {
+      const rates = ratesFor(short), shorter = fit(short, rates);
+      if (fitted !== admittedMaxOutputTokens && shorter !== undefined && shorter > (fitted ?? 0)) {
+        fitted = shorter;
+        reservedRates = rates;
+      }
+    }
     if (fitted !== undefined && fitted < admittedMaxOutputTokens) {
       admittedMaxOutputTokens = fitted;
       maximumCost = costOf(fitted);
