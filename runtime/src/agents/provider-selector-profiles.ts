@@ -51,6 +51,7 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, ChildModelProfil
     "claude-opus-4-6": STRONG, "claude-opus-4-7": STRONG,
     "claude-opus-4-8": STRONG,
     "claude-sonnet-5": BALANCED, "claude-opus-5": STRONG, "claude-opus-5-5": STRONG,
+    "claude-sonnet-5-6": BALANCED, "claude-opus-5-6": STRONG,
   }),
   grok: Object.freeze({ "grok-4.6": BALANCED, "grok-4.7": STRONG, "grok-4-1-fast-reasoning": BALANCED }),
   gemini: Object.freeze({

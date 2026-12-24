@@ -1,10 +1,14 @@
 # Anthropic models
 
-Haiku 5.5 checked October 7, 2026 against the official model, migration,
-thinking, effort and pricing pages. Earlier rows were checked September 29. The Anthropic default remains `claude-opus-5-5`.
+Opus 5.6, Sonnet 5.6 and Fable 5.2 checked December 23, 2026 against the
+official model, migration, thinking, effort and pricing pages, Haiku 5.5 on
+October 7. Earlier rows were checked September 29. The Anthropic default remains `claude-opus-5-5`.
 
 | Model | Context | Maximum output | Input / output per million tokens | Effort |
 | --- | ---: | ---: | ---: | --- |
+| `claude-opus-5-6` | 1,000,000 | 128,000 | $4 / $20 | low, medium (default), high, xhigh, max |
+| `claude-sonnet-5-6` | 1,000,000 | 128,000 | $2 / $10 | low, medium (default), high, xhigh, max |
+| `claude-fable-5-2` | 1,000,000 | 128,000 | $8 / $40 | low, medium, high (default), xhigh, max |
 | `claude-sonnet-5-5` | 1,000,000 | 128,000 | $2 / $10 | low, medium, high (default), xhigh, max |
 | `claude-haiku-5-5` | 1,000,000 | 128,000 | $0.10 / $0.50 up to 100K prompt tokens; $0.50 / $2.50 above 100K | low, medium (default), high, xhigh, max |
 | `claude-haiku-4-5-20251001` | 200,000 | 64,000 | $1 / $5 | No effort parameter |
@@ -16,6 +20,24 @@ entries and keeps the provider's higher output ceiling separately.
 
 Sources: [Sonnet 5.5](https://platform.claude.com/docs/en/models/sonnet-5-5/overview)
 and [Haiku 4.5](https://platform.claude.com/docs/en/models/haiku-4-5/overview).
+
+Opus 5.6, Sonnet 5.6 and Fable 5.2 always think. AgenC sends
+`thinking: {type: "adaptive", display: "summarized"}`, because what these
+models say between two tool calls arrives in thinking blocks that are empty
+otherwise, and leaves the depth to `output_config.effort`. Forced tool choices
+fall back to automatic selection, and sampling parameters are omitted. No
+Claude model since 4.6 is sent a conversation that ends with an assistant
+message: AgenC adds a user message that asks it to go on. Cache reads cost
+$0.20 per million tokens on Opus 5.6 and Fable 5.2 and $0.10 on Sonnet 5.6 and
+Sonnet 5.5. Fast mode is not offered for them on the Claude API route.
+Opus 5.6 and Fable 5.2 require an organization with 30-day data retention, and
+the API answers 400 without it, so neither is a default.
+
+Sources: [Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview),
+[migration](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide),
+[Sonnet 5.6](https://platform.claude.com/docs/en/models/sonnet-5-6/overview),
+[Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/overview) and
+[thinking configuration](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration).
 
 Sonnet 5.5 uses adaptive thinking. AgenC requests summarized thinking so
 progress updates remain visible. The Core provider option

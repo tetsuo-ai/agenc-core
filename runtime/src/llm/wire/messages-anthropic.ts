@@ -46,8 +46,10 @@ import {
 import {
   isHaiku55,
   anthropicAcceptsSamplingParameters,
+  anthropicAsksForThinkingSummaries,
   anthropicEffort,
   anthropicManualBudgetTokens,
+  anthropicRejectsPrefill,
   anthropicSupportsBetweenToolsThinking,
   anthropicThinkingControl,
 } from "../../utils/model/anthropicThinkingControl.js";
@@ -341,10 +343,10 @@ export function buildAnthropicMessagesRequest(
   input: AnthropicMessagesRequestOptions,
 ): Record<string, unknown> {
   const messages = [...prepareMessagesForWire(input.messages, input.options)];
-  // Side queries and continuations can end with assistant text. Haiku 5.5
-  // rejects prefill even with thinking disabled; retain the context and ask
-  // for continuation in a user turn instead.
-  if (isHaiku55(input.model) && messages.at(-1)?.role === "assistant") {
+  // Side queries and continuations can end with assistant text. Claude 4.6
+  // and later answer 400 to such a prefill, with thinking off too; retain the
+  // context and ask for continuation in a user turn instead.
+  if (anthropicRejectsPrefill(input.model) && messages.at(-1)?.role === "assistant") {
     messages.push({ role: "user", content: "Continue the previous response, following the requested format." });
   }
   const systemMessages = messages.filter((message) =>
@@ -458,12 +460,13 @@ export function buildAnthropicMessagesRequest(
   // by omitting any forced tool_choice (falling back to auto) whenever
   // thinking will be enabled on this request.
   //
-  // Task 28: on the always-on family (Fable/Mythos 5, Opus 5.5) thinking is
-  // ALWAYS on server-side regardless of `reasoningEffort`, so the
-  // forced-tool_choice constraint applies unconditionally there. Fable 5.1
-  // and Opus 5.5 reject forced tool use outright ("tool_choice: type "tool"
-  // and "any" are not supported for this model", Opus 5.5 migration guide,
-  // 2026-09-22); falling back to auto never 400s.
+  // Task 28: on the always-on family (Fable/Mythos 5, Opus 5.5, Opus 5.6,
+  // Sonnet 5.6) thinking is ALWAYS on server-side regardless of
+  // `reasoningEffort`, so the forced-tool_choice constraint applies
+  // unconditionally there. Fable 5.1 and later, Opus 5.5, Opus 5.6 and
+  // Sonnet 5.6 reject forced tool use outright ("tool_choice: type "tool"
+  // and "any" are not supported for this model", Opus 5.5 and Opus 5.6
+  // migration guides); falling back to auto never 400s.
   const thinkingEnabled =
     alwaysOnThinking || betweenToolsThinking || input.options?.reasoningEffort !== undefined;
   if (input.options?.toolChoice !== undefined) {
@@ -478,11 +481,13 @@ export function buildAnthropicMessagesRequest(
       name: ANTHROPIC_STRUCTURED_OUTPUT_TOOL_NAME,
     };
   }
-  // Task 28: never attach a `thinking` config for the always-on family
-  // (Fable/Mythos 5, Opus 5.5): thinking is always on and any explicit
-  // configuration other than `{type:"adaptive"}` (incl. `disabled` and
-  // `enabled`/budget_tokens) returns a 400; omitting the param runs adaptive
-  // thinking. Depth is the effort parameter's job on that family.
+  // Task 28: never attach another `thinking` config than `adaptive` for the
+  // always-on family (Fable/Mythos 5, Opus 5.5, Opus 5.6, Sonnet 5.6):
+  // `disabled` and `enabled`/budget_tokens return a 400, and omitting the
+  // param runs adaptive thinking. Depth is the effort parameter's job on that
+  // family. Fable 5.2, Opus 5.6 and Sonnet 5.6 are asked for summaries: what
+  // they say between two tool calls comes in thinking blocks, which are empty
+  // without `display`.
   //
   // Opus 5, Sonnet 5, Opus 4.8 and Opus 4.7 return the same 400 for
   // `enabled` + `budget_tokens` ("Use thinking.type.adaptive and
@@ -505,7 +510,11 @@ export function buildAnthropicMessagesRequest(
     body.thinking = requestedEffort === "none"
       ? { type: "between_tools" }
       : { type: "adaptive", display: "summarized" };
-  } else if (thinkingEnabled && !alwaysOnThinking) {
+  } else if (alwaysOnThinking) {
+    if (anthropicAsksForThinkingSummaries(input.model)) {
+      body.thinking = { type: "adaptive", display: "summarized" };
+    }
+  } else if (thinkingEnabled) {
     body.thinking = thinkingControl === "adaptive"
       ? { type: "adaptive" }
       : {

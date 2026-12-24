@@ -146,9 +146,10 @@ describe('Opus 5.5 onboarding', () => {
     expect(modelSupportsAdaptiveThinking(OPUS_55)).toBe(true)
   })
 
-  it('is the Anthropic default and leads the picker, with Opus 5 kept as legacy', () => {
+  it('is the Anthropic default and stands before Opus 5, which is kept as legacy', () => {
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.anthropic).toBe(OPUS_55)
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic[0]).toBe(OPUS_55)
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic).toContain(OPUS_5)
+    const listed = BUILT_IN_PROVIDER_MODEL_CATALOG.anthropic
+    expect(listed).toContain(OPUS_5)
+    expect(listed.indexOf(OPUS_55)).toBeLessThan(listed.indexOf(OPUS_5))
   })
 })

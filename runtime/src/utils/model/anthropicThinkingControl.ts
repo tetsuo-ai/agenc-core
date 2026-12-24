@@ -4,11 +4,12 @@
  * probed live on 2026-09-11 and agrees with platform.claude.com (models
  * overview, effort, extended thinking):
  *
- * - `always_on`: the Fable / Mythos 5 family and Opus 5.5. `thinking` must
- *   be omitted (`disabled`, `enabled` + `budget_tokens` return 400); depth
+ * - `always_on`: the Fable / Mythos 5 family, Opus 5.5, Opus 5.6 and
+ *   Sonnet 5.6. `disabled` and `enabled` + `budget_tokens` return 400; depth
  *   is the effort parameter's job. Opus 5.5 joined from the platform.claude.com
  *   docs of 2026-09-22 (thinking troubleshooting table, Opus 5.5 migration
- *   guide), not from a live probe.
+ *   guide), Opus 5.6 and Sonnet 5.6 from those of 2026-12-23 (thinking
+ *   configuration reference), none of them from a live probe.
  * - `adaptive`: Opus 5, Sonnet 5, Opus 4.8, Opus 4.7, Opus 4.6, Sonnet 4.6.
  *   `thinking: {type: "adaptive"}` turns thinking on and effort steers it.
  *   Opus 5, Sonnet 5, Opus 4.8 and Opus 4.7 return 400 for `enabled` +
@@ -25,7 +26,16 @@
  * layer can import it.
  */
 import { isAlwaysOnThinkingAnthropicModel } from "./alwaysOnThinking.js";
-import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_5, isClaudeModel } from "./claudeModelId.js";
+import {
+  CLAUDE_FABLE_5_2,
+  CLAUDE_HAIKU_5_5,
+  CLAUDE_OPUS_5_5,
+  CLAUDE_OPUS_5_6,
+  CLAUDE_SONNET_5_5,
+  CLAUDE_SONNET_5_6,
+  isClaudeModel,
+  parseClaudeModelId,
+} from "./claudeModelId.js";
 
 export type AnthropicThinkingControl = "always_on" | "adaptive" | "budget";
 
@@ -43,6 +53,28 @@ export function anthropicSupportsBetweenToolsThinking(model: string): boolean {
 // low/medium/high and forced tools at every effort (2026-10-07 docs).
 export function isHaiku55(model: string): boolean {
   return isClaudeModel(model, CLAUDE_HAIKU_5_5);
+}
+
+const SUMMARIZED_THINKING_MODELS: ReadonlySet<string> = new Set([
+  CLAUDE_FABLE_5_2,
+  CLAUDE_OPUS_5_6,
+  CLAUDE_SONNET_5_6,
+  CLAUDE_SONNET_5_5,
+  CLAUDE_HAIKU_5_5,
+]);
+
+// These models put what they say between two tool calls into `thinking`
+// blocks, and leave the text of those blocks empty unless the request asks
+// for summaries (thinking configuration reference, 2026-12-23).
+export function anthropicAsksForThinkingSummaries(model: string): boolean {
+  return SUMMARIZED_THINKING_MODELS.has(parseClaudeModelId(model)?.canonical ?? "");
+}
+
+// Claude 4.6 and later answer 400 to a request that ends with an assistant
+// message (thinking configuration reference, "Other request fields"). They
+// are the models that think adaptively or always.
+export function anthropicRejectsPrefill(model: string): boolean {
+  return anthropicThinkingControl(model) !== "budget";
 }
 
 function familySpelling(model: string): string {
@@ -82,21 +114,26 @@ const ANTHROPIC_EFFORT_CONTRACTS: readonly {
   pattern: RegExp;
   levels: readonly AnthropicEffort[];
 }[] = [
-  { pattern: /(?:fable|mythos)-5(?:[.-]1)?(?:$|-\d{8}$|-v\d)/, levels: ["low", "medium", "high", "xhigh", "max"] },
+  { pattern: /(?:fable|mythos)-5(?:[.-][12])?(?:$|-\d{8}$|-v\d)/, levels: ["low", "medium", "high", "xhigh", "max"] },
   { pattern: /(?:(?:opus|sonnet)-5|opus-4[.-][78])(?:$|-\d{8}$|-v\d)/, levels: ["low", "medium", "high", "xhigh", "max"] },
   { pattern: /(?:(?:opus|sonnet)-4[.-]6|mythos-preview)(?:$|-\d{8}$|-v\d)/, levels: ["low", "medium", "high", "max"] },
   { pattern: /opus-4[.-]5(?:$|-\d{8}$|-v\d)/, levels: ["low", "medium", "high"] },
 ];
 
-// Opus 5.5 (effort doc, 2026-09-22) takes all five levels. It is matched by
-// exact identity, ahead of the patterns above, so no Opus 5 row can claim it
-// and it can claim no other id.
-const OPUS_5_5_EFFORT_LEVELS: readonly AnthropicEffort[] = ["low", "medium", "high", "xhigh", "max"];
+// The minors 5.5 (effort doc, 2026-09-22) and 5.6 (2026-12-23) take all five
+// levels. They are matched by exact identity, ahead of the patterns above, so
+// no Opus 5 row can claim them and they can claim no other id.
+const ALL_EFFORT_LEVELS: readonly AnthropicEffort[] = ["low", "medium", "high", "xhigh", "max"];
+const ALL_EFFORT_MODELS: ReadonlySet<string> = new Set([
+  CLAUDE_OPUS_5_6,
+  CLAUDE_SONNET_5_6,
+  CLAUDE_OPUS_5_5,
+  CLAUDE_SONNET_5_5,
+  CLAUDE_HAIKU_5_5,
+]);
 
 export function anthropicEffortLevels(model: string): readonly AnthropicEffort[] {
-  if (isHaiku55(model) || isClaudeModel(model, CLAUDE_OPUS_5_5) || anthropicSupportsBetweenToolsThinking(model)) {
-    return OPUS_5_5_EFFORT_LEVELS;
-  }
+  if (ALL_EFFORT_MODELS.has(parseClaudeModelId(model)?.canonical ?? "")) return ALL_EFFORT_LEVELS;
   return ANTHROPIC_EFFORT_CONTRACTS.find(row => row.pattern.test(familySpelling(model)))?.levels ?? [];
 }
 

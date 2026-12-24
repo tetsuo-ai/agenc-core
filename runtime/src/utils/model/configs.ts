@@ -259,6 +259,33 @@ export const AGENC_FABLE_5_1_CONFIG = {
   minimax: 'MiniMax-M3',
 } as const satisfies ModelConfig
 
+// Claude Opus 5.6 and Sonnet 5.6 (released 2026-12-21) and Fable 5.2
+// (2026-11-09): 1M context, 128K max output, always-on adaptive thinking.
+// Every platform takes the API id but Amazon Bedrock, whose documented ids
+// carry the `global.` inference profile. The other columns keep the mappings
+// of the tier.
+export const AGENC_OPUS_5_6_CONFIG = {
+  firstParty: 'claude-opus-5-6',
+  bedrock: 'global.anthropic.claude-opus-5-6',
+  vertex: 'claude-opus-5-6',
+  foundry: 'claude-opus-5-6',
+  openai: 'gpt-6.2-astra',
+  openaiCompatible: 'gpt-4o',
+  gemini: 'gemini-3.1-pro-preview',
+  github: 'github:copilot',
+  agenc: 'gpt-5.5',
+  'nvidia-nim': 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  minimax: 'MiniMax-M3',
+} as const satisfies ModelConfig
+
+export const AGENC_FABLE_5_2_CONFIG = {
+  ...AGENC_FABLE_5_1_CONFIG,
+  firstParty: 'claude-fable-5-2',
+  bedrock: 'global.anthropic.claude-fable-5-2',
+  vertex: 'claude-fable-5-2',
+  foundry: 'claude-fable-5-2',
+} as const satisfies ModelConfig
+
 // Claude Opus 5.5 (released 2026-09-22): $4/$20 per MTok, 1M context, 128K
 // max output, always-on adaptive thinking with effort defaulting to medium.
 // The API, Google Cloud, Foundry and Claude Platform on AWS all use the API
@@ -316,6 +343,14 @@ export const AGENC_SONNET_5_5_CONFIG = {
   foundry: 'claude-sonnet-5-5',
 } as const satisfies ModelConfig
 
+export const AGENC_SONNET_5_6_CONFIG = {
+  ...AGENC_SONNET_5_CONFIG,
+  firstParty: 'claude-sonnet-5-6',
+  bedrock: 'global.anthropic.claude-sonnet-5-6',
+  vertex: 'claude-sonnet-5-6',
+  foundry: 'claude-sonnet-5-6',
+} as const satisfies ModelConfig
+
 // @[MODEL LAUNCH]: Register the new config here.
 export const ALL_MODEL_CONFIGS = {
   haiku35: AGENC_3_5_HAIKU_CONFIG,
@@ -331,10 +366,13 @@ export const ALL_MODEL_CONFIGS = {
   opus46: AGENC_OPUS_4_6_CONFIG,
   opus47: AGENC_OPUS_4_7_CONFIG,
   opus48: AGENC_OPUS_4_8_CONFIG,
+  opus56: AGENC_OPUS_5_6_CONFIG,
   opus55: AGENC_OPUS_5_5_CONFIG,
   opus5: AGENC_OPUS_5_CONFIG,
   sonnet5: AGENC_SONNET_5_CONFIG,
   sonnet55: AGENC_SONNET_5_5_CONFIG,
+  sonnet56: AGENC_SONNET_5_6_CONFIG,
+  fable52: AGENC_FABLE_5_2_CONFIG,
   fable51: AGENC_FABLE_5_1_CONFIG,
   fable5: AGENC_FABLE_5_CONFIG,
 } as const satisfies Record<string, ModelConfig>

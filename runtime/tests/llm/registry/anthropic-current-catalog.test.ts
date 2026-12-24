@@ -64,7 +64,7 @@ describe("current Anthropic model catalog", () => {
   });
 
   it.each([
-    ["claude-sonnet-5-5", 2, 10, 0.2, 2.5],
+    ["claude-sonnet-5-5", 2, 10, 0.1, 2.5],
     ["claude-haiku-4-5-20251001", 1, 5, 0.1, 1.25],
     ["claude-fable-5-1", 10, 50, 0.25, 12.5],
     ["claude-fable-5", 10, 50, 1, 12.5],

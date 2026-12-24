@@ -270,6 +270,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
     name: "Anthropic",
     // platform.claude.com models overview (2026-09-22): "start with Claude
     // Opus 5.5 for most workloads"; Claude Opus 5 is listed as legacy.
+    // Opus 5.6 costs the same, but the API refuses it to an organization
+    // without 30-day data retention, so it is chosen and never assumed.
     defaultModel: "claude-opus-5-5",
     baseURL: "https://api.anthropic.com/v1",
     credentials: apiKeyCredentials(["ANTHROPIC_API_KEY"]),
@@ -572,11 +574,15 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   // Current lineup verified against the authenticated Models API and
   // platform.claude.com (2026-09-29), followed by older supported choices.
   // Haiku 5.5 joins on 2026-10-07; Haiku 4.5 stays selectable as legacy.
+  // Opus 5.6, Sonnet 5.6 and Fable 5.2 lead from 2026-12-23.
   anthropic: Object.freeze([
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-fable-5-2",
+    "claude-haiku-5-5",
     "claude-opus-5-5",
     "claude-sonnet-5-5",
     "claude-fable-5-1",
-    "claude-haiku-5-5",
     "claude-sonnet-5",
     "claude-fable-5",
     "claude-opus-5",

@@ -13,10 +13,13 @@ import {
   AGENC_OPUS_4_7_CONFIG,
   AGENC_FABLE_5_CONFIG,
   AGENC_FABLE_5_1_CONFIG,
+  AGENC_FABLE_5_2_CONFIG,
   AGENC_OPUS_5_5_CONFIG,
+  AGENC_OPUS_5_6_CONFIG,
   AGENC_OPUS_5_CONFIG,
   AGENC_SONNET_5_CONFIG,
   AGENC_SONNET_5_5_CONFIG,
+  AGENC_SONNET_5_6_CONFIG,
   AGENC_OPUS_4_8_CONFIG,
   AGENC_OPUS_4_CONFIG,
   AGENC_SONNET_4_5_CONFIG,
@@ -85,13 +88,25 @@ export const COST_TIER_10_50 = {
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
 
-// Pricing tier for Claude Opus 5.5: $4 input / $20 output per Mtok
-// (platform.claude.com pricing, 2026-09-22). Cache write = 1.25x input, but
-// cache read = 0.05x input ($0.20), half the ratio of the other tiers.
+// Pricing tier for Claude Opus 5.5 and 5.6: $4 input / $20 output per Mtok
+// (platform.claude.com pricing, 2026-09-22 and 2026-12-23). Cache write =
+// 1.25x input, but cache read = 0.05x input ($0.20), half the ratio of the
+// other tiers.
 export const COST_TIER_4_20 = {
   inputTokens: 4,
   outputTokens: 20,
   promptCacheWriteTokens: 5,
+  promptCacheReadTokens: 0.2,
+  webSearchRequests: 0.01,
+} as const satisfies ModelCosts
+
+// Pricing tier for Claude Fable 5.2: $8 input / $40 output per Mtok, cache
+// write $10, cache read 0.025x input ($0.20) (platform.claude.com pricing,
+// 2026-12-23).
+export const COST_TIER_8_40 = {
+  inputTokens: 8,
+  outputTokens: 40,
+  promptCacheWriteTokens: 10,
   promptCacheReadTokens: 0.2,
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
@@ -126,6 +141,14 @@ export const COST_TIER_2_10 = {
   promptCacheReadTokens: 0.2,
   webSearchRequests: 0.01,
 } as const satisfies ModelCosts
+
+// Claude Sonnet 5.5 and 5.6 keep Sonnet 5's prices but for cache reads at
+// 0.05x input ($0.10) (platform.claude.com pricing, 2026-12-23).
+export const COST_TIER_2_10_READ_005 = {
+  ...COST_TIER_2_10,
+  promptCacheReadTokens: 0.1,
+} as const satisfies ModelCosts
+
 // Pricing for Haiku 3.5: $0.80 input / $4 output per Mtok
 export const COST_HAIKU_35 = {
   inputTokens: 0.8,
@@ -236,13 +259,20 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
     { ...COST_TIER_10_50, promptCacheReadTokens: 0.25 },
   [firstPartyNameToCanonicalForCost(AGENC_OPUS_5_CONFIG.firstParty)]:
     COST_TIER_5_25,
-  // Opus 5.5 (platform.claude.com, 2026-09-22): $4/$20, cache reads 0.05x.
+  // Opus 5.5 and 5.6 (platform.claude.com, 2026-09-22 and 2026-12-23):
+  // $4/$20, cache reads 0.05x.
   [firstPartyNameToCanonicalForCost(AGENC_OPUS_5_5_CONFIG.firstParty)]:
     COST_TIER_4_20,
+  [firstPartyNameToCanonicalForCost(AGENC_OPUS_5_6_CONFIG.firstParty)]:
+    COST_TIER_4_20,
+  [firstPartyNameToCanonicalForCost(AGENC_FABLE_5_2_CONFIG.firstParty)]:
+    COST_TIER_8_40,
   [firstPartyNameToCanonicalForCost(AGENC_SONNET_5_CONFIG.firstParty)]:
     COST_TIER_2_10,
   [firstPartyNameToCanonicalForCost(AGENC_SONNET_5_5_CONFIG.firstParty)]:
-    COST_TIER_2_10,
+    COST_TIER_2_10_READ_005,
+  [firstPartyNameToCanonicalForCost(AGENC_SONNET_5_6_CONFIG.firstParty)]:
+    COST_TIER_2_10_READ_005,
 }
 
 // The models the fast-mode doc lists, at their documented fast-mode rates.

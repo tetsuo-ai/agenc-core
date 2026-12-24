@@ -764,6 +764,10 @@ const GEMINI_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
     })),
   );
 
+// The current Claude models lead the picker: Opus 5.6, Sonnet 5.6, Fable 5.2
+// and Haiku 5.5 (platform.claude.com models overview, 2026-12-23), then the
+// ones before them, newest first.
+//
 // Claude Opus 5.5 (platform.claude.com model page, effort and pricing docs,
 // 2026-09-22): 1M context, 128K max output, all five effort levels with
 // medium as the API default. The default output reservation is 64K, the
@@ -797,8 +801,36 @@ const ANTHROPIC_OPUS_5_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   ] as const satisfies readonly ReasoningEffort[]),
   defaultReasoningLevel: "medium",
   additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
-  priority: 0,
+  priority: 4,
   visibility: "list",
+});
+
+// Official model, effort and pricing pages, checked 2026-12-23. The limits
+// and the five effort levels are Opus 5.5's; Fable 5.2 starts at high, the
+// other two at medium.
+// https://platform.claude.com/docs/en/models/opus-5-6/overview
+// https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+// https://platform.claude.com/docs/en/models/fable-5-2/overview
+const ANTHROPIC_OPUS_5_6_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
+  ...ANTHROPIC_OPUS_5_5_ENTRY,
+  model: "claude-opus-5-6",
+  displayName: "Claude Opus 5.6",
+  priority: 0,
+});
+
+const ANTHROPIC_SONNET_5_6_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
+  ...ANTHROPIC_OPUS_5_5_ENTRY,
+  model: "claude-sonnet-5-6",
+  displayName: "Claude Sonnet 5.6",
+  priority: 1,
+});
+
+const ANTHROPIC_FABLE_5_2_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
+  ...ANTHROPIC_OPUS_5_5_ENTRY,
+  model: "claude-fable-5-2",
+  displayName: "Claude Fable 5.2",
+  defaultReasoningLevel: "high",
+  priority: 2,
 });
 
 // Official model pages and authenticated Models API, checked 2026-09-29:
@@ -810,7 +842,7 @@ const ANTHROPIC_SONNET_5_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   model: "claude-sonnet-5-5",
   displayName: "Claude Sonnet 5.5",
   defaultReasoningLevel: "high",
-  priority: 1,
+  priority: 5,
 });
 
 // Official Haiku 5.5 overview and effort docs, checked 2026-10-07.
@@ -832,19 +864,19 @@ const ANTHROPIC_HAIKU_4_5_ENTRY: RegisteredModelCatalogEntry = Object.freeze({
   // parameter. A visible model does not have to expose an effort dial.
   supportedReasoningLevels: NO_REASONING_LEVELS,
   defaultReasoningLevel: undefined,
-  priority: 9,
+  priority: 12,
 });
 
 // Already-supported Claude models previously inherited the generic 200K /
 // 64K fallback. Models API limits and each official overview now anchor
 // their metadata too. Keep older uncurated variants out of derived pickers.
 const ANTHROPIC_EXISTING_ENTRIES: readonly RegisteredModelCatalogEntry[] = ([
-  ["claude-fable-5-1", "Claude Fable 5.1", 2],
-  ["claude-sonnet-5", "Claude Sonnet 5", 4],
-  ["claude-fable-5", "Claude Fable 5", 5],
-  ["claude-opus-5", "Claude Opus 5", 6],
-  ["claude-opus-4-8", "Claude Opus 4.8", 7],
-  ["claude-opus-4-7", "Claude Opus 4.7", 8],
+  ["claude-fable-5-1", "Claude Fable 5.1", 6],
+  ["claude-sonnet-5", "Claude Sonnet 5", 7],
+  ["claude-fable-5", "Claude Fable 5", 8],
+  ["claude-opus-5", "Claude Opus 5", 9],
+  ["claude-opus-4-8", "Claude Opus 4.8", 10],
+  ["claude-opus-4-7", "Claude Opus 4.7", 11],
 ] as const).map(([model, displayName, priority]) => Object.freeze({
   ...ANTHROPIC_OPUS_5_5_ENTRY,
   model,
@@ -883,6 +915,9 @@ function openRouterCatalogEntries(): readonly RegisteredModelCatalogEntry[] {
 const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
   Object.freeze([
     ...MISTRAL_MODEL_CATALOG,
+    ANTHROPIC_OPUS_5_6_ENTRY,
+    ANTHROPIC_SONNET_5_6_ENTRY,
+    ANTHROPIC_FABLE_5_2_ENTRY,
     ANTHROPIC_OPUS_5_5_ENTRY,
     ANTHROPIC_SONNET_5_5_ENTRY,
     ANTHROPIC_HAIKU_5_5_ENTRY,
