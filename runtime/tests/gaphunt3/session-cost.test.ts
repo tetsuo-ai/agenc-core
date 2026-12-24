@@ -28,19 +28,19 @@ function usage(overrides: Partial<ModelUsage>): ModelUsage {
 
 describe("gaphunt3 #12 — reasoning tokens are not double-charged", () => {
   it("bills grok reasoning tokens once (reasoning ⊆ output)", () => {
-    // grok-4.20-0309-reasoning: outputUsdPer1K = 0.012, reasoningOutputUsdPer1K = 0.012.
+    // grok-4.20-0309-reasoning: outputUsdPer1K = 0.0025, reasoningOutputUsdPer1K = 0.0025.
     // 1000 output tokens of which 400 are reasoning:
-    //   full-rate output: (1000 - 400)/1000 * 0.012 = 0.0072
-    //   reasoning:               400/1000 * 0.012 = 0.0048
-    //   total = 0.012 (NOT 0.012 + 0.0048 = 0.0168, the double-charged value).
+    //   full-rate output: (1000 - 400)/1000 * 0.0025 = 0.0015
+    //   reasoning:               400/1000 * 0.0025 = 0.001
+    //   total = 0.0025 (NOT 0.0025 + 0.001 = 0.0035, the double-charged value).
     const result = computeUsdCostWithResolution(
       usage({ outputTokens: 1000, reasoningOutputTokens: 400 }),
       DEFAULT_MODEL_COSTS,
     );
     expect(result.matchedKey).toBe("grok-4.20-0309-reasoning");
-    expect(result.costUsd).toBeCloseTo(0.012, 6);
-    // Revert guard: the buggy formula yields 0.0168.
-    expect(result.costUsd).not.toBeCloseTo(0.0168, 6);
+    expect(result.costUsd).toBeCloseTo(0.0025, 6);
+    // Revert guard: the buggy formula yields 0.0035.
+    expect(result.costUsd).not.toBeCloseTo(0.0035, 6);
   });
 
   it("with no reasoning tokens, output is billed at the full output rate", () => {
@@ -48,8 +48,8 @@ describe("gaphunt3 #12 — reasoning tokens are not double-charged", () => {
       usage({ outputTokens: 1000, reasoningOutputTokens: 0 }),
       DEFAULT_MODEL_COSTS,
     );
-    // 1000/1000 * 0.012 = 0.012
-    expect(result.costUsd).toBeCloseTo(0.012, 6);
+    // 1000/1000 * 0.0025 = 0.0025
+    expect(result.costUsd).toBeCloseTo(0.0025, 6);
   });
 
   it("does not subtract reasoning for models without a reasoning rate", () => {
