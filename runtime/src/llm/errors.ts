@@ -31,7 +31,10 @@ export function isLLMPreGenerationRejection(
   return error instanceof Error && preGenerationRejections.get(error) === provider;
 }
 
-/** Mark an initial, single-wire HTTP refusal; never use for accepted-body errors. */
+/**
+ * Mark an initial, single-wire HTTP refusal; never use for accepted-body errors.
+ * 529 is Claude's "overloaded": the API took no call. Other 5xx stay unknown.
+ */
 export function markLLMInitialHttpRejection<T extends Error>(
   error: T,
   provider: string,
@@ -39,7 +42,7 @@ export function markLLMInitialHttpRejection<T extends Error>(
   singleWireAttempt: boolean | undefined,
 ): T {
   if (singleWireAttempt === true && typeof status === "number" &&
-      [400, 401, 402, 403, 429].includes(status)) {
+      [400, 401, 402, 403, 429, 529].includes(status)) {
     markLLMPreGenerationRejection(error, provider);
   }
   return error;

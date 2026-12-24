@@ -32,9 +32,13 @@ function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["r
   const runId = `run-${runs += 1}`;
   const client = kernel.bindClient({ cwd: join(directory, "workspace"),
     scope: { runId, sessionId: runId, autonomous: false, ...(maxCostUsd !== undefined && { maxCostUsd }) } });
-  let output = 0, sent = 0;
+  let output = 0, sent = 0, busy = 0;
   const provider = new AnthropicProvider({ apiKey: "test", model, fetchImpl: async (url, init) => {
     if (String(url).endsWith("/count_tokens")) return Response.json({ input_tokens: INPUT });
+    if (busy > 0) {
+      busy -= 1;
+      return Response.json({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }, { status: 529 });
+    }
     sent = (JSON.parse(String(init?.body)) as { max_tokens: number }).max_tokens;
     return Response.json({ id: "msg_1", type: "message", role: "assistant", model, content: [{ type: "text", text: "ok" }],
       stop_reason: "end_turn", usage: { input_tokens: INPUT, output_tokens: Math.min(output, sent) } });
@@ -48,6 +52,8 @@ function chat(maxCostUsd: number | undefined, reasoningEffort: LLMChatOptions["r
   let step = 0;
   return {
     client,
+    /** The API answers so many calls with 529 before it takes one. */
+    overload(times: number): void { busy = times; },
     /** One call that writes so many tokens, or as many as it may. Returns the ceiling it was sent with. */
     async call(tokens: number): Promise<number> {
       output = tokens;
@@ -99,4 +105,12 @@ it("never raises a small ceiling, and leaves one alone that is smaller than any 
   expect(fitOutputReservationToCost({ ...ask, costUsd: 0.09, maxOutputTokens: 2_000 })).toBe(2_000);
   expect(fitOutputReservationToCost({ ...ask, costUsd: 0.2, maxOutputTokens: 7_500 })).toBeUndefined();
   expect(fitOutputReservationToCost({ ...ask, remainingUsd: 0.01, costUsd: 2, maxOutputTokens: 64_000 })).toBeUndefined();
+});
+
+it("keeps the cap for the next try when the API was too busy to take a call", async () => {
+  const { call, client, overload } = chat(1, "high");
+  overload(1);
+  await expect(call(1)).rejects.toThrow();
+  expect(client.getRemainingCostUsd?.()).toBe(1);
+  expect(await call(1)).toBeGreaterThan(47_000);
 });
