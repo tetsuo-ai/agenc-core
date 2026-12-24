@@ -50,6 +50,7 @@ import {
   LLMContextWindowExceededError,
   LLMManagedAdmissionError,
 } from "../llm/errors.js";
+import { neverConnected } from "../llm/transport-failure.js";
 import { oneShotFastModeActive } from "../one-shot-fast-mode.js";
 import { OpenAIAuthRetryError, type OpenAIAuthRetryChatOptions } from "../llm/providers/openai/auth.js";
 import { AnthropicThinkingRefusedError } from "../llm/wire/anthropic-thinking-replay.js";
@@ -1250,11 +1251,12 @@ async function runAdmittedModelAttempt(
       // Reconciliation/unknown-hold already reached an exactly-once terminal
       // state. Never overwrite it from a broad catch path.
     } else if (dispatched && (
-      isLLMPreGenerationRejection(error, effectiveProvider) ||
+      isLLMPreGenerationRejection(error, effectiveProvider) || neverConnected(error) ||
       (params.providerName === "agenc" && error instanceof LLMManagedAdmissionError)
     )) {
-      // The adapter/gateway proved this exact attempt never generated. A plain
-      // rate-limit error or missing/partial usage is not sufficient evidence.
+      // The adapter/gateway proved this exact attempt never generated, or no
+      // connection to the provider came about. A plain rate-limit error or
+      // missing/partial usage is not sufficient evidence.
       client.reconcile(reservationId, { inputTokens: 0, outputTokens: 0, costUsd: 0 });
     } else if (dispatched) {
       client.holdUnknown(reservationId, "provider_call_failed_after_dispatch");

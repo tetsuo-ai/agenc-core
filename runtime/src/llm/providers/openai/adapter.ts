@@ -863,10 +863,11 @@ function mapOpenAINetworkFailureToError(args: {
 }): Error | null {
   if (!isTransportFailure(args.error)) return null;
   const failure = classifyOpenAINetworkFailure(args.error, { url: args.url });
-  return new LLMProviderError(
+  // The transport error stays underneath, as in mapLLMError: it says whether a connection came about.
+  return Object.assign(new LLMProviderError(
     args.providerName,
     buildOpenAICompatibilityErrorMessage(failure.message, failure),
-  );
+  ), { cause: args.error });
 }
 
 function forbidsStreamRetry(body: unknown): boolean {

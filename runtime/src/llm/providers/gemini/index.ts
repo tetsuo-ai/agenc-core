@@ -3420,10 +3420,11 @@ function mapProviderError(error: unknown, singleAttemptPending = false): never {
   if (error instanceof LLMProviderError) {
     throw error;
   }
-  throw new LLMProviderError(
+  // The transport error stays underneath, as in mapLLMError: it says whether a connection came about.
+  throw Object.assign(new LLMProviderError(
     "gemini",
     error instanceof Error ? error.message : String(error),
-  );
+  ), { cause: error });
 }
 
 interface GeminiSseEvent {

@@ -26,3 +26,28 @@ export function transportFailureOf(error: unknown): TransportFailure | undefined
   }
   return undefined;
 }
+
+/** A connection that never came about: no such name, no way there, nobody listening. */
+const NO_CONNECTION_CODES: ReadonlySet<string> = new Set([
+  "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ENETUNREACH", "ENETDOWN", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/**
+ * True when no connection to the provider came about, so it never saw the request. This speaks for one wire attempt only:
+ * a retry beneath the same call would hide what became of the request before it.
+ */
+export function neverConnected(error: unknown): boolean {
+  const seen = new Set<object>();
+  for (let depth = 0; depth < 12 && error !== null && typeof error === "object" && !seen.has(error); depth++) {
+    seen.add(error);
+    const value = error as { code?: unknown; syscall?: unknown; message?: unknown; errors?: unknown; cause?: unknown };
+    // A name with several addresses fails once for each of them.
+    if (Array.isArray(value.errors) && value.errors.length > 0) return value.errors.every(neverConnected);
+    if (value.syscall === "getaddrinfo" || value.syscall === "connect") return true;
+    if (value.syscall === undefined && typeof value.code === "string" && NO_CONNECTION_CODES.has(value.code)) return true;
+    // Node's words for a connection that ended while its encryption was being set up.
+    if (typeof value.message === "string" && value.message.includes("before secure TLS connection was established")) return true;
+    error = value.cause;
+  }
+  return false;
+}
