@@ -538,6 +538,36 @@ export function fitOutputReservationToContext(
     : undefined;
 }
 
+/**
+ * The least room an answer needs to be worth its call when money runs out, by
+ * effort. Thinking counts as output, a model thinks longer with more effort,
+ * and an answer that is cut off in its thinking says nothing.
+ */
+const LEAST_ANSWER_TOKENS: Readonly<Partial<Record<string, number>>> = Object.freeze({
+  medium: 16_384, high: 16_384, xhigh: 32_768, max: 65_536,
+});
+
+/**
+ * The same for a cost cap: the prompt is fixed, so the answer gets what the
+ * rest of the cap still pays for after it. Only ever lowers the ceiling.
+ * Undefined when too little is left for an answer at this effort: the call is
+ * then refused with the figures it was asked for with.
+ */
+export function fitOutputReservationToCost(input: {
+  readonly remainingUsd: number;
+  readonly promptCostUsd: number;
+  /** What the call costs at most with the whole ceiling. */
+  readonly costUsd: number;
+  readonly maxOutputTokens: number;
+  readonly reasoningEffort?: string;
+}): number | undefined {
+  const { remainingUsd, promptCostUsd, costUsd, maxOutputTokens } = input;
+  if (costUsd <= remainingUsd) return maxOutputTokens;
+  // One token less, so that rounding never takes the reservation over the cap.
+  const fitted = Math.floor(((remainingUsd - promptCostUsd) * maxOutputTokens) / (costUsd - promptCostUsd)) - 1;
+  return fitted >= (LEAST_ANSWER_TOKENS[input.reasoningEffort ?? "none"] ?? 8_192) ? Math.min(fitted, maxOutputTokens) : undefined;
+}
+
 export async function runAdmittedModelCall(
   params: AdmittedModelCallOptions,
 ): Promise<LLMResponse> {
@@ -891,12 +921,26 @@ async function runAdmittedModelAttempt(
     accountingProjection.options,
     providerFactoryOptions,
   );
-  const maximumCost = maximumTokenCostUsd(
+  const costOf = (outputTokens: number) => maximumTokenCostUsd(
     reservedRates,
     maxInputTokens,
-    admittedMaxOutputTokens,
+    outputTokens,
     paidServerTools,
   );
+  let maximumCost = costOf(admittedMaxOutputTokens);
+  // The provider has to hold the ceiling, or a lower one would promise what nobody keeps.
+  if (hasHardCostCap && maximumCost !== null && accountingFailureReason === undefined &&
+      paidServerTools.length === 0 && profile?.supportsMaxOutputTokens === true) {
+    const remainingUsd = client?.getRemainingCostUsd?.();
+    const fitted = remainingUsd === undefined ? undefined : fitOutputReservationToCost({
+      remainingUsd, promptCostUsd: costOf(0) ?? 0, costUsd: maximumCost, maxOutputTokens: admittedMaxOutputTokens,
+      ...(accountingOptions.reasoningEffort !== undefined && { reasoningEffort: accountingOptions.reasoningEffort }),
+    });
+    if (fitted !== undefined && fitted < admittedMaxOutputTokens) {
+      admittedMaxOutputTokens = fitted;
+      maximumCost = costOf(fitted);
+    }
+  }
   const denialReason =
     accountingFailureReason ??
     (configuredMaxOutputTokens === undefined

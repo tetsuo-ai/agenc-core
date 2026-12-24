@@ -74,7 +74,7 @@ function withFixedInputTokens(
   });
 }
 
-test("a Chat Completions cache write is charged at the cache-write rate, so a later call over the hard cap is refused", async () => {
+test("a Chat Completions cache write is charged at the cache-write rate, so a later call gets only what the hard cap has left", async () => {
   const directory = mkdtempSync(join(tmpdir(), "agenc-chat-completions-cache-write-"));
   const workspace = join(directory, "workspace");
   mkdirSync(join(workspace, ".git"), { recursive: true });
@@ -97,11 +97,12 @@ test("a Chat Completions cache write is charged at the cache-write rate, so a la
     // 1,000 * $10/M = $0.26, matching the reservation. Reconciled as the bug
     // does (ordinary input) it is only 100,000 * $2/M + 1,000 * $10/M = $0.21.
     //
-    // Call 2 reserves a large output allotment (dominated by the $10/M
+    // Call 2 asks for a large output allotment (dominated by the $10/M
     // output rate; its pinned 100-token input contributes a fraction of a
     // cent) that costs about $0.26 to reserve. That fits in the $0.29 the
     // cap has left after call 1's buggy $0.21 charge, but not in the $0.24
-    // left after call 1's correct $0.26 charge.
+    // left after call 1's correct $0.26 charge, so its ceiling is lowered to
+    // the 23,975 tokens that $0.24 still pays for.
     const client = kernel.bindClient({
       cwd: workspace,
       scope: {
@@ -148,7 +149,8 @@ test("a Chat Completions cache write is charged at the cache-write rate, so a la
     const chargedFirst = reconcile.mock.calls[0]?.[1]?.costUsd;
     expect(chargedFirst).toBeCloseTo(100_000 * 2.5 * PER_M + 1_000 * 10 * PER_M, 9);
 
-    const secondFetch = vi.fn<typeof fetch>();
+    const secondFetch = vi.fn<typeof fetch>().mockImplementation(async () =>
+      chatCompletionsBody(model, { prompt: 100, completion: 10 }));
     const secondProvider = new OpenAIProvider({
       apiKey: "sk-test",
       model,
@@ -157,19 +159,20 @@ test("a Chat Completions cache write is charged at the cache-write rate, so a la
     });
     withFixedInputTokens(secondProvider, 100, "cache-write-2");
 
-    await expect(
-      runAdmittedModelCall({
-        session,
-        provider: secondProvider,
-        messages,
-        stepId: "cache-write-2",
-        model,
-        providerName: "openai",
-        options: { maxOutputTokens: 26_000, contextWindowTokens: 1_050_000 },
-        invoke: (options) => secondProvider.chat(messages, options),
-      }),
-    ).rejects.toMatchObject({ reason: "budget_exceeded" });
-    expect(secondFetch).not.toHaveBeenCalled();
+    await runAdmittedModelCall({
+      session,
+      provider: secondProvider,
+      messages,
+      stepId: "cache-write-2",
+      model,
+      providerName: "openai",
+      options: { maxOutputTokens: 26_000, contextWindowTokens: 1_050_000 },
+      invoke: (options) => secondProvider.chat(messages, options),
+    });
+    const sent = JSON.parse(String(secondFetch.mock.calls[0]?.[1]?.body)) as Record<string, number>;
+    const ceiling = sent.max_completion_tokens ?? sent.max_tokens!;
+    expect(ceiling).toBeLessThanOrEqual(23_975);
+    expect(ceiling).toBeGreaterThan(23_900);
   } finally {
     kernel.close();
     rmSync(directory, { recursive: true, force: true });

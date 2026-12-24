@@ -661,6 +661,14 @@ including concurrent child agents. Completed usage and outstanding reservations
 count against the same cap before new work starts. A stricter
 `agent.budget.dollar_cap` or enabled calendar budget still applies.
 
+A model call reserves its prompt and its whole output ceiling at the model's
+price. When the cap no longer covers both, the call is made with a lower
+ceiling, the one that the rest still pays for. An answer needs room for its
+thinking, so the ceiling does not go below 8,192 tokens, 16,384 at medium and
+high effort, 32,768 at xhigh and 65,536 at max. A call that would need less,
+and one to a provider that takes no output ceiling, is refused as
+`budget_exceeded`.
+
 Resuming a session preserves its recorded usage, reservations, and lowest bound
 cost cap. A lower configured cap tightens that limit; a higher or omitted cap
 does not increase the existing session's allowance. Start a new session to use
