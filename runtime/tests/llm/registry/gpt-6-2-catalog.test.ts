@@ -1,11 +1,21 @@
 import { describe, expect, test } from "vitest";
 import { resolveRegisteredModelCatalogEntry } from "../../../src/llm/registry/model-catalog.js";
+import { BUILT_IN_PROVIDER_DEFAULT_MODELS, BUILT_IN_PROVIDER_MODEL_CATALOG } from "../../../src/llm/registry/provider-info.js";
 import { buildOpenAIResponsesRequest } from "../../../src/llm/wire/responses-openai.js";
 import { computeUsdCostWithResolution, DEFAULT_MODEL_COSTS } from "../../../src/session/cost.js";
 
 const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
 
+// developers.openai.com/api/docs/models/gpt-6.3-astra and the reasoning guide, 2026-12-23.
+test("GPT-6.3 Astra runs medium by default, and is not a default itself", () => {
+  expect(resolveRegisteredModelCatalogEntry({ provider: "openai", model: "gpt-6.3-astra" })?.defaultReasoningLevel).toBe("medium");
+  expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.openai).toBe("gpt-6.2-astra");
+  expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openai[0]).toBe("gpt-6.2-astra");
+  expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openai).toContain("gpt-6.3-astra");
+});
+
 describe.each([
+  { model: "gpt-6.3-astra", label: "GPT-6.3 Astra", shortCost: 1.108, longCost: 5.216 },
   { model: "gpt-6.2-astra", label: "GPT-6.2 Astra", shortCost: 1.108, longCost: 5.216 },
   { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", shortCost: 0.277, longCost: 1.304 },
 ])("$label", ({ model, label, shortCost, longCost }) => {

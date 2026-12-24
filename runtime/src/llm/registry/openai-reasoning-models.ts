@@ -6,13 +6,15 @@
  * the wire for them (omitting the field would run their `medium` default).
  * Astra and GPT-6.1 Sol take no `none`. GPT-5.6 now documents it (2026-09-29).
  * GPT-6.1 Terra documents and accepts `none` (2026-10-28).
+ * GPT-6.3 Astra takes no `none` and runs `medium` by default (its model page
+ * and the reasoning guide, 2026-12-23).
  * Desktop generates its matching rows from this module, not a second enum.
  */
 const POSITIVE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const EFFORTS_WITH_NONE = ["none", ...POSITIVE_EFFORTS] as const;
 
 /** Rows whose model page names `medium` as the default effort. */
-const DEFAULTS_TO_MEDIUM: ReadonlySet<string> = new Set(["gpt-6.1-sol", "gpt-6.1-terra"]);
+const DEFAULTS_TO_MEDIUM: ReadonlySet<string> = new Set(["gpt-6.3-astra", "gpt-6.1-sol", "gpt-6.1-terra"]);
 
 /**
  * OpenAI's default model, chosen by the owner on 2026-11-20: the former
@@ -32,6 +34,9 @@ export const OPENAI_REASONING_MODELS = [
   // The GPT-6.2 model pages publish the same limits. Codex Ultra uses
   // subagents. The highest single-model API effort is max.
   { model: OPENAI_DEFAULT_MODEL, label: "GPT-6.2 Astra", efforts: POSITIVE_EFFORTS },
+  // /api/docs/models/gpt-6.3-astra (2026-12-23): the limits below, audio input
+  // that Core does not send, Fast mode but no Ultrafast and no pro mode.
+  { model: "gpt-6.3-astra", label: "GPT-6.3 Astra", efforts: POSITIVE_EFFORTS },
   { model: "gpt-6-astra", label: "GPT-6 Astra", efforts: POSITIVE_EFFORTS },
   { model: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: EFFORTS_WITH_NONE },
   { model: "gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: POSITIVE_EFFORTS },
@@ -158,9 +163,10 @@ export function openAiChatCompletionsRejectsFunctionTools(
   const normalized = model.trim().toLowerCase().replace(/^openai[/:]/, "");
   // GPT-6.1 Sol never accepts function tools on Chat Completions, including
   // when the effort is omitted (official guide and live 400, 2026-09-29).
-  // The GPT-6.2 migration guide requires Responses for tool calling too.
-  if (normalized === "gpt-6-astra" || normalized === "gpt-6.1-sol" ||
-      normalized === "gpt-6.2-astra" || normalized === "gpt-6.2-sol") return true;
+  // The GPT-6.2 migration guide requires Responses for tool calling too, and
+  // the reasoning guide (2026-12-23) names it for all function calling.
+  if (normalized === "gpt-6-astra" || normalized === "gpt-6.1-sol" || normalized === "gpt-6.2-astra" ||
+      normalized === "gpt-6.2-sol" || normalized === "gpt-6.3-astra") return true;
   // The guide says Terra's tool calls need Responses. The live API
   // (2026-10-28) answers 400 when the effort is omitted or is not none
   // ("use /v1/responses or set reasoning_effort to 'none'") and returns the
@@ -169,4 +175,13 @@ export function openAiChatCompletionsRejectsFunctionTools(
     return reasoningEffort !== "none";
   }
   return false;
+}
+
+/**
+ * GPT-6.3 Astra takes the effort `max` on the Responses API. Chat Completions
+ * may answer 400 (`unsupported_value`) to it (reasoning guide, 2026-12-23).
+ */
+export function openAiChatCompletionsRejectsEffort(model: string, reasoningEffort: string | undefined): boolean {
+  return reasoningEffort === "max" &&
+    isModelOrDatedSnapshot(model.trim().toLowerCase().replace(/^openai[/:]/, ""), "gpt-6.3-astra");
 }

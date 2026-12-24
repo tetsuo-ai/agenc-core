@@ -404,9 +404,9 @@ function openAiTier(spec: {
 // developers.openai.com/api/docs/pricing, read 2026-09-23. A prompt over 272K
 // input tokens bills the whole request at the long-context rates, cache
 // writes on GPT-5.6 and later cost 1.25x input, and Fast mode (formerly
-// priority processing) has its own table. GPT-5.6 Sol's rate is promotional,
-// available at least through 2026-11-21. GPT-5.3 Codex is in the grouped
+// priority processing) has its own table. GPT-5.3 Codex is in the grouped
 // Codex table. o1-mini is no longer on the page and keeps its old rate.
+// GPT-5.6 Sol left its promotional $4 / $20 for $5 / $30 (read 2026-12-23).
 const COST_TIER_GPT_6_ASTRA = openAiTier({
   standard: [10, 50, 1, 12.5],
   fast: [20, 100, 2, 25],
@@ -418,6 +418,7 @@ const COST_TIER_GPT_6_SOL = openAiTier({
   longContext: { standard: [4, 15, 0.4, 5], fast: [8, 30, 0.8, 10] },
 });
 // GPT-6.2 Standard and Fast prices from developers.openai.com/api/docs/pricing.
+// GPT-6.3 Astra has the same ones (2026-12-23).
 const COST_TIER_GPT_6_2_ASTRA = openAiTier({
   standard: [8, 40, 0.4, 10],
   fast: [16, 80, 0.8, 20],
@@ -445,9 +446,9 @@ const COST_TIER_GPT_6_LUNA = openAiTier({
   longContext: { standard: [0.2, 0.75, 0.02, 0.25], fast: [0.4, 1.5, 0.04, 0.5] },
 });
 const COST_TIER_GPT_5_6_SOL = openAiTier({
-  standard: [4, 20, 0.4, 5],
-  fast: [8, 40, 0.8, 10],
-  longContext: { standard: [8, 30, 0.8, 10], fast: [16, 60, 1.6, 20] },
+  standard: [5, 30, 0.5, 6.25],
+  fast: [10, 60, 1, 12.5],
+  longContext: { standard: [10, 45, 1, 12.5], fast: [20, 90, 2, 25] },
 });
 const COST_TIER_GPT_5_6_TERRA = openAiTier({
   standard: [2, 12, 0.2, 2.5],
@@ -1181,6 +1182,7 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     ),
     ...openAiCostAliases("gpt-6-astra", COST_TIER_GPT_6_ASTRA),
     ...openAiCostAliases("gpt-6-sol", COST_TIER_GPT_6_SOL),
+    "openai:gpt-6.3-astra": COST_TIER_GPT_6_2_ASTRA,
     "openai:gpt-6.2-astra": COST_TIER_GPT_6_2_ASTRA,
     // GPT-6.2 Sol has the same Standard, Fast and long-context rates as 6.1 Sol.
     "openai:gpt-6.2-sol": COST_TIER_GPT_6_1_SOL,
@@ -1869,6 +1871,7 @@ export function hasManagedRoutePrice(
  * because a Pro sibling costs many times its base model.
  */
 const OPENAI_EXACTLY_PRICED_MODELS = Object.freeze([
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6.1-sol",

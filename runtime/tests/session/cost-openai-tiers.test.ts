@@ -46,7 +46,7 @@ describe("OpenAI Fast mode is priced at the served tier", () => {
     ["gpt-6-sol", 0.3, 0.6],
     ["gpt-6-luna", 0.015, 0.03],
     ["gpt-6-astra", 1.5, 3.0],
-    ["gpt-5.6-sol", 0.6, 1.2],
+    ["gpt-5.6-sol", 0.8, 1.6],
     ["gpt-5.5", 0.8, 2.0],
     ["gpt-5.4", 0.4, 0.8],
     ["gpt-5.3-codex", 0.315, 0.63],

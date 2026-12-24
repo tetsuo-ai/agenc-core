@@ -136,6 +136,7 @@ describe("GPT-6 Sol and GPT-6 Luna", () => {
   test("orders the rows best first, so GPT-6.2 Astra, the provider default, leads", () => {
     expect(OPENAI_REASONING_MODELS.map((entry) => entry.model)).toEqual([
       "gpt-6.2-astra",
+      "gpt-6.3-astra",
       "gpt-6-astra",
       "gpt-5.6-sol",
       "gpt-6.2-sol",

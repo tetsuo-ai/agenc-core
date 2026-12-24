@@ -123,6 +123,7 @@ import {
 import { getRetryDelay, sleepMs } from "../../api/retry.js";
 import {
   isOpenAiReasoningFamilyModel,
+  openAiChatCompletionsRejectsEffort,
   openAiChatCompletionsRejectsFunctionTools,
   openAiModelDefaultsToNoReasoning,
 } from "../../registry/openai-reasoning-models.js";
@@ -1461,9 +1462,10 @@ export class OpenAIProvider implements LLMProvider {
 
   /**
    * Chat Completions unless configured otherwise. OpenAI's Chat Completions
-   * rejects function tools with a reasoning effort on GPT-6 Sol and Luna and
-   * any function tool on GPT-6 Astra, so such a request goes to the
-   * Responses API of the same endpoint, which accepts it.
+   * rejects function tools with a reasoning effort on GPT-6 Sol and Luna,
+   * any function tool on GPT-6 Astra and the effort max on GPT-6.3 Astra, so
+   * such a request goes to the Responses API of the same endpoint, which
+   * accepts it.
    */
   private usesResponsesApi(
     model: string,
@@ -1473,10 +1475,9 @@ export class OpenAIProvider implements LLMProvider {
     if (this.config.useResponsesApi !== false) return true;
     if (this.name === "openai" && openAiModelRequiresResponses(model)) return true;
     if (this.name === "meta" && metaModelUsesResponsesApi(model)) return true;
-    return (
-      this.name === "openai" &&
-      tools.length > 0 &&
-      openAiChatCompletionsRejectsFunctionTools(model, options?.reasoningEffort)
+    return this.name === "openai" && (
+      openAiChatCompletionsRejectsEffort(model, options?.reasoningEffort) ||
+      (tools.length > 0 && openAiChatCompletionsRejectsFunctionTools(model, options?.reasoningEffort))
     );
   }
 

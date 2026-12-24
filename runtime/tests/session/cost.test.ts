@@ -190,15 +190,15 @@ describe("cost helpers", () => {
   // developers.openai.com/api/docs/pricing and the model pages, Standard
   // rows for prompts up to 272K input tokens (read 2026-09-22), per 1M:
   // Astra $10 / $1 cached / $50 output, GPT-6 Sol $2 / $0.20 / $10, GPT-6
-  // Luna $0.10 / $0.01 / $0.50, GPT-5.6 Sol $4 / $0.40 / $20 (promotional,
-  // at least through 2026-11-21), Terra $2 / $0.20 / $12, GPT-5.6 Luna
-  // $0.20 / $0.02 / $1.20, GPT-5.5 $5 / $0.50 / $30, GPT-5.3 Codex
+  // Luna $0.10 / $0.01 / $0.50, GPT-5.6 Sol $5 / $0.50 / $30 (2026-12-23,
+  // before that a promotional $4 / $0.40 / $20), Terra $2 / $0.20 / $12,
+  // GPT-5.6 Luna $0.20 / $0.02 / $1.20, GPT-5.5 $5 / $0.50 / $30, GPT-5.3 Codex
   // $1.75 / $0.175 / $14.
   test.each([
     ["gpt-6-astra", 0.01, 0.001, 0.05],
     ["gpt-6-sol", 0.002, 0.0002, 0.01],
     ["gpt-6-luna", 0.0001, 0.00001, 0.0005],
-    ["gpt-5.6-sol", 0.004, 0.0004, 0.02],
+    ["gpt-5.6-sol", 0.005, 0.0005, 0.03],
     ["gpt-5.6-terra", 0.002, 0.0002, 0.012],
     ["gpt-5.6-luna", 0.0002, 0.00002, 0.0012],
     ["gpt-5.5", 0.005, 0.0005, 0.03],

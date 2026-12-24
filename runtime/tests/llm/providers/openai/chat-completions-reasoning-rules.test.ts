@@ -89,6 +89,7 @@ describe("OpenAI Chat Completions temperature rule", () => {
 
 describe("OpenAI function tools that Chat Completions rejects go through Responses", () => {
   test.each([
+    ["gpt-6.3-astra", "low"],
     ["gpt-6.2-astra", "max"],
     ["gpt-6.2-sol", undefined],
     ["gpt-6.1-terra", "medium"],
@@ -114,6 +115,7 @@ describe("OpenAI function tools that Chat Completions rejects go through Respons
     // Live 2026-10-28: Terra returned the tool call on Chat Completions at none.
     ["gpt-6.1-terra", "none", [TOOL]],
     ["gpt-6.1-terra", "medium", []],
+    ["gpt-6.3-astra", "xhigh", []],
     ["gpt-6.2-astra", "max", []],
     ["gpt-6.2-sol", "max", []],
     ["gpt-6.1-sol", "low", []],
@@ -123,6 +125,13 @@ describe("OpenAI function tools that Chat Completions rejects go through Respons
   ] as const)("keeps %s at effort %s on Chat Completions", async (model, effort, tools) => {
     const call = await chatCompletionsCall(model, { tools: [...tools], reasoningEffort: effort });
     expect(call.url).toBe("https://api.openai.com/v1/chat/completions");
+  });
+
+  // Reasoning guide, 2026-12-23: Chat Completions may answer 400 to `max` for it, Responses takes it.
+  test("routes GPT-6.3 Astra at max to /responses without tools too", async () => {
+    const call = await chatCompletionsCall("gpt-6.3-astra", { reasoningEffort: "max" });
+    expect(call.url).toBe("https://api.openai.com/v1/responses");
+    expect(call.body.reasoning).toMatchObject({ effort: "max" });
   });
 
   test.each(["gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra"])("routes a streamed %s tool call with effort to /responses", async (model) => {
