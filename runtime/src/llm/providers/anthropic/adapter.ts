@@ -772,6 +772,7 @@ export class AnthropicProvider implements LLMProvider {
       // The answer's blocks in the order they came, the order they go back in.
       const answered: Array<Record<string, unknown>> = [];
       let openText: { type: "text"; text: string } | undefined;
+      let cutToolCall: { readonly id: string; readonly name: string } | undefined;
       const streamHasEmittedOutput = () =>
         hasEmittedAnthropicStreamOutput(
           content,
@@ -991,13 +992,11 @@ export class AnthropicProvider implements LLMProvider {
               completedToolCall.arguments,
             );
             if (!parsedInput) {
-              // Malformed tool_use JSON is a protocol error, not a transport
-              // fault. It must rethrow even after thinking was forwarded so
-              // the turn does not persist a partial that hides the bad block.
-              throw new LLMInvalidResponseError(
-                this.name,
-                `Provider stream emitted invalid tool_use JSON for ${completedToolCall.name || completedToolCall.id}`,
-              );
+              // The output limit can end an answer inside a call. Only the
+              // stop reason, which comes after the block, tells (below).
+              cutToolCall ??= { id: completedToolCall.id, name: completedToolCall.name };
+              toolBlocks.delete(index);
+              continue;
             }
             completedToolCalls.push(completedToolCall);
             answered.push({
@@ -1090,6 +1089,15 @@ export class AnthropicProvider implements LLMProvider {
         }
       }
 
+      if (cutToolCall !== undefined && stopReason !== "max_tokens" && stopReason !== "model_context_window_exceeded") {
+        // Malformed tool_use JSON is a protocol error, not a transport
+        // fault. It must rethrow even after thinking was forwarded so
+        // the turn does not persist a partial that hides the bad block.
+        throw new LLMInvalidResponseError(
+          this.name,
+          `Provider stream emitted invalid tool_use JSON for ${cutToolCall.name || cutToolCall.id}`,
+        );
+      }
       if (!sawMessageStop) {
         throw new LLMProviderError(
           this.name,
@@ -1112,6 +1120,7 @@ export class AnthropicProvider implements LLMProvider {
       this.noteServedSpeed(request, usage.speed);
       const finalResponse: LLMResponse = {
         ...parsed,
+        ...(cutToolCall !== undefined ? { incompleteToolCalls: [cutToolCall] } : {}),
         usage: withAnthropicProcessedTokenTotal({
           ...parsed.usage,
           availability: usage.reported ? "reported" : "unknown",

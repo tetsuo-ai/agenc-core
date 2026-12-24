@@ -859,6 +859,31 @@ describe("AnthropicProvider", () => {
     }
   });
 
+  test("names the tool call that the output limit cut, and keeps the rest of the answer", async () => {
+    const provider = new AnthropicProvider({
+      apiKey: "anthropic-test",
+      model: "claude-opus-5-6",
+      fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(sseResponse([
+        'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+        'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"I write the file."}}\n\n',
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+        'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_cut","name":"Write","input":{}}}\n\n',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"file_path\\":\\"a.txt\\""}}\n\n',
+        'event: content_block_stop\ndata: {"type":"content_block_stop","index":1}\n\n',
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":64000}}\n\n',
+        'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+      ])),
+    });
+    await expect(provider.chatStream([{ role: "user", content: "hello" }], () => {})).resolves.toMatchObject({
+      content: "I write the file.",
+      toolCalls: [],
+      incompleteToolCalls: [{ id: "toolu_cut", name: "Write" }],
+      finishReason: "length",
+      usage: { completionTokens: 64_000, availability: "reported" },
+    });
+  });
+
   test("rejects streamed tool_use blocks with invalid completed JSON", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       sseResponse([
