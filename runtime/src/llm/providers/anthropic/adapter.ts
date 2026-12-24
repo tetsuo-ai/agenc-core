@@ -43,6 +43,11 @@ import {
   readAnthropicThinkingTokenDetails,
   withAnthropicProcessedTokenTotal,
 } from "../../wire/messages-anthropic.js";
+import {
+  AnthropicThinkingRefusedError,
+  isAnthropicThinkingRefusal,
+  sendsAnthropicThinking,
+} from "../../wire/anthropic-thinking-replay.js";
 import { createProviderToolNameWireLookup, decodeMcpToolNameFromWire } from "../../wire/mcp-tool-naming.js";
 import { coerceUsage } from "../../wire/shared.js";
 import {
@@ -336,6 +341,8 @@ export class AnthropicProvider implements LLMProvider {
   private readonly client: ProviderHttpClient;
   /** Beta headers every request carries; fast mode adds its own per request. */
   private readonly betaHeaderValues: readonly string[];
+  /** Off once the API has refused a thinking block that was sent back. */
+  private replayThinking = true;
 
   constructor(config: AnthropicProviderConfig) {
     this.config = config;
@@ -437,6 +444,31 @@ export class AnthropicProvider implements LLMProvider {
     });
   }
 
+  /**
+   * True when the API refused `body` for a thinking block in it. Core only
+   * sends a block whose surroundings are unchanged, so this is not expected;
+   * should it happen, a chat goes on without the thinking of earlier answers
+   * instead of failing on every further request.
+   */
+  private refusedThinking(
+    error: unknown,
+    body: Readonly<Record<string, unknown>>,
+  ): boolean {
+    if (
+      !(error instanceof ProviderHttpError) ||
+      !isAnthropicThinkingRefusal(error.status, `${error.message} ${JSON.stringify(error.body ?? "")}`) ||
+      !sendsAnthropicThinking(body)
+    ) {
+      return false;
+    }
+    this.replayThinking = false;
+    this.config.emitWarning?.({
+      cause: "thinking_replay_refused",
+      message: `${this.name}/${String(body.model)} refused the thinking of an earlier answer; the chat goes on without it`,
+    });
+    return true;
+  }
+
   private async countRequestTokens(
     request: TokenAccountingRequest,
     signal: AbortSignal,
@@ -453,6 +485,7 @@ export class AnthropicProvider implements LLMProvider {
       options: request.options,
       maxTokens: resolveMaxTokens(request.options, this.config.maxTokens),
       contextManagement: this.config.contextManagement,
+      replayThinking: this.replayThinking,
     });
     const {
       max_tokens: _maxTokens,
@@ -469,7 +502,11 @@ export class AnthropicProvider implements LLMProvider {
       signal,
       retryBudget: { maxRetries: 0 },
       singleWireAttempt: true,
+    }).catch((error: unknown) => {
+      if (this.refusedThinking(error, countBody)) return undefined;
+      throw error;
     });
+    if (response === undefined) return this.countRequestTokens(request, signal);
     const inputTokens = response.data.input_tokens;
     if (
       typeof inputTokens !== "number" ||
@@ -564,6 +601,39 @@ export class AnthropicProvider implements LLMProvider {
     messages: LLMMessage[],
     options?: LLMChatOptions,
   ): Promise<LLMResponse> {
+    return this.againWithoutThinking(options, () => this.chatOnce(messages, options));
+  }
+
+  async chatStream(
+    messages: LLMMessage[],
+    onChunk: StreamProgressCallback,
+    options?: LLMChatOptions,
+  ): Promise<LLMResponse> {
+    return this.againWithoutThinking(options, () => this.chatStreamOnce(messages, onChunk, options));
+  }
+
+  /** A refused thinking block costs one more call, unless the caller has to admit it first. */
+  private async againWithoutThinking(
+    options: LLMChatOptions | undefined,
+    call: () => Promise<LLMResponse>,
+  ): Promise<LLMResponse> {
+    try {
+      return await call();
+    } catch (error) {
+      if (
+        !(error instanceof AnthropicThinkingRefusedError) ||
+        options?.singleWireAttempt === true
+      ) {
+        throw error;
+      }
+      return call();
+    }
+  }
+
+  private async chatOnce(
+    messages: LLMMessage[],
+    options?: LLMChatOptions,
+  ): Promise<LLMResponse> {
     const session = this.client.createTurnSession({
       wireApi: "messages",
     });
@@ -581,12 +651,16 @@ export class AnthropicProvider implements LLMProvider {
         toolsRequested: requestTools.length > 0,
         api: "messages",
       });
-      const request = buildAnthropicMessagesRequest({
+      const requestOptions = {
         model,
         messages,
         tools: requestTools,
         options,
         maxTokens: resolveMaxTokens(options, this.config.maxTokens),
+        replayThinking: this.replayThinking,
+      };
+      const request = buildAnthropicMessagesRequest({
+        ...requestOptions,
         contextManagement: this.config.contextManagement,
       });
       const response = await session.requestJson<Record<string, unknown>>({
@@ -602,6 +676,9 @@ export class AnthropicProvider implements LLMProvider {
         ),
         singleWireAttempt: options?.singleWireAttempt,
       }).catch(error => {
+        if (this.refusedThinking(error, request)) {
+          throw new AnthropicThinkingRefusedError(this.name);
+        }
         if (isInitialProviderHttpRejection(error)) {
           markLLMInitialHttpRejection(error, this.name, error.status, options?.singleWireAttempt);
         }
@@ -614,15 +691,9 @@ export class AnthropicProvider implements LLMProvider {
           ? (responseUsage as Record<string, unknown>).speed
           : undefined,
       );
-      return parseAnthropicMessagesResponse(model, response.data, {
-        model,
-        messages,
-        tools: requestTools,
-        options,
-        maxTokens: resolveMaxTokens(options, this.config.maxTokens),
-      });
+      return parseAnthropicMessagesResponse(model, response.data, requestOptions);
     } catch (error) {
-      if (isFallbackTriggeredError(error)) {
+      if (isFallbackTriggeredError(error) || error instanceof AnthropicThinkingRefusedError) {
         throw error;
       }
       const mappedError = error instanceof ProviderHttpError && error.status === 401
@@ -635,7 +706,7 @@ export class AnthropicProvider implements LLMProvider {
     }
   }
 
-  async chatStream(
+  private async chatStreamOnce(
     messages: LLMMessage[],
     onChunk: StreamProgressCallback,
     options?: LLMChatOptions,
@@ -648,6 +719,7 @@ export class AnthropicProvider implements LLMProvider {
       options,
       maxTokens: resolveMaxTokens(options, this.config.maxTokens),
       contextManagement: this.config.contextManagement,
+      replayThinking: this.replayThinking,
     };
     assertProviderStructuredOutputCompatibility({
       providerName: this.name,
@@ -695,6 +767,9 @@ export class AnthropicProvider implements LLMProvider {
         signature?: string;
         redacted: boolean;
       }> = [];
+      // The answer's blocks in the order they came, the order they go back in.
+      const answered: Array<Record<string, unknown>> = [];
+      let openText: { type: "text"; text: string } | undefined;
       const streamHasEmittedOutput = () =>
         hasEmittedAnthropicStreamOutput(
           content,
@@ -723,6 +798,9 @@ export class AnthropicProvider implements LLMProvider {
         // stream semantics while using the shared session transport contract.
         retryBudget: { maxRetries: 0 },
       }).catch(error => {
+        if (this.refusedThinking(error, request)) {
+          throw new AnthropicThinkingRefusedError(this.name);
+        }
         if (isInitialProviderHttpRejection(error)) {
           markLLMInitialHttpRejection(error, this.name, error.status, options?.singleWireAttempt);
         }
@@ -745,6 +823,7 @@ export class AnthropicProvider implements LLMProvider {
         }
 
         if (eventType === "content_block_start") {
+          openText = undefined;
           const index =
             typeof event.data.index === "number" ? event.data.index : -1;
           const block =
@@ -831,6 +910,11 @@ export class AnthropicProvider implements LLMProvider {
               typeof delta.text === "string" ? delta.text : "";
             if (text.length > 0) {
               content += text;
+              if (openText === undefined) {
+                openText = { type: "text", text: "" };
+                answered.push(openText);
+              }
+              openText.text += text;
               onChunk({ content: text, done: false });
             }
             continue;
@@ -910,6 +994,12 @@ export class AnthropicProvider implements LLMProvider {
               );
             }
             completedToolCalls.push(completedToolCall);
+            answered.push({
+              type: "tool_use",
+              id: completedToolCall.id,
+              name: completedToolCall.name,
+              input: parsedInput,
+            });
             if (
               completedToolCall.name !== ANTHROPIC_STRUCTURED_OUTPUT_TOOL_NAME
             ) {
@@ -930,6 +1020,15 @@ export class AnthropicProvider implements LLMProvider {
               completedThinkingBlocks,
               onChunk,
             );
+            answered.push(thinkingBlock.redacted
+              ? { type: "redacted_thinking", data: thinkingBlock.text }
+              : {
+                  type: "thinking",
+                  thinking: thinkingBlock.text,
+                  ...(thinkingBlock.signature.length > 0
+                    ? { signature: thinkingBlock.signature }
+                    : {}),
+                });
             thinkingBlocks.delete(index);
           }
           continue;
@@ -997,36 +1096,7 @@ export class AnthropicProvider implements LLMProvider {
           requestModel,
           {
             model,
-            content: [
-              ...completedThinkingBlocks.flatMap(
-                (block): Array<Record<string, unknown>> => {
-                  if (block.redacted) {
-                    return [{
-                      type: "redacted_thinking",
-                      data: block.text,
-                    }];
-                  }
-                  return [{
-                    type: "thinking",
-                    thinking: block.text,
-                    ...(block.signature !== undefined
-                      ? { signature: block.signature }
-                      : {}),
-                  }];
-                },
-              ),
-              ...(content.length > 0 ? [{ type: "text", text: content }] : []),
-              ...completedToolCalls.flatMap((toolCall) => {
-                const input = parseToolInputObject(toolCall.arguments);
-                if (!input) return [];
-                return [{
-                  type: "tool_use",
-                  id: toolCall.id,
-                  name: toolCall.name,
-                  input,
-                }];
-              }),
-            ],
+            content: answered,
             stop_reason: stopReason,
             usage,
           },
@@ -1051,7 +1121,7 @@ export class AnthropicProvider implements LLMProvider {
       });
       return finalResponse;
     } catch (error) {
-      if (isFallbackTriggeredError(error)) {
+      if (isFallbackTriggeredError(error) || error instanceof AnthropicThinkingRefusedError) {
         throw error;
       }
       // Only retry the stream from scratch when nothing has been emitted to the

@@ -47,12 +47,33 @@ provider effort tiers. Forced tool choices fall back to automatic selection,
 including the synthetic structured-output tool. Sampling parameters and Fast
 mode are omitted because this model does not accept those controls.
 
-Anthropic binds Sonnet 5.5 thinking blocks to their producing model and
-conversation prefix. AgenC currently renders the summaries without replaying
-Anthropic thinking signatures. Tool calls and results remain in conversation
-history, while opaque reasoning is not preserved across turns. This also
-prevents sending stale signatures after changing models, instructions or
-tools. See the [migration guide](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide).
+## Thinking between requests
+
+Opus 5.6, Sonnet 5.6, Fable 5.2, Opus 5.5, Sonnet 5.5 and Fable 5.1 get the
+thinking of their earlier answers back with every request of a chat, unchanged
+and in place, so that they work through a tool loop with what they already
+thought. Anthropic ties a thinking block to everything that was sent before it:
+the system prompt, the tools and every earlier message. A request that sends a
+block behind a change is refused with a 400 on Opus 5.6, Sonnet 5.6 and Fable 5.2.
+
+- A request only adds to the one before. The changing part of the system prompt
+  (permissions, environment, project instructions) is sent with the newest user
+  message once, and again only when it has changed. It is read from the prompt
+  cache afterwards.
+- AgenC stores with each answer a digest of what was sent before it, and sends
+  its thinking only while the request has the same in front of it. After a
+  compaction, cleared tool results, a loaded tool or a rewound history, the
+  thinking behind the change is left out, and what Claude thinks from then on
+  is kept again.
+- After a change of the model the whole history goes on. The API leaves out what
+  the new model cannot read, and a model that comes back reads its own again.
+- Should the API still refuse a thinking block, the request goes once more
+  without thinking and the chat stays without it. A warning names the cause
+  `thinking_replay_refused`.
+
+Haiku 5.5 is left out: its price rises five times above 100,000 prompt tokens.
+See [preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking)
+and [its prefix checks](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks).
 
 Existing supported Claude models now carry explicit context and output
 metadata instead of inheriting the generic fallback. Sonnet 4.5 keeps its
@@ -78,9 +99,7 @@ thinking with no effort override, using the API's medium default. Disabled
 thinking is accepted only at high effort or below. Forced tool choices are
 supported and produce a tool call without a thinking block. Sampling
 parameters, Fast mode and Priority Tier are omitted. Assistant prefills become
-user continuation requests. The same non-replay policy described above protects
-Haiku 5.5 from stale thinking signatures after compaction, history edits, system
-or tool changes, and tool-result clearing.
+user continuation requests. The thinking of earlier answers is not sent back.
 
 The 100,000-token price boundary includes uncached input, cache reads and
 cache writes. At or below it, 5-minute writes cost $0.125, 1-hour writes $0.20,

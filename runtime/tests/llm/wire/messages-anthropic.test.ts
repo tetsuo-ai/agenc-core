@@ -114,7 +114,7 @@ describe("Sonnet 5.5 Messages API contract", () => {
     expect(body).not.toHaveProperty("tool_choice");
   });
 
-  test("keeps thinking signatures out of conversation replay across models and edited prefixes", () => {
+  test("sends thinking back only behind the instructions, tools and messages it was written after", () => {
     const response = parseAnthropicMessagesResponse(model, {
       content: [
         { type: "thinking", thinking: "Calling echo.", signature: "model-bound-test-signature" },
@@ -123,24 +123,31 @@ describe("Sonnet 5.5 Messages API contract", () => {
       stop_reason: "tool_use", usage: { input_tokens: 3, output_tokens: 4 },
     }, { model, messages, tools });
     expect(response.thinking?.[0]).toMatchObject({ text: "Calling echo.", signature: "model-bound-test-signature" });
-    // AgenC renders the summary but currently preserves no Anthropic opaque
-    // replay state. Model-bound signatures therefore never cross a switch
-    // or return with an edited system/tool/message prefix.
-    expect(response.providerReasoningContent).toBeUndefined();
-    for (const target of [model, "claude-sonnet-5", "claude-opus-5-5"]) {
-      const body = buildAnthropicMessagesRequest({ model: target, tools,
-        messages: [
-          { role: "system", content: "Changed instructions." },
-          ...messages,
-          { role: "assistant", content: response.content, toolCalls: response.toolCalls },
-          { role: "tool", toolCallId: "call_1", content: "ok" },
-        ],
-      });
+    const build = (target: string, history: readonly LLMMessage[], offered = tools) =>
+      buildAnthropicMessagesRequest({ model: target, tools: offered, messages: [
+        ...history,
+        { role: "assistant", content: response.content, toolCalls: response.toolCalls,
+          providerReasoningContent: response.providerReasoningContent,
+          providerReasoningProvenance: response.providerReasoningProvenance },
+        { role: "tool", toolCallId: "call_1", content: "ok" },
+      ] });
+    const call = { type: "tool_use", id: "call_1", name: "echo", input: {} };
+    // Any Claude model that ties thinking to its conversation gets it: what
+    // one of them cannot read, the API leaves out by itself.
+    for (const target of [model, "claude-opus-5-5"]) {
+      expect(build(target, messages).messages).toContainEqual({ role: "assistant", content: [
+        { type: "thinking", thinking: "Calling echo.", signature: "model-bound-test-signature" }, call,
+      ] });
+    }
+    for (const body of [
+      build(model, [{ role: "system", content: "Changed instructions." }, ...messages]),
+      build(model, [{ role: "user", content: "Another question." }]),
+      build(model, messages, [...tools, { type: "function", function: { name: "late", description: "Added later", parameters: { type: "object" } } }]),
+      build("claude-sonnet-5", messages),
+    ]) {
       expect(JSON.stringify(body)).not.toContain("model-bound-test-signature");
       expect(JSON.stringify(body)).not.toContain("Calling echo.");
-      expect(body.messages).toContainEqual(expect.objectContaining({ role: "assistant", content: [
-        { type: "tool_use", id: "call_1", name: "echo", input: {} },
-      ] }));
+      expect(body.messages).toContainEqual(expect.objectContaining({ role: "assistant", content: [call] }));
     }
   });
 });

@@ -52,6 +52,7 @@ import {
 } from "../llm/errors.js";
 import { oneShotFastModeActive } from "../one-shot-fast-mode.js";
 import { OpenAIAuthRetryError, type OpenAIAuthRetryChatOptions } from "../llm/providers/openai/auth.js";
+import { AnthropicThinkingRefusedError } from "../llm/wire/anthropic-thinking-replay.js";
 
 // A local-only count has no cache consumer. Match a SHA-256 revision's encoded
 // width so omitting that unused digest does not change the aggregate byte cap.
@@ -552,6 +553,12 @@ export async function runAdmittedModelCall(
       }
       return response;
     } catch (error) {
+      if (error instanceof AnthropicThinkingRefusedError) {
+        // Nothing was generated or billed, and the adapter sends no earlier
+        // thinking any more: the same call once more, admitted anew.
+        params.signal?.throwIfAborted();
+        return runAdmittedModelCall({ ...params, stepId: `${params.stepId}:without-thinking` });
+      }
       if (params.providerName !== "openai" || !(error instanceof OpenAIAuthRetryError) || attempt >= 2) {
         throw error;
       }

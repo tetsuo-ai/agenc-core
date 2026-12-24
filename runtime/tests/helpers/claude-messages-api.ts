@@ -46,6 +46,8 @@ export interface Recorded {
   readonly error?: string;
   /** Paths of thinking blocks the model could not read, or that `drop_block` left out. */
   readonly dropped: readonly string[];
+  /** The blocks it was answered with. */
+  readonly answer: readonly Block[];
 }
 
 interface Rules {
@@ -108,6 +110,10 @@ function read(signature: string): Origin | undefined {
 
 export class ClaudeMessagesApi {
   readonly requests: Recorded[] = [];
+  /** An answer for a request that is none of the conversation's steps, such as a summary. */
+  aside: ((body: WireBody) => Step | undefined) | undefined;
+  /** A refusal of the test's own, by the page's words. */
+  refusing: ((body: WireBody) => string | undefined) | undefined;
   #steps: Step[];
   #blocks = 0;
   #calls = 0;
@@ -121,8 +127,9 @@ export class ClaudeMessagesApi {
     return this.requests.filter(request => request.status === 200 && request.path.endsWith("/messages"));
   }
 
+  /** Why it refused to answer. A refused count costs nothing: Core estimates instead. */
   get refused(): readonly string[] {
-    return this.requests.flatMap(request => request.error ?? []);
+    return this.requests.flatMap(request => request.path.endsWith("/messages") ? request.error ?? [] : []);
   }
 
   then(...steps: readonly Step[]): this {
@@ -134,14 +141,21 @@ export class ClaudeMessagesApi {
     const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
     const body = JSON.parse(String(init?.body)) as WireBody;
     const betas = (new Headers(init?.headers).get("anthropic-beta") ?? "").split(",").filter(Boolean);
-    const { error, dropped, last } = this.#check(body, betas);
-    this.requests.push({ path, betas, body, status: error === undefined ? 200 : 400, dropped, ...(error !== undefined && { error }) });
+    const { error = this.refusing?.(body), dropped, last } = this.#check(body, betas);
+    const record = (answer: readonly Block[]) => this.requests.push({
+      path, betas, body, status: error === undefined ? 200 : 400, dropped, answer, ...(error !== undefined && { error }),
+    });
     if (error !== undefined) {
+      record([]);
       return Response.json({ type: "error", error: { type: "invalid_request_error", message: error } }, { status: 400 });
     }
-    if (path.endsWith("/count_tokens")) return Response.json({ input_tokens: JSON.stringify(body).length >> 2 });
-    const step = this.#steps.shift() ?? [{ text: "Done." }];
+    if (path.endsWith("/count_tokens")) {
+      record([]);
+      return Response.json({ input_tokens: JSON.stringify(body).length >> 2 });
+    }
+    const step = this.aside?.(body) ?? this.#steps.shift() ?? [{ text: "Done." }];
     const message = this.#message(body, step, last);
+    record(message.content as Block[]);
     return body.stream === true ? this.#stream(message) : Response.json(message);
   };
 
@@ -173,7 +187,6 @@ export class ClaudeMessagesApi {
     if (body.max_tokens !== undefined && body.max_tokens > 128_000) return refuse(`max_tokens: ${body.max_tokens} > 128000`);
     if (body.speed !== undefined) return refuse(`'${body.model}' does not support the \`speed\` parameter.`);
     if (body.messages.length === 0) return refuse("messages: at least one message is required");
-    if (body.messages[0]!.role !== "user") return refuse("messages: first message must use the \"user\" role");
     if (body.messages.at(-1)!.role === "assistant") {
       return refuse("This model does not support assistant message prefill. The conversation must end with a user message.");
     }

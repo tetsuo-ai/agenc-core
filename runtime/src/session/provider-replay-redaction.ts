@@ -83,6 +83,32 @@ export function geminiSignatureOnlyReplayContent(content: string): string | unde
   return JSON.stringify(reduced);
 }
 
+/**
+ * Whether Claude's stored thinking (llm/wire/anthropic-thinking-replay.ts)
+ * holds nothing to redact outside of its signatures. A signature runs to
+ * thousands of base64 characters, so a stretch of it sooner or later looks
+ * like a key; and since its thinking may not be changed, it is kept whole or
+ * not at all.
+ */
+function onlyClaudeSignaturesMatch(value: RecordValue, redact: typeof redactSecretsInValue): boolean {
+  if (value.version !== 2 || value.provider !== "anthropic" || typeof value.content !== "string") return false;
+  try {
+    const stored: unknown = JSON.parse(value.content);
+    if (!record(stored) || !Array.isArray(stored.blocks)) return false;
+    const signed = (block: RecordValue): string | undefined =>
+      block.type === "thinking" ? "signature" : block.type === "redacted_thinking" ? "data" : undefined;
+    const readable = JSON.stringify({ ...stored, blocks: stored.blocks.map((block: unknown) => {
+      if (!record(block)) return block;
+      const key = signed(block);
+      return key !== undefined && typeof block[key] === "string" && isEncryptedBase64(block[key]) ? { ...block, [key]: "" } : block;
+    }) });
+    return JSON.stringify(redact({ provider: value.provider, model: value.model, readable })) ===
+      JSON.stringify({ provider: value.provider, model: value.model, readable });
+  } catch {
+    return false;
+  }
+}
+
 /** Only validated ciphertext escapes ordinary redaction, never sibling fields. */
 function redactReplay(
   value: unknown,
@@ -106,6 +132,7 @@ function redactReplay(
       return { ...redact(value), content: encodeDeepSeekWebReplay({ ...safe }) };
     }
   }
+  if (record(value) && onlyClaudeSignaturesMatch(value, redact)) return { ...value };
   const geminiParts = signedGeminiParts(value);
   const items = geminiParts ?? encryptedItems(value);
   if (!items) return undefined;
@@ -131,9 +158,10 @@ export function redactDurableSecrets<T>(
     if (!record(original) || !record(target) || original.role !== "assistant") return;
     const replay = original[key];
     if (!record(replay) || replay.version !== 2 ||
-        (replay.provider !== "grok" && replay.provider !== "gemini" && replay.provider !== "deepseek")) return;
+        (replay.provider !== "grok" && replay.provider !== "gemini" && replay.provider !== "deepseek" &&
+          replay.provider !== "anthropic")) return;
     const safe = redactReplay(replay, redact);
-    if (safe === undefined && (replay.provider === "gemini" || replay.provider === "deepseek")) return;
+    if (safe === undefined && replay.provider !== "grok") return;
     if (safe === undefined) delete target[key];
     else target[key] = safe;
   };

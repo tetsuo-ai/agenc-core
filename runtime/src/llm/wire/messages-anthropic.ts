@@ -40,6 +40,12 @@ import {
 } from "./shared.js";
 import { toAnthropicTools } from "./tools.js";
 import {
+  anthropicPreservesThinking,
+  anthropicReplayOf,
+  replayAnthropicTurns,
+  type AnthropicSentRequest,
+} from "./anthropic-thinking-replay.js";
+import {
   decodeMcpToolNameFromWire,
   encodeMcpToolNameForWire,
 } from "./mcp-tool-naming.js";
@@ -61,6 +67,8 @@ export interface AnthropicMessagesRequestOptions {
   readonly options?: LLMChatOptions;
   readonly maxTokens?: number;
   readonly contextManagement?: Record<string, unknown>;
+  /** False once the API has refused a thinking block of this conversation. */
+  readonly replayThinking?: boolean;
 }
 
 function hasEphemeralCacheControl(message: LLMMessage): boolean {
@@ -225,6 +233,8 @@ function buildOptionSystemBlocks(
  * any cache breakpoint on its last one) stay where they are, so the tail
  * lands after every breakpoint and never enters a cached prefix. Tool
  * results keep their leading position, which the Messages API requires.
+ * On models with preserved thinking it stays where it was first sent instead
+ * (anthropic-thinking-replay.ts).
  */
 function contentBlocksOf(content: unknown): Array<Record<string, unknown>> {
   if (typeof content === "string") {
@@ -342,6 +352,13 @@ function toAnthropicTurns(
 export function buildAnthropicMessagesRequest(
   input: AnthropicMessagesRequestOptions,
 ): Record<string, unknown> {
+  return shapeAnthropicMessagesRequest(input).body;
+}
+
+/** The request body and, on models with preserved thinking, what its answer has to keep. */
+function shapeAnthropicMessagesRequest(
+  input: AnthropicMessagesRequestOptions,
+): { readonly body: Record<string, unknown>; readonly sent?: AnthropicSentRequest } {
   const messages = [...prepareMessagesForWire(input.messages, input.options)];
   // Side queries and continuations can end with assistant text. Claude 4.6
   // and later answer 400 to such a prefill, with thinking off too; retain the
@@ -362,14 +379,14 @@ export function buildAnthropicMessagesRequest(
     hasEphemeralCacheControl(message)
   );
   const maxTokens = input.maxTokens ?? 4096;
+  const conversation = messages.filter((message) =>
+    message.role !== "system" && message.role !== "developer"
+  );
+  const preservesThinking = anthropicPreservesThinking(input.model);
 
   const body: Record<string, unknown> = {
     model: input.model,
-    messages: toAnthropicTurns(
-      messages.filter((message) =>
-        message.role !== "system" && message.role !== "developer"
-      ),
-    ),
+    messages: toAnthropicTurns(conversation),
     max_tokens: maxTokens,
   };
 
@@ -378,7 +395,7 @@ export function buildAnthropicMessagesRequest(
   const dynamicTail = optionSplit?.dynamicTail;
   const tailOnLastUserMessage =
     dynamicTail !== undefined && lastWireMessage?.role === "user";
-  if (tailOnLastUserMessage) {
+  if (tailOnLastUserMessage && !preservesThinking) {
     appendDynamicTailBlock(lastWireMessage, dynamicTail);
   }
 
@@ -545,7 +562,18 @@ export function buildAnthropicMessagesRequest(
   if (input.contextManagement) {
     body.context_management = input.contextManagement;
   }
-  return body;
+  if (!preservesThinking) return { body };
+  return {
+    body,
+    sent: replayAnthropicTurns({
+      system: body.system,
+      tools: body.tools,
+      turns: wireMessages,
+      assistants: conversation.filter((message) => message.role === "assistant"),
+      tail: tailOnLastUserMessage ? dynamicTail : undefined,
+      thinking: input.replayThinking !== false,
+    }),
+  };
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -743,9 +771,10 @@ export function parseAnthropicMessagesResponse(
     request.messages,
     request.options,
   );
+  const shaped = shapeAnthropicMessagesRequest(request);
   const requestMetrics = withSerializedMetrics(
     collectRequestMetrics(preparedMessages, request.tools),
-    buildAnthropicMessagesRequest(request),
+    shaped.body,
     request.options,
   );
 
@@ -790,5 +819,8 @@ export function parseAnthropicMessagesResponse(
     requestMetrics: withEndpointMarkers(requestMetrics, "/messages", response),
     ...(structuredOutput ? { structuredOutput } : {}),
     ...(thinking.length > 0 ? { thinking } : {}),
+    ...(shaped.sent !== undefined
+      ? anthropicReplayOf(request.model, contentBlocks, shaped.sent)
+      : {}),
   };
 }
