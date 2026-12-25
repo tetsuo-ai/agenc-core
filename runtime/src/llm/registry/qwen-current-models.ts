@@ -124,6 +124,13 @@ export const QWEN_CURRENT_MODELS: readonly QwenCurrentModel[] = Object.freeze([
   {"model": "qwen-turbo", "displayName": "Qwen-turbo", "contextWindow": 131072, "maxOutputTokens": 16384, "vision": false, "thinking": "hybrid", "totalOutputCap": false, "bufferedChat": false},
   {"model": "ZHIPU/GLM-5.3", "displayName": "GLM-5.3 (Zhipu)", "vision": false, "thinking": "always", "totalOutputCap": false, "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "max", "rates": [{"aboveInputTokens": 0, "input": 1.4, "output": 4.4, "cached": 0.26}]},
   {"model": "kimi/kimi-k3", "displayName": "Kimi K3 (Moonshot, Beijing)", "vision": true, "thinking": "always", "totalOutputCap": false, "reasoningLevels": ["max"], "defaultReasoningLevel": "max"},
+  // Four deployments read 2026-12-25 on alibabacloud.com/help/en/model-studio (models, text-generation-model,
+  // deep-thinking, qwen-function-calling). Exact limits, rates, efforts and the images of DeepSeek and GLM-5.4 are
+  // from models.dev that day. The function-calling page does not name GLM-5.4: its tools are from models.dev too.
+  {"model": "qwen4-35b-a3b", "displayName": "Qwen4 35B A3B", "contextWindow": 1000000, "maxOutputTokens": 262144, "vision": true, "thinking": "hybrid", "totalOutputCap": true, "bufferedChat": true, "reasoningLevels": ["none", "low", "high", "xhigh"], "rates": [{"aboveInputTokens": 0, "input": 0.06, "output": 0.36, "cached": 0.003}]},
+  {"model": "kimi-k3.1-pro", "displayName": "Kimi-k3.1-pro", "contextWindow": 1048576, "maxOutputTokens": 1048576, "vision": true, "thinking": "hybrid", "totalOutputCap": true, "reasoningLevels": ["low", "medium", "high", "max"], "rates": [{"aboveInputTokens": 0, "input": 1.837, "output": 9.611, "cached": 0.184}]},
+  {"model": "deepseek-v4.1-flash-1214", "displayName": "deepseek-v4.1-flash-1214 (snapshot)", "contextWindow": 1000000, "maxOutputTokens": 393216, "vision": true, "thinking": "hybrid", "totalOutputCap": true, "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "high", "rates": [{"aboveInputTokens": 0, "input": 0.3, "output": 1.2, "cached": 0.006}]},
+  {"model": "glm-5.4", "displayName": "GLM-5.4", "contextWindow": 1048576, "maxOutputTokens": 131072, "vision": true, "thinking": "always", "totalOutputCap": true, "toolStream": true, "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "max", "rates": [{"aboveInputTokens": 0, "input": 1.4, "output": 4.4, "cached": 0.28}]},
   // Last, so every earlier row keeps its picker priority; its own rank is QWEN4_MAX_PICKER_PRIORITY.
   QWEN4_MAX_MODEL,
 ]);

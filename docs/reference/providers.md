@@ -370,12 +370,30 @@ Plan bills Credits. Qwen3.8 Max remains the default model. `qwen4-max-preview`
 stays a Token Plan model until its retirement. Sources:
 [Qwen4 Max, 2026-11-16](../models/qwen4-max-2026-11.md).
 
+Four models were added on December 25, 2026, on both routes:
+
+| Model | Context | Largest output | Input / cached input / output per 1M tokens (Pay-As-You-Go) | Thinking and effort |
+| --- | ---: | ---: | ---: | --- |
+| `qwen4-35b-a3b` | 1,000,000 | 262,144 | $0.06 / $0.003 / $0.36 | on, can be off; `none`, `low`, `high`, `xhigh` |
+| `kimi-k3.1-pro` | 1,048,576 | 1,048,576 | $1.837 / $0.184 / $9.611 | on; `low`, `medium`, `high`, `max` |
+| `deepseek-v4.1-flash-1214` | 1,000,000 | 393,216 (Token Plan 384,000) | $0.30 / $0.006 / $1.20 | on; `low`, `high` (default), `max` |
+| `glm-5.4` | 1,048,576 | 131,072 | $1.40 / $0.28 / $4.40 | always on; `low`, `high`, `max` (default) |
+
+All four take images and call tools, and their `reasoning_content` goes back
+with each tool round. A forced tool choice needs thinking off, so AgenC switches
+it off for that request, or asks for `auto` where the model always thinks.
+Sources: the [model list](https://www.alibabacloud.com/help/en/model-studio/models),
+[deep thinking](https://www.alibabacloud.com/help/en/model-studio/deep-thinking) and
+[function calling](https://www.alibabacloud.com/help/en/model-studio/qwen-function-calling).
+The exact limits, prices and efforts, the images of the last two, tool calls on
+`glm-5.4` and the Token Plan's list are from models.dev.
+
 `qwen-token-plan` serves the plan's Qwen chat models (`qwen4-max`, `qwen3.8-max`,
 `qwen3.8-flash`, `qwen3.7-max`, `qwen3.7-plus`, `qwen3.6-flash`) and the
 DeepSeek and GLM deployments the plan hosts (`deepseek-v4.1-flash`,
 `deepseek-v4.1-flash-1017`, `deepseek-v4-pro`, `deepseek-v4-pro-0813`,
-`deepseek-v4-flash-0731`, `glm-5.3`, `glm-5.2`), each with the same limits and
-controls as that deployment on Pay-As-You-Go. The plan's `auto` router and its
+`deepseek-v4-flash-0731`, `glm-5.3`, `glm-5.2` and the four new models below),
+each with the same limits and controls as that deployment on Pay-As-You-Go. The plan's `auto` router and its
 image, audio and video models are not chat models here. An exhausted plan quota
 (HTTP 429 `insufficient_quota`) ends the turn with a quota message instead of
 being retried as a rate limit; ordinary throttling is still retried.
@@ -477,7 +495,7 @@ Model API, sent as a bearer token. Meta's own Muse Code CLI reads
 `META_API_KEY` instead; AgenC does not read that variable. Muse Spark and Ember
 models use the OpenAI-compatible `/chat/completions` transport and Muse Wonder uses
 `/responses` (below). The default model is `muse-wonder-1.0`. The LLM
-catalog includes `muse-wonder-1.0`, `muse-ember-1.0`, `muse-spark-1.3`,
+catalog includes `muse-wonder-1.0`, `muse-ember-1.1`, `muse-ember-1.0`, `muse-spark-1.3`,
 `muse-spark-1.3-contributor`, `muse-spark-1.2`,
 `muse-spark-1.2-contributor`, and `muse-spark-1.1`. The `/models` entries
 `muse-image-1.0` and `muse-voice-transcribe-1.0` are media APIs, so they remain
@@ -558,7 +576,13 @@ global `reasoning_effort` default (`medium`), as with Wonder. Explicit `none`
 is omitted because Meta rejects it, so Meta uses `max` for that request.
 Ember has standard mode only, with no Contributor variant.
 
-Ember's prices per 1M tokens depend on the entire request's input size,
+Muse Ember 1.1 (`muse-ember-1.1`, released December 8, 2026) follows 1.0 and
+uses the same contract. Its limits, inputs and efforts are the same; its price
+is $0.07 input, $0.002 cached input and $0.35 output per 1M tokens. These
+figures are from models.dev (December 25, 2026): Meta's own pages could not be
+read that day, and no higher rate for long inputs is known.
+
+Ember 1.0's prices per 1M tokens depend on the entire request's input size,
 including cached tokens:
 
 | Input tokens per request | Input | Cached input | Output |
@@ -579,14 +603,52 @@ subscription credential works only in Muse Code, so AgenC does not register it
 ([models](https://dev.meta.ai/docs/models),
 [subscriptions](https://dev.meta.ai/docs/muse-code/subscriptions)).
 
+MiniMax's current models, read December 25, 2026
+([models](https://platform.minimax.io/docs/guides/text-models-matrix),
+[API](https://platform.minimax.io/docs/api-reference/text-anthropic-api),
+[pricing](https://platform.minimax.io/docs/pricing/overview)):
+
+| Model | Context | Largest output | Input / cached input / output per 1M tokens | Reasoning effort |
+| --- | ---: | ---: | ---: | --- |
+| `MiniMax-M4` | 1,000,000 | 262,144 | $0.80 / $0.05 / $3.10 | `low`, `medium`, `high`, `xhigh`, `max` (`max`) |
+| `MiniMax-M4-Highspeed` | 1,000,000 | 262,144 | $1.60 / $0.10 / $6.20 | `low`, `medium`, `high`, `xhigh`, `max` (`max`) |
+| `MiniMax-M3.1-Flash` | 1,000,000 | 524,288 | $0.15 / $0.015 / $0.60 | `low`, `medium`, `high`, `xhigh`, `max` (`max`) |
+
+They take images, always think and accept only `tool_choice: "auto"`. AgenC never
+sends the switch that turns M3's thinking off to them, returns their
+`reasoning_content` unchanged, and leaves `reasoning_effort` out at `max`, which
+is what they run without it. MiniMax now lists `MiniMax-M3`, AgenC's default,
+under its legacy models, without an end date.
+
 MiniMax keeps AgenC's 131,072-token output reservation while its [API reference](https://platform.minimax.io/docs/api-reference/text-chat-openai)
 sets exact upper limits of 524,288 for M3 and 204,800 for every listed M2 variant.
 M3's [published price](https://platform.minimax.io/docs/guides/pricing-paygo)
 doubles above 512K input tokens, defined as 524,288 tokens by the API reference.
 Priority admission uses `service_tier: "priority"` and costs 1.5 times the
 applicable standard tier. M3 has no published cache-write fee; M2.7 retains its
-own documented fee. The M3.1 preview is currently restricted to Token Plan and
-MiniMax Code, so it is not added to AgenC's standard PAYG picker.
+own documented fee.
+
+Mistral's list, read December 25, 2026
+([models](https://docs.mistral.ai/models/),
+[pricing](https://docs.mistral.ai/inference/pricing)), adds:
+
+| Model | Context | Largest output | Input / cached input / output per 1M tokens | Reasoning effort |
+| --- | ---: | ---: | ---: | --- |
+| `mistral-large-4-0` | 1,048,576 | 262,144 | $0.70 / $0.07 / $2.10 | `low`, `medium`, `high` |
+| `mistral-5-flash` (preview) | 1,048,576 | 256,000 | $0.21 / $0.025 / $0.60 | `low`, `high`, `max` |
+| `mistral-5-nano` (preview) | 1,048,576 | 256,000 | $0.105 / $0.0125 / $0.30 | `low`, `high`, `max` |
+| `zai-glm-5-4` | 1,048,576 | 128,000 | $1.40 / $0.18 / $4.40 | `low`, `high`, `max` |
+| `zai-glm-5-3-flash` | 1,048,576 | 131,072 | $0.15 / $0.03 / $0.50 | `low`, `high`, `max` |
+
+All five take images and call tools, alone and in parallel. They reason at
+Mistral's own default when no effort is chosen, and their thinking blocks go back
+unchanged. The exact limits, the efforts of Mistral 5 and of the GLM deployments
+and the images the GLM deployments take are from models.dev. `mistral-large-latest` serves Large
+4; Large 3 is `mistral-large-2512`. Mistral ends `codestral-latest`
+(`codestral-2508`) on December 31, 2026, without a replacement, and
+`mistral-medium-latest` (Medium 3.5), AgenC's default, on April 30, 2027, in
+favor of Large 4. From its last day on a model is not offered, and a request for
+it is answered with the date before it is sent.
 
 Groq defaults to `openai/gpt-oss-120b`. Its reviewed public catalog also
 contains `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (preview), and
@@ -642,8 +704,13 @@ The public chat catalog is:
 | --- | ---: | ---: | ---: | --- | --- | --- |
 | `gpt-oss-120b` | 131,072 | 40,960 | $0.35 / $0.75 | no | no | `low`, `medium`, `high` (`medium`) |
 | `qwen-3.8-27b` | 65,536 | 32,768 | $0.99 / $1.49 | yes | yes | `none`, `low`, `medium`, `high` (`high`) |
+| `inkling-2-small` (preview) | 262,144 | 40,960 | $0.19 / $1.50 | yes | yes | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (`high`) |
 
-Both shared models expose function tools and JSON-schema structured output, but
+These are `inkling-2-small`'s paid limits. The free tier serves 64K of context and
+32K of output, so set `providers.cerebras.context_window_tokens` and
+`max_output_tokens` lower on a free key.
+
+The shared models expose function tools and JSON-schema structured output, but
 Cerebras rejects combining those two modes in one request; AgenC blocks that
 combination before dispatch. AgenC sends
 `max_completion_tokens`, keeps Cerebras' `reasoning` response field out of
@@ -668,6 +735,7 @@ inference documentation on 2026-09-04. The listed shared-API rates use the
 official model/pricing pages from that date; dedicated endpoint rates remain
 deployment-specific. Sources: [public model catalog](https://inference-docs.cerebras.ai/api-reference/models/public-models),
 [Qwen 3.8 27B](https://inference-docs.cerebras.ai/models/qwen-3.8-27b),
+[Inkling 2 Small](https://inference-docs.cerebras.ai/models/inkling-2-small) (December 25, 2026),
 [Chat Completions](https://inference-docs.cerebras.ai/api-reference/chat-completions),
 [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning),
 [image inputs](https://inference-docs.cerebras.ai/capabilities/image-inputs),
@@ -685,9 +753,10 @@ catalogs are intentionally fixed rather than derived from `/models`:
 | Model | Context | Max output | Input / cached input / output per 1M tokens | Image input | Reasoning effort (default) |
 | --- | ---: | ---: | ---: | --- | --- |
 | `glm-5.3` | 1,000,000 | 131,072 | $1.40 / $0.26 / $4.40 | no | `low`, `high`, `max` (`max`) |
+| `glm-5.4` | 1,000,000 | 131,072 | $1.40 / $0.26 / $4.40 | yes | `low`, `high`, `max` (`max`) |
 | `glm-5.3-flash` | 1,000,000 | 131,072 | $0.15 / $0.03 / $0.50 | yes | `low`, `high`, `max` (`max`) |
 
-Both models are documented for Pay-As-You-Go and Coding Plan and use
+The three models are documented for Pay-As-You-Go and Coding Plan and use
 always-enabled thinking. Coding Plan access is subscription-based, so AgenC
 does not apply Pay-As-You-Go token prices to its cost accounting. AgenC sends
 the provider's nested `thinking` object with `clear_thinking=true` for ordinary
@@ -695,7 +764,10 @@ turns. It switches that field to `false` only for a complete, immediately
 adjacent tool/result continuation from the exact same provider and model, and
 then replays every reasoning block in that intact multi-round chain in its
 original order. Compacted, incomplete, or older reasoning is cleared as a
-unit and remains outside the visible answer. Z.AI receives the
+unit and remains outside the visible answer. `glm-5.4` keeps its thinking by
+default, so AgenC sends `clear_thinking=false` and every reasoning block of the
+conversation goes back unchanged, across turns too, until compaction changes the
+history. Z.AI receives the
 full normal AgenC tool catalog up to its documented
 128-function limit. If a request would exceed that limit, AgenC fails before
 HTTP with an actionable error instead of silently dropping tools.
@@ -713,9 +785,9 @@ then the terminal `stop` answer is schema-validated. The Z.AI-specific
 error, and context-overflow states. Code `1113` is surfaced as a non-retryable
 billing/endpoint configuration error rather than a transient rate limit.
 Streamed tool calls require an explicit `finish_reason=tool_calls`; malformed
-or conflicting terminal frames fail closed. Only `glm-5.3-flash` admits image history; tool-result
-images are relayed as a user image for Flash and stripped for the text-only
-model. Flash validates inline input as JPEG/PNG under 5 MiB and no larger than
+or conflicting terminal frames fail closed. `glm-5.4` and `glm-5.3-flash` admit image history; tool-result
+images are relayed as a user image for them and stripped for the text-only
+model. AgenC validates inline input as JPEG/PNG under 5 MiB and no larger than
 6000x6000; unsupported tool-result images are omitted without losing their
 text result.
 
@@ -733,6 +805,7 @@ rejected by the chat provider before network dispatch. Coding Plan credentials
 never authorize this general image route: a `zai-coding-plan` session needs a
 separate `ZAI_API_KEY` (or another independent media backend) to expose
 `ImagineImage`. Sources:
+[GLM-5.4](https://docs.z.ai/guides/llm/glm-5.4) (December 25, 2026),
 [GLM-5.3](https://docs.z.ai/guides/llm/glm-5.3),
 [GLM-5.3 Flash](https://docs.z.ai/guides/vlm/glm-5.3-flash),
 [Chat Completions](https://docs.z.ai/api-reference/llm/chat-completion),
@@ -1247,7 +1320,7 @@ Reasoning models disagree about where chain-of-thought goes.
 | Streaming `delta.reasoning_content` | Emits hidden thinking events and stays out of visible assistant text. |
 | Non-streaming `message.reasoning_content` | Becomes visible assistant content only when `message.content` is absent, null, or otherwise not text/content blocks. A string `content`, including an empty string, takes precedence. |
 | Cerebras `delta.reasoning` / `message.reasoning` | Emits/stores hidden thinking separately from `content`; opaque state is replayed as `reasoning` only to the exact same Cerebras model. |
-| Z.AI `delta.reasoning_content` / `message.reasoning_content` | Emits/stores hidden thinking separately from `content`; all blocks are replayed in order only for a complete, immediately adjacent multi-round tool chain on the exact same Z.AI model. Other turns clear the whole stale chain. |
+| Z.AI `delta.reasoning_content` / `message.reasoning_content` | Emits/stores hidden thinking separately from `content`; all blocks are replayed in order only for a complete, immediately adjacent multi-round tool chain on the exact same Z.AI model. Other turns clear the whole stale chain. GLM-5.4 gets every block of an unchanged conversation back. |
 | Kimi `delta.reasoning_content` / `message.reasoning_content` | Emits/stores hidden thinking separately from `content`; intact historical blocks are replayed in order only to the exact same native Kimi model, and any compaction/boundary repair clears the complete replay set. |
 | Leading `<think>...</think>` or `◁think▷...◁/think▷` in `content` | First leading block (whitespace before the opener allowed) moves to thinking. Text after the closer is the answer. |
 | Literal `<think>` later in the answer | Left visible. Only a marker that opens at the start of the assistant message starts a block. |
@@ -1269,8 +1342,8 @@ rejects or silently ignores. An undefined `acceptsX` flag still means
 
 | Field | Who gets it |
 | --- | --- |
-| `reasoning_effort` | OpenAI reasoning-family slugs (`gpt-5`, `o1`, `o3`, `o4`, `codex`, `chatgpt-5`). Grok 4.3 / 4.5 / 4.6, `grok-4-20-multi-agent` / `grok-4.20-multi-agent`, and `grok-build-latest`. Meta Muse Spark and Ember models for `minimal`, `low`, `medium`, `high`, and `xhigh`, plus `max` on standard-tier `muse-spark-1.3` and `muse-ember-1.0` (Muse Wonder uses the Responses wire). Z.AI GLM-5.3 models and native Kimi K3 for `low`, `high`, and `max` only. Cerebras `gpt-oss-120b` for `low`, `medium`, `high`; Cerebras `qwen-3.8-27b` and `gemma-4-31b` for `none`, `low`, `medium`, `high`. NVIDIA NIM families below, and only values in that family's enum. Everyone else: stripped. `/effort` on a local model is a no-op on the wire. |
-| `tool_choice` | Meta and Z.AI accept only `auto`. `required` and named choices are normalized to `auto`; `none` omits both the tools and choice fields. Native Kimi K3 additionally accepts `required`; Kimi K2.7/K2.6 normalize it to `auto`, and all native Kimi models normalize named choices because they are incompatible with thinking. Requests above the Z.AI or Kimi 128-function limit fail locally rather than dropping tools. Cerebras omits tool-choice/parallel controls whenever no tool definitions are attached, as required by API v2. Other compatible providers keep the requested value. |
+| `reasoning_effort` | OpenAI reasoning-family slugs (`gpt-5`, `o1`, `o3`, `o4`, `codex`, `chatgpt-5`). Grok 4.3 / 4.5 / 4.6, `grok-4-20-multi-agent` / `grok-4.20-multi-agent`, and `grok-build-latest`. Meta Muse Spark and Ember models for `minimal`, `low`, `medium`, `high`, and `xhigh`, plus `max` on standard-tier `muse-spark-1.3`, `muse-ember-1.0` and `muse-ember-1.1` (Muse Wonder uses the Responses wire). Z.AI GLM-5.4 and GLM-5.3 models and native Kimi K3 for `low`, `high`, and `max` only. MiniMax M4, M4 Highspeed and M3.1 Flash for `low`, `medium`, `high` and `xhigh`; `max` is what they run without the field. Mistral models for the levels in their row. Cerebras `gpt-oss-120b` for `low`, `medium`, `high`; Cerebras `qwen-3.8-27b` and `gemma-4-31b` for `none`, `low`, `medium`, `high`; Cerebras `inkling-2-small` for all seven levels. NVIDIA NIM families below, and only values in that family's enum. Everyone else: stripped. `/effort` on a local model is a no-op on the wire. |
+| `tool_choice` | Meta, Z.AI and MiniMax's M4 and M3.1 Flash models accept only `auto`. `required` and named choices are normalized to `auto`; `none` omits both the tools and choice fields. Native Kimi K3 additionally accepts `required`; Kimi K2.7/K2.6 normalize it to `auto`, and all native Kimi models normalize named choices because they are incompatible with thinking. Requests above the Z.AI or Kimi 128-function limit fail locally rather than dropping tools. Cerebras omits tool-choice/parallel controls whenever no tool definitions are attached, as required by API v2. Other compatible providers keep the requested value. |
 | `stop` | Meta rejects stop sequences, so its adapter strips them. Z.AI receives only the first sequence from a caller list. Other compatible providers keep caller-supplied sequences. |
 | `service_tier` | `openai` and `azure-openai`; explicit Cerebras pass-through remains for configured dedicated endpoints, while its shared catalog advertises no selectable tier |
 | `stream_options.include_usage` | Default **on**. Z.AI omits this undocumented control. `STREAM_USAGE_INCOMPATIBLE_PROVIDERS` is otherwise empty, and no operator or per-instance override is wired. |
@@ -1287,6 +1360,15 @@ NVIDIA NIM `reasoning_effort` enums (hosted schemas, 2026-08):
 
 Other NIM models (Kimi K2.x, MiniMax M3, plain Llama instruct) do not get
 the field. They think through `chat_template_kwargs` or not at all.
+
+On December 25, 2026 NVIDIA's hosted list had three new chat models.
+`thinkingmachines/inkling-2-small` (text and images, all seven efforts, up to
+131,072 output tokens), `thinkingmachines/inkling-2-mini` (text, `minimal` to
+`max`, 65,536) and `qwen/qwen4-35b-a3b` (text and images, no effort field)
+each have a context of 1,048,576 tokens. These figures are from models.dev:
+their model pages could not be read. Three models were gone from the list and
+are no longer offered: `mistralai/mistral-large-4-1t-a52b`,
+`meta/muse-glimmer-30b` and `google/gemma-4-31b-it`.
 
 ### Local output ceiling and `/no_think`
 
@@ -1538,6 +1620,13 @@ on 2026-10-20, rechecked on 2026-10-21. Runtime discovery refreshes IDs from
 `/api/tags` and capabilities from `/api/show`. Unknown additions can use text/tools and native context
 metadata, but do not inherit unverified image or effort settings from another
 provider. Cloud model IDs retain their tags (for example `gpt-oss:120b`).
+
+`deepseek-v4.1-flash:1214`, `ergo`, `glm-5.4`, `hy4` and `nemotron-3.5-super`
+were added on December 25, 2026 from their [library pages](https://ollama.com/library).
+They call tools and think, and all but `ergo` take images. The context is 1M, and
+256K for `nemotron-3.5-super`. Until `/api/show` has been read, their exact
+context, efforts and prices are the ones of models.dev; DeepSeek 1214 is priced
+at the peak rate of its family. Cloud models take no JSON schema.
 
 DeepSeek models default to High, as on DeepSeek's own API, and V4.1 Flash
 supports image input. Reasoning controls are model specific; binary thinking

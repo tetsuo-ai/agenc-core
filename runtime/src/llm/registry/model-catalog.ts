@@ -16,7 +16,7 @@ import {
 import type { ReasoningEffort, ReasoningSummary } from "../../session/turn-context.js";
 import { normalizeProviderIdentity } from "../../provider-identity.js";
 import { oneShotFastModeActive } from "../../one-shot-fast-mode.js";
-import { MISTRAL_MODEL_CATALOG, resolveMistralChatModel } from "./mistral-models.js";
+import { MISTRAL_MODEL_CATALOG, MISTRAL_RETIRING_VERSION_CATALOG, resolveMistralChatModel } from "./mistral-models.js";
 import { BEDROCK_CONVERSE_MODELS } from "./bedrock-converse-models.js";
 import { VENICE_MODELS, veniceCatalogEntry } from "./venice-models.js";
 import { ABLITERATION_MODELS, abliterationCatalogEntry } from "./abliteration-models.js";
@@ -26,7 +26,7 @@ import {
   PUBLISHED_CATALOG_PROVIDERS,
   publishedModelCatalogEntry,
 } from "./published-model-catalog.js";
-import { NVIDIA_CURRENT_MODEL_CATALOG } from "./nvidia-current-models.js";
+import { NVIDIA_CURRENT_MODEL_CATALOG, NVIDIA_ENDED_MODEL_CATALOG } from "./nvidia-current-models.js";
 import { OPENAI_CURRENT_MODEL_CATALOG } from "./openai-current-models.js";
 import { OPENAI_REASONING_MODELS } from "./openai-reasoning-models.js";
 import { OPENROUTER_MODELS, openRouterCatalogEntry } from "./openrouter-models.js";
@@ -165,6 +165,15 @@ const CEREBRAS_QWEN_GEMMA_REASONING_LEVELS = Object.freeze([
   "medium",
   "high",
 ] as const satisfies readonly ReasoningEffort[]);
+const CEREBRAS_INKLING_REASONING_LEVELS = Object.freeze([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const satisfies readonly ReasoningEffort[]);
 const CEREBRAS_GPT_OSS_REASONING_LEVELS = Object.freeze([
   "low",
   "medium",
@@ -207,13 +216,24 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     maxOutputTokens: 131_072,
     priority: 0,
   },
+  // docs.z.ai/guides/llm/glm-5.4.md, pricing.md and thinking-mode.md, read
+  // 2026-12-25: on the API and in every Coding Plan, always thinking, at max
+  // when no effort is sent. The three effort names are from models.dev.
+  {
+    model: "glm-5.4",
+    displayName: "GLM-5.4",
+    vision: true,
+    contextWindow: 1_000_000,
+    maxOutputTokens: 131_072,
+    priority: 1,
+  },
   {
     model: "glm-5.3-flash",
     displayName: "GLM-5.3 Flash",
     vision: true,
     contextWindow: 1_000_000,
     maxOutputTokens: 131_072,
-    priority: 1,
+    priority: 2,
   },
   {
     model: "glm-5.3-flashx",
@@ -222,7 +242,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     contextWindow: 1_000_000,
     maxOutputTokens: 131_072,
-    priority: 2,
+    priority: 3,
   },
   // Older canonical PAYG deployments remain in the live model list. Coding Plan
   // aliases instead route to 5.3/5.3-Flash; do not advertise the old metadata there.
@@ -238,7 +258,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     maxOutputTokens: 131_072,
     reasoningLevels: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
     defaultReasoningLevel: "max",
-    priority: 3,
+    priority: 4,
   },
   {
     model: "glm-5.1",
@@ -247,7 +267,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     maxOutputTokens: 131_072,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 4,
+    priority: 5,
   },
   {
     model: "glm-5-turbo",
@@ -256,7 +276,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     maxOutputTokens: 131_072,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 5,
+    priority: 6,
   },
   {
     model: "glm-5",
@@ -265,7 +285,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     maxOutputTokens: 131_072,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 6,
+    priority: 7,
   },
   {
     model: "glm-4.7",
@@ -274,7 +294,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     maxOutputTokens: 131_072,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 7,
+    priority: 8,
   },
   {
     model: "glm-4.6",
@@ -283,7 +303,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     payGoOnly: true,
     maxOutputTokens: 131_072,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 8,
+    priority: 9,
   },
   {
     model: "glm-4.5",
@@ -291,7 +311,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     vision: false,
     payGoOnly: true,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 9,
+    priority: 10,
   },
   {
     model: "glm-4.5-air",
@@ -299,7 +319,7 @@ const ZAI_CHAT_MODELS: readonly ZaiChatModelSpec[] = Object.freeze([
     vision: false,
     payGoOnly: true,
     reasoningLevels: NO_REASONING_LEVELS,
-    priority: 10,
+    priority: 11,
   },
 ] as const satisfies readonly ZaiChatModelSpec[]);
 
@@ -308,8 +328,12 @@ interface MinimaxChatModelSpec {
   readonly displayName: string;
   readonly contextWindow: number;
   readonly vision: boolean;
-  /** Only MiniMax-M3 exposes the `thinking` switch; M2.x always think. */
+  /** Only MiniMax-M3 exposes the `thinking` switch; every other model always thinks. */
   readonly thinkingSwitch: boolean;
+  /** The most one answer may have. Absent: 204,800, the limit of every M2 model. */
+  readonly maxOutputTokensUpperLimit?: number;
+  /** Effort levels of a model that always thinks. */
+  readonly reasoningLevels?: readonly ReasoningEffort[];
   readonly priority: number;
 }
 
@@ -323,21 +347,67 @@ const MINIMAX_M3_REASONING_LEVELS = Object.freeze([
   "high",
 ] as const satisfies readonly ReasoningEffort[]);
 
+/** M4 and M3.1 Flash always think and run at max when no effort is sent. */
+const MINIMAX_ALWAYS_THINKING_LEVELS = Object.freeze([
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const satisfies readonly ReasoningEffort[]);
+
 const MINIMAX_MAX_OUTPUT_TOKENS = 131_072;
 
 /**
  * The chat models MiniMax documents for its OpenAI-compatible route
  * (platform.minimax.io, 2026-09-11). M3 takes image input and has the
  * thinking switch; the M2 generations are text-only and always think.
+ *
+ * M4, M4 Highspeed and M3.1 Flash: docs/guides/text-models-matrix.md,
+ * docs/api-reference/text-anthropic-api.md and docs/pricing/overview.md, read
+ * 2026-12-25. Images, tools with `tool_choice` auto only, thinking always on
+ * (switching it off is refused), five efforts. The pages round the limits to
+ * 1M, 128K, 256K and 512K; the exact numbers are from models.dev.
  */
-const MINIMAX_CHAT_MODELS = Object.freeze([
+const MINIMAX_CHAT_MODELS: readonly MinimaxChatModelSpec[] = Object.freeze([
   {
     model: "MiniMax-M3",
     displayName: "MiniMax M3",
     contextWindow: 1_000_000,
     vision: true,
     thinkingSwitch: true,
+    maxOutputTokensUpperLimit: 524_288,
     priority: 0,
+  },
+  {
+    model: "MiniMax-M4",
+    displayName: "MiniMax M4",
+    contextWindow: 1_000_000,
+    vision: true,
+    thinkingSwitch: false,
+    maxOutputTokensUpperLimit: 262_144,
+    reasoningLevels: MINIMAX_ALWAYS_THINKING_LEVELS,
+    priority: 1,
+  },
+  {
+    model: "MiniMax-M4-Highspeed",
+    displayName: "MiniMax M4 Highspeed",
+    contextWindow: 1_000_000,
+    vision: true,
+    thinkingSwitch: false,
+    maxOutputTokensUpperLimit: 262_144,
+    reasoningLevels: MINIMAX_ALWAYS_THINKING_LEVELS,
+    priority: 2,
+  },
+  {
+    model: "MiniMax-M3.1-Flash",
+    displayName: "MiniMax M3.1 Flash",
+    contextWindow: 1_000_000,
+    vision: true,
+    thinkingSwitch: false,
+    maxOutputTokensUpperLimit: 524_288,
+    reasoningLevels: MINIMAX_ALWAYS_THINKING_LEVELS,
+    priority: 3,
   },
   {
     model: "MiniMax-M2.7",
@@ -345,7 +415,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 1,
+    priority: 4,
   },
   {
     model: "MiniMax-M2.7-highspeed",
@@ -353,7 +423,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 2,
+    priority: 5,
   },
   {
     model: "MiniMax-M2.5",
@@ -361,7 +431,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 3,
+    priority: 6,
   },
   {
     model: "MiniMax-M2.5-highspeed",
@@ -369,7 +439,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 4,
+    priority: 7,
   },
   {
     model: "MiniMax-M2.1",
@@ -377,7 +447,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 5,
+    priority: 8,
   },
   {
     model: "MiniMax-M2.1-highspeed",
@@ -385,7 +455,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 6,
+    priority: 9,
   },
   {
     model: "MiniMax-M2",
@@ -393,7 +463,7 @@ const MINIMAX_CHAT_MODELS = Object.freeze([
     contextWindow: 204_800,
     vision: false,
     thinkingSwitch: false,
-    priority: 7,
+    priority: 10,
   },
 ] as const satisfies readonly MinimaxChatModelSpec[]);
 
@@ -622,7 +692,7 @@ function minimaxCatalogEntries(): readonly RegisteredModelCatalogEntry[] {
     maxOutputTokens: MINIMAX_MAX_OUTPUT_TOKENS,
     // https://platform.minimax.io/docs/api-reference/text-chat-openai
     // Exact API maxima, separate from AgenC's existing output reservation.
-    maxOutputTokensUpperLimit: model.model === "MiniMax-M3" ? 524_288 : 204_800,
+    maxOutputTokensUpperLimit: model.maxOutputTokensUpperLimit ?? 204_800,
     inputModalities: model.vision ? TEXT_IMAGE_MODALITIES : TEXT_MODALITIES,
     supportsToolUse: true,
     supportsParallelToolCalls: false,
@@ -635,10 +705,12 @@ function minimaxCatalogEntries(): readonly RegisteredModelCatalogEntry[] {
     defaultReasoningSummary: "none" as const,
     supportedReasoningLevels: model.thinkingSwitch
       ? MINIMAX_M3_REASONING_LEVELS
-      : NO_REASONING_LEVELS,
+      : model.reasoningLevels ?? NO_REASONING_LEVELS,
     ...(model.thinkingSwitch
       ? { defaultReasoningLevel: "high" as const }
-      : {}),
+      : model.reasoningLevels !== undefined
+        ? { defaultReasoningLevel: "max" as const }
+        : {}),
     additionalSpeedTiers: model.model === "MiniMax-M3" ? FAST_SPEED_TIER : NO_ADDITIONAL_SPEED_TIERS,
     priority: model.priority,
     visibility: "list" as const,
@@ -1136,6 +1208,32 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       visibility: "list",
     },
     {
+      // https://inference-docs.cerebras.ai/models/inkling-2-small (preview,
+      // read 2026-12-25). These are the paid limits; the free tier serves 64K
+      // of context and 32K of output.
+      provider: "cerebras",
+      model: "inkling-2-small",
+      displayName: "Inkling 2 Small",
+      contextWindow: 262_144,
+      maxContextWindow: 262_144,
+      maxOutputTokens: 40_960,
+      inputModalities: TEXT_IMAGE_MODALITIES,
+      supportsToolUse: true,
+      supportsParallelToolCalls: true,
+      supportsStructuredOutput: true,
+      supportsStructuredOutputWithTools: false,
+      supportsSearchTool: false,
+      supportsVerbosity: false,
+      webSearchToolType: "none",
+      supportsReasoningSummaries: false,
+      defaultReasoningSummary: "none",
+      supportedReasoningLevels: CEREBRAS_INKLING_REASONING_LEVELS,
+      defaultReasoningLevel: "high",
+      additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
+      priority: 2,
+      visibility: "list",
+    },
+    {
       provider: "cerebras",
       model: "gemma-4-31b",
       displayName: "Gemma 4 31B",
@@ -1155,7 +1253,7 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       supportedReasoningLevels: CEREBRAS_QWEN_GEMMA_REASONING_LEVELS,
       defaultReasoningLevel: "none",
       additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
-      priority: 2,
+      priority: 3,
       // Dedicated deployments remain usable, but shared inference retired 2026-09-03.
       visibility: "none",
     },
@@ -1177,6 +1275,31 @@ const NON_OPENROUTER_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
       defaultReasoningSummary: "none",
       supportedReasoningLevels: META_SPARK_13_REASONING_LEVELS,
       defaultReasoningLevel: "medium",
+      additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
+      priority: 1,
+      visibility: "list",
+    },
+    {
+      // Follows Ember 1.0 and keeps its reviewed contract. Limits, modalities,
+      // efforts and price are from models.dev (2026-12-25); Meta's own pages
+      // could not be read that day.
+      provider: "meta",
+      model: "muse-ember-1.1",
+      displayName: "Muse Ember 1.1",
+      contextWindow: 1_048_576,
+      maxContextWindow: 1_048_576,
+      maxOutputTokens: 524_288,
+      inputModalities: TEXT_IMAGE_MODALITIES,
+      supportsToolUse: true,
+      supportsParallelToolCalls: true,
+      supportsStructuredOutput: true,
+      supportsSearchTool: false,
+      supportsVerbosity: false,
+      webSearchToolType: "none",
+      supportsReasoningSummaries: false,
+      defaultReasoningSummary: "none",
+      supportedReasoningLevels: META_WONDER_REASONING_LEVELS,
+      defaultReasoningLevel: "max",
       additionalSpeedTiers: NO_ADDITIONAL_SPEED_TIERS,
       priority: 1,
       visibility: "list",
@@ -1730,7 +1853,11 @@ export const REGISTERED_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] = 
  * lookup does.
  */
 const RETIREMENT_ONLY_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
-  GITHUB_COPILOT_RETIRED_MODEL_CATALOG;
+  Object.freeze([
+    ...NVIDIA_ENDED_MODEL_CATALOG,
+    ...GITHUB_COPILOT_RETIRED_MODEL_CATALOG,
+    ...MISTRAL_RETIRING_VERSION_CATALOG,
+  ]);
 
 /**
  * The registered Claude rows, keyed by the canonical id the shared parser

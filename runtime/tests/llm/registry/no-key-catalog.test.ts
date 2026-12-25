@@ -20,7 +20,7 @@ describe("documented providers without live credentials", () => {
       .toMatchObject({ supportsImageInput: true, supportsToolUse: true });
   });
   test("keeps dedicated Cerebras metadata while hiding its retired shared row", () => {
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.cerebras).toEqual(["gpt-oss-120b", "qwen-3.8-27b"]);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.cerebras).toEqual(["gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small"]);
     expect(resolveRegisteredModelCatalogEntry({ provider: "cerebras", model: "gemma-4-31b" }))
       .toMatchObject({ visibility: "none", supportsToolUse: true });
   });

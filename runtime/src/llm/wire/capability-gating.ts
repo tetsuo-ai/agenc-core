@@ -24,7 +24,7 @@ import { resolveNvidiaCurrentModel } from "../registry/nvidia-current-models.js"
  * pass a recognizable slug.
  */
 
-import { resolveReasoningEffort } from "../reasoning-effort.js";
+import { isMinimaxAlwaysThinkingModel, resolveReasoningEffort } from "../reasoning-effort.js";
 import { normalizeProviderIdentity } from "../../provider-identity.js";
 import { BRIEF_TOOL_NAME } from "../../tools/BriefTool/prompt.js";
 import {
@@ -449,11 +449,13 @@ export function chatCompletionsCapabilityHintsForProvider(
     resolveModelCapabilityHints({ provider: slug, model })
       ?.supportsImageInput === true;
   const isZai = slug === "zai" || slug === "zai-coding-plan";
+  const isZaiGlm54 = isZai && /(?:^|[/:])glm-5\.4$/i.test(model ?? "");
   const nimModel = slug === "nvidia-nim" ? resolveNvidiaCurrentModel(model) : undefined;
   const isKimi = slug === "kimi";
   const isMinimax = slug === "minimax";
+  // Not M3.1 Flash, which refuses the switch that M3 has.
   const isMinimaxM3 =
-    isMinimax && /(?:^|[/:])minimax-m3(?:$|[-_.:])/i.test(model ?? "");
+    isMinimax && /(?:^|[/:])minimax-m3(?:$|[-_:])/i.test(model ?? "");
   const isKimiK3 = isKimi && isKimiK3Model(model);
   const isKimiK27 =
     isKimi && /^kimi-k2\.7-code(?:-highspeed)?$/u.test(normalizedModel);
@@ -461,7 +463,7 @@ export function chatCompletionsCapabilityHintsForProvider(
   const isKnownKimiModel = isKimiK3 || isKimiK27 || isKimiK26;
   const supportsZaiToolStreaming =
     isZai &&
-    /(?:^|[/:])glm-(?:5(?:\.(?:1|2|3))?|4\.(?:6|7))(?:$|[-_.:])/i.test(
+    /(?:^|[/:])glm-(?:5(?:\.(?:1|2|3|4))?|4\.(?:6|7))(?:$|[-_.:])/i.test(
       model ?? "",
     );
   const isQwenCloud = (slug === "qwen" || slug === "qwen-token-plan") &&
@@ -597,8 +599,8 @@ export function chatCompletionsCapabilityHintsForProvider(
       toolResultImagePolicy: nimModel.vision ? "relay_as_user" as const : "strip" as const,
       acceptsParallelToolCalls: false,
       outputTokensCeiling: nimModel.ceiling,
-      // NIM's Kimi K3 schema has tools but no tool_choice. K2.6 has both.
-      ...(nimModel.model === "moonshotai/kimi-k3" ? { acceptsToolChoice: false } : {}),
+      // NIM's Kimi K3 and K3.1 Pro schemas have tools but no tool_choice. K2.6 has both.
+      ...(nimModel.toolChoice === false ? { acceptsToolChoice: false } : {}),
       ...(nimModel.model === "meta/muse-glimmer-30b" ? { toolChoicePolicy: "no_required" as const } : {}),
       ...(nimModel.model.startsWith("moonshotai/") ? {
         replaysReasoningContent: true,
@@ -710,7 +712,7 @@ export function chatCompletionsCapabilityHintsForProvider(
       : isQwen4Max
       ? { reasoningEffortAliases: QWEN4_MAX_EFFORT_ALIASES }
       : {}),
-    ...(slug === "meta" || isZai
+    ...(slug === "meta" || isZai || (isMinimax && isMinimaxAlwaysThinkingModel(model))
       ? { toolChoicePolicy: "auto_only" as const }
       : {}),
     // Meta caches a prompt prefix on the backend that served it and routes
@@ -826,13 +828,13 @@ export function chatCompletionsCapabilityHintsForProvider(
     ...(slug === "cerebras"
       ? {
           replaysReasoningContent:
-            /(?:^|[/:])(?:gpt-oss-120b|qwen-3\.8-27b|gemma-4-31b)$/i.test(
+            /(?:^|[/:])(?:gpt-oss-120b|qwen-3\.8-27b|inkling-2-small|gemma-4-31b)$/i.test(
               model ?? "",
             ),
           reasoningContentField: "reasoning" as const,
           omitsToolControlsWithoutTools: true,
           acceptsParallelToolCalls:
-            /(?:^|[/:])(?:qwen-3\.8-27b|gemma-4-31b)$/i.test(model ?? ""),
+            /(?:^|[/:])(?:qwen-3\.8-27b|inkling-2-small|gemma-4-31b)$/i.test(model ?? ""),
           requiresStrictToolResultSequence: true,
           imageInputContract: "cerebras_v2" as const,
           acceptsDirectImageInput: acceptsToolResultImages,
@@ -840,14 +842,19 @@ export function chatCompletionsCapabilityHintsForProvider(
         }
       : {}),
     ...(isZai &&
-    /(?:^|[/:])glm-(?:5(?:-turbo|\.[123](?:-flashx?)?)?|4\.(?:[67]|5(?:-air)?))$/i.test(model ?? "")
+    /(?:^|[/:])glm-(?:5(?:-turbo|\.[1-4](?:-flashx?)?)?|4\.(?:[67]|5(?:-air)?))$/i.test(model ?? "")
       ? {
           replaysReasoningContent: true,
-          replaysReasoningContentOnlyForAdjacentToolContinuation: true,
+          // GLM-5.4 keeps its thinking by default: all of it goes back, unless
+          // the history was changed. The older models take it back only for the
+          // tool rounds of the current turn.
+          ...(isZaiGlm54
+            ? { replaysReasoningContentOnlyForIntactHistory: true }
+            : { replaysReasoningContentOnlyForAdjacentToolContinuation: true }),
           reasoningContentField: "reasoning_content" as const,
           thinkingConfig: {
             type: "enabled" as const,
-            clearThinking: true,
+            clearThinking: !isZaiGlm54,
           },
           structuredOutputContract: "zai_json_object" as const,
           ...(acceptsToolResultImages
