@@ -22,17 +22,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 9.763655,
-            "maxMs": 135.938845,
-            "medianMs": 114.356522,
-            "minMs": 98.792497,
+            "madMs": 3.870778,
+            "maxMs": 107.304041,
+            "medianMs": 87.259564,
+            "minMs": 83.244956,
             "sampleCount": 5,
             "samplesMs": [
-              135.938845,
-              104.592867,
-              123.137949,
-              114.356522,
-              98.792497
+              87.333862,
+              83.388786,
+              83.244956,
+              107.304041,
+              87.259564
             ]
           },
           "fixtureDigest": "0ca9b86d1a9d5bac08bdeb5ded3c9183569ada6b552ba01d662b8e1365cff2fe",
@@ -43,23 +43,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 183623680,
+              "maximumObservedBytes": 184741888,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                115073024,
-                137027584,
-                140173312,
-                140173312,
-                142336000,
-                142336000,
-                145481728,
-                145481728,
-                181460992,
-                181460992,
-                183623680
+                116887552,
+                138149888,
+                141492224,
+                141492224,
+                143261696,
+                143261696,
+                145620992,
+                145620992,
+                182382592,
+                182382592,
+                184741888
               ]
             },
-            "peakRssBytes": 183623680,
+            "peakRssBytes": 184741888,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -78,17 +78,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 10.861909,
-            "maxMs": 207.824698,
-            "medianMs": 195.518428,
-            "minMs": 180.442907,
+            "madMs": 3.544116,
+            "maxMs": 199.912125,
+            "medianMs": 178.553069,
+            "minMs": 175.008953,
             "sampleCount": 5,
             "samplesMs": [
-              184.656519,
-              196.045223,
-              207.824698,
-              195.518428,
-              180.442907
+              177.466397,
+              199.912125,
+              185.291388,
+              175.008953,
+              178.553069
             ]
           },
           "fixtureDigest": "ccbf8b3d5336415b2ded77d1c42203949fafd1496957db250011cf0bd2cd00ce",
@@ -99,23 +99,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 195952640,
+              "maximumObservedBytes": 202493952,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                113635328,
-                138334208,
-                176082944,
-                176082944,
-                179912704,
-                179912704,
-                185282560,
-                185282560,
-                191627264,
-                191627264,
-                195952640
+                118145024,
+                141778944,
+                146300928,
+                146300928,
+                186605568,
+                186605568,
+                193884160,
+                193884160,
+                198955008,
+                198955008,
+                202493952
               ]
             },
-            "peakRssBytes": 196034560,
+            "peakRssBytes": 205656064,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -134,17 +134,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 13.659231,
-            "maxMs": 450.789121,
-            "medianMs": 379.430384,
-            "minMs": 359.041122,
+            "madMs": 12.575824,
+            "maxMs": 361.362337,
+            "medianMs": 341.926866,
+            "minMs": 324.252029,
             "sampleCount": 5,
             "samplesMs": [
-              377.302383,
-              359.041122,
-              379.430384,
-              450.789121,
-              393.089615
+              354.50269,
+              341.926866,
+              338.773732,
+              361.362337,
+              324.252029
             ]
           },
           "fixtureDigest": "0f4385af1bcdc19019e76509840700e8cfd68621daaa29a63ec4c05a4464cfac",
@@ -155,23 +155,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 206241792,
+              "maximumObservedBytes": 214470656,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                114442240,
-                178167808,
-                193306624,
-                193306624,
-                204783616,
-                204783616,
-                206241792,
-                206241792,
-                205967360,
-                205967360,
-                205766656
+                116125696,
+                178962432,
+                192536576,
+                192733184,
+                205623296,
+                205623296,
+                214470656,
+                214470656,
+                213925888,
+                213925888,
+                214192128
               ]
             },
-            "peakRssBytes": 210173952,
+            "peakRssBytes": 218091520,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -204,17 +204,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 0.297727,
-            "maxMs": 3.58697,
-            "medianMs": 2.611175,
-            "minMs": 2.167044,
+            "madMs": 0.471843,
+            "maxMs": 3.6527,
+            "medianMs": 3.180857,
+            "minMs": 2.33221,
             "sampleCount": 5,
             "samplesMs": [
-              3.58697,
-              2.611175,
-              2.723695,
-              2.167044,
-              2.313448
+              3.180857,
+              3.6527,
+              3.185667,
+              2.33221,
+              2.689439
             ]
           },
           "fixtureDigest": "5fdb1381163adfa352201f2446aeeacb8d3f5652fdb4f2d14e34a3ae73f48fe6",
@@ -225,23 +225,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 88145920,
+              "maximumObservedBytes": 91455488,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                79101952,
-                81068032,
-                83230720,
-                83230720,
-                84606976,
-                84606976,
-                86179840,
-                86179840,
-                86966272,
-                86966272,
-                88145920
+                76656640,
+                83984384,
+                86147072,
+                86147072,
+                86736896,
+                86736896,
+                88899584,
+                88899584,
+                90079232,
+                90079232,
+                91455488
               ]
             },
-            "peakRssBytes": 88145920,
+            "peakRssBytes": 91455488,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -259,17 +259,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 0.466934,
-            "maxMs": 8.979888,
-            "medianMs": 5.468279,
-            "minMs": 4.778168,
+            "madMs": 0.269203,
+            "maxMs": 6.414654,
+            "medianMs": 5.378026,
+            "minMs": 4.831754,
             "sampleCount": 5,
             "samplesMs": [
-              8.979888,
-              5.067249,
-              5.935213,
-              5.468279,
-              4.778168
+              6.414654,
+              5.278099,
+              5.647229,
+              4.831754,
+              5.378026
             ]
           },
           "fixtureDigest": "a46028608f2726a48af61c9fb505a7cecce18d6e5f4c570fb9747ed5b9ebf728",
@@ -280,23 +280,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 103088128,
+              "maximumObservedBytes": 105377792,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                80084992,
-                86376448,
-                89128960,
-                89128960,
-                92667904,
-                92667904,
-                95027200,
-                95027200,
-                100532224,
-                100532224,
-                103088128
+                82452480,
+                88469504,
+                91222016,
+                91222016,
+                94760960,
+                94760960,
+                97120256,
+                97120256,
+                103215104,
+                103215104,
+                105377792
               ]
             },
-            "peakRssBytes": 103284736,
+            "peakRssBytes": 105574400,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -314,17 +314,17 @@
           },
           "elapsed": {
             "clock": "performance.now",
-            "madMs": 1.44841,
-            "maxMs": 15.923428,
-            "medianMs": 12.180145,
-            "minMs": 10.731735,
+            "madMs": 1.332581,
+            "maxMs": 13.11971,
+            "medianMs": 11.208647,
+            "minMs": 8.996932,
             "sampleCount": 5,
             "samplesMs": [
-              15.923428,
-              12.180145,
-              10.731735,
-              14.80779,
-              10.882547
+              11.208647,
+              11.960633,
+              9.876066,
+              13.11971,
+              8.996932
             ]
           },
           "fixtureDigest": "83b961c07a66f67bd9408e666deccce73a7030fa14f72050fa1b042f1df6beb6",
@@ -335,23 +335,23 @@
           "memory": {
             "lowerBound": {
               "limitation": "RSS is sampled at setup and operation endpoints; these observations are retained as a lower-bound diagnostic separate from the process high-water RSS.",
-              "maximumObservedBytes": 122576896,
+              "maximumObservedBytes": 129224704,
               "method": "endpoint_rss_lower_bound",
               "observationsBytes": [
-                81883136,
-                92499968,
-                103903232,
-                103903232,
-                112160768,
-                112160768,
-                117862400,
-                117862400,
-                119627776,
-                119824384,
-                122576896
+                84983808,
+                95997952,
+                101109760,
+                101109760,
+                107008000,
+                107008000,
+                114282496,
+                114282496,
+                123129856,
+                123129856,
+                129224704
               ]
             },
-            "peakRssBytes": 122773504,
+            "peakRssBytes": 129814528,
             "peakRssMethod": "process.resourceUsage.maxRSS_kib_to_bytes"
           },
           "operations": {
@@ -379,21 +379,21 @@
       }
     },
     "memory": {
-      "totalBytes": 31945961472
+      "totalBytes": 32214372352
     },
     "os": {
       "arch": "x64",
       "platform": "linux",
-      "release": "7.0.0-43-generic"
+      "release": "7.0.0-48-generic"
     },
     "ripgrep": {
       "distribution": "pinned_package",
       "version": "ripgrep 15.0.0 (rev 3a612f88b8)"
     },
     "runtime": {
-      "node": "v26.12.1",
+      "node": "v26.15.1",
       "npm": "11.17.0",
-      "v8": "14.6.202.34-node.40"
+      "v8": "14.6.202.34-node.59"
     },
     "sqlite": {
       "compileOptions": [
@@ -449,7 +449,7 @@
         "TEMP_STORE=1",
         "THREADSAFE=1"
       ],
-      "version": "3.54.0"
+      "version": "3.54.1"
     }
   },
   "evidenceBindings": [
@@ -461,7 +461,7 @@
     {
       "normalization": "utf8_lf",
       "path": "package-lock.json",
-      "sha256": "f825c9c1050c5dd4462379b223413db20a40f60140cc4324d02f1e7a47bfb4d7"
+      "sha256": "40bfbf4829efc6a0122cc82db3014883929343b1c98ac4a7965e6b7eb7e4052e"
     },
     {
       "normalization": "utf8_lf",
@@ -551,7 +551,7 @@
     {
       "normalization": "utf8_lf",
       "path": "runtime/package.json",
-      "sha256": "a4cfd670759e846b61b7e8930c268eae3be194d595952ed39c5bce263a8bccf1"
+      "sha256": "82db36bf3a4b791e0bdf0085160aa58859d88c4240c50ed3d6b0e28645a234a6"
     }
   ],
   "planDigest": "672538014498283c935efce76c0a5244abd280aadaeb5a03a9d835f041db2ebe",
@@ -1000,11 +1000,11 @@
     }
   ],
   "productionTreeBinding": {
-    "gitObjectId": "4e6e1e09683ad3173cc1e933b6106caa1b45ee7d",
+    "gitObjectId": "f7acb8c475526aa2bc002e2d7a8ad0249b0bf292",
     "objectType": "tree",
     "path": "runtime/src"
   },
   "schemaVersion": 1,
-  "sourceRevision": "076c90c6e4fce5c9e56f3ea37a94048b7e04ee07",
+  "sourceRevision": "75711bd0831108a093bfc3ebb39bc7690736be64",
   "suiteId": "agenc.fnd.algorithm-baseline.v1"
 }
