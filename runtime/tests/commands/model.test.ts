@@ -975,7 +975,8 @@ describe("modelCommand", () => {
 
   it("focuses the first allowed row when the current model is forbidden", () => {
     const configStore = commandConfigStore(TEST_HOME, {
-      availableModels: ["gpt-6.1-terra"],
+      // Only OpenAI lists this id: Copilot retired its own GPT-5.6 Terra.
+      availableModels: ["gpt-5.6-terra"],
     });
     const snapshot = readModelMenuSnapshot(
       mkctx(
@@ -989,7 +990,7 @@ describe("modelCommand", () => {
 
     expect(snapshot.rows[snapshot.activeIndex]).toMatchObject({
       provider: "openai",
-      model: "gpt-6.1-terra",
+      model: "gpt-5.6-terra",
       selectable: true,
     });
     expect(snapshot.providerCounts.grok).toBe(0);

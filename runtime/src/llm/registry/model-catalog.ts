@@ -32,6 +32,7 @@ import { OPENAI_REASONING_MODELS } from "./openai-reasoning-models.js";
 import { OPENROUTER_MODELS, openRouterCatalogEntry } from "./openrouter-models.js";
 import { OPENROUTER_MODEL_IDS } from "./openrouter-model-ids.js";
 import { OPENROUTER_RETIRED_MODEL_CATALOG } from "./openrouter-retired-models.js";
+import { GITHUB_COPILOT_RETIRED_MODEL_CATALOG } from "./github-copilot-models.js";
 import { frozenLazyArray } from "./catalog-array.js";
 import { DEEPSEEK_MODELS, DEEPSEEK_MODEL_ALIASES } from "./deepseek-api.js";
 import { QWEN_FLASH_NEXT_MODEL } from "./qwen-flash-next.js";
@@ -69,6 +70,8 @@ export interface RegisteredModelCatalogEntry {
   readonly isFree?: boolean;
   /** The provider has announced this model's retirement (YYYY-MM-DD). */
   readonly retiresOn?: string;
+  /** The model the provider names to take instead of a retired one. */
+  readonly replacedBy?: string;
   readonly supportsParallelToolCalls: boolean;
   readonly supportsStructuredOutput: boolean;
   readonly supportsStructuredOutputWithTools?: boolean;
@@ -1782,7 +1785,11 @@ export const REGISTERED_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] = 
  * lookup does.
  */
 const RETIREMENT_ONLY_MODEL_CATALOG: readonly RegisteredModelCatalogEntry[] =
-  Object.freeze([...NVIDIA_ENDED_MODEL_CATALOG, ...OPENAI_SHUT_DOWN_SNAPSHOT_CATALOG]);
+  Object.freeze([
+    ...NVIDIA_ENDED_MODEL_CATALOG,
+    ...OPENAI_SHUT_DOWN_SNAPSHOT_CATALOG,
+    ...GITHUB_COPILOT_RETIRED_MODEL_CATALOG,
+  ]);
 
 /**
  * The registered Claude rows, keyed by the canonical id the shared parser

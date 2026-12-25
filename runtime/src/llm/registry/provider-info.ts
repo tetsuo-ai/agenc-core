@@ -13,6 +13,7 @@ import {
   ABLITERATION_BASE_URL_ENV_VARS,
   ABLITERATION_DEFAULT_MODEL,
 } from "./abliteration-models.js";
+import { GITHUB_COPILOT_MODEL_IDS } from "./github-copilot-models.js";
 import { deriveFlatCatalog } from "./model-catalog.js";
 import { OPENAI_DEFAULT_MODEL } from "./openai-reasoning-models.js";
 import { normalizeProviderIdentity } from "../../provider-identity.js";
@@ -22,37 +23,6 @@ export const GEMINI_DEVELOPER_NATIVE_BASE_URL =
   "https://generativelanguage.googleapis.com/v1beta";
 
 export const GITHUB_COPILOT_MODEL_PREFIX = "github:copilot:";
-
-const GITHUB_COPILOT_MODEL_IDS = Object.freeze([
-  "gpt-5-mini",
-  "gpt-5.3-codex",
-  "gpt-5.4",
-  "gpt-5.4-mini",
-  "gpt-5.4-nano",
-  "gpt-5.5",
-  "gpt-5.6-luna",
-  "gpt-5.6-sol",
-  "gpt-5.6-terra",
-  "gpt-6-astra",
-  "gpt-6-sol",
-  "gpt-6-luna",
-  "claude-fable-5",
-  "claude-haiku-4.5",
-  "claude-opus-4.7",
-  "claude-opus-4.8",
-  "claude-opus-5",
-  "claude-opus-5.5",
-  "claude-sonnet-4.6",
-  "claude-sonnet-5",
-  // GitHub deprecated Gemini 3.5 Flash, Gemini 3.6 Flash and Kimi K2.7 Code
-  // across Copilot on 2026-10-02.
-  // https://github.blog/changelog/2026-10-02-selected-models-in-github-copilot-deprecated
-  "gemini-3.7-flash",
-  "mai-code-1.1-flash",
-  "kimi-k3",
-  "grok-4.5",
-  "grok-4.6",
-] as const);
 
 const GITHUB_COPILOT_CATALOG_MODELS = Object.freeze(
   GITHUB_COPILOT_MODEL_IDS.map(

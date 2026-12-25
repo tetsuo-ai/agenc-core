@@ -39,7 +39,7 @@ describe("GPT-6.1 Sol, official docs and live API reviewed 2026-09-29", () => {
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.openai).toBe("gpt-6.2-astra");
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openai[0]).toBe("gpt-6.2-astra");
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openrouter[0]).toBe("x-ai/grok-4.5");
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).not.toContain(`github:copilot:${model}`);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).toContain(`github:copilot:${model}`);
     expect(resolveRegisteredModelCatalogEntry({ provider: "openai", model: `${model}-pro` })).toBeUndefined();
     expect(resolveRegisteredModelCatalogEntry({ provider: "other", model })).toBeUndefined();
   });

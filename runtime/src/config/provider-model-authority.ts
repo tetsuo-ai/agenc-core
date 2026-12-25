@@ -7,7 +7,7 @@ import {
   resolveBuiltInProviderSlug,
   type BuiltInProviderSlug,
 } from "../llm/registry/provider-info.js";
-import { listRegisteredModelCatalogEntries } from "../llm/registry/model-catalog.js";
+import { findBundledModelCatalogEntry, listRegisteredModelCatalogEntries } from "../llm/registry/model-catalog.js";
 import type { AgenCConfig, ProviderModelPair } from "./schema.js";
 import {
   AmbiguousModelError,
@@ -180,6 +180,18 @@ function providerCatalogPair(
   });
 }
 
+/**
+ * A model this provider has retired, under its own id. The pair stays with the
+ * provider even where another one still sells a model of that name (Copilot's
+ * and Anthropic's claude-opus-5), so its owner is told about the retirement
+ * and is never moved to the other provider's key.
+ */
+function providerRetiredPair(provider: ProviderSlug, model: string): ProviderModelPair | undefined {
+  const local = providerLocalModelIdFromCatalog(provider, model);
+  const row = findBundledModelCatalogEntry({ provider, model: local });
+  return row?.retiresOn === undefined ? undefined : Object.freeze({ provider, model: row.model });
+}
+
 function resolveExplicitPair(
   provider: ProviderSlug,
   model: string,
@@ -197,6 +209,8 @@ function resolveExplicitPair(
   )) {
     return Object.freeze({ provider, model });
   }
+  const retiredPair = providerRetiredPair(provider, model);
+  if (retiredPair !== undefined) return retiredPair;
   const providerLocalModel = providerLocalModelIdFromCatalog(provider, model);
   if (providerLocalModel !== model) {
     return Object.freeze({ provider, model: providerLocalModel });
@@ -303,6 +317,8 @@ export function resolveProviderModelInput(
     catalog,
   );
   if (providerPair !== undefined) return providerPair;
+  const retiredPair = providerRetiredPair(fallbackProvider, model);
+  if (retiredPair !== undefined) return retiredPair;
 
   const projectedModel = resolveProviderModelAlias(
     fallbackProvider,

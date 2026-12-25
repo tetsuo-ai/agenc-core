@@ -605,13 +605,25 @@ enterprise prices remain unknown. Sources: [models](https://console.groq.com/doc
 [tools](https://console.groq.com/docs/tool-use/overview), and
 [deprecations](https://console.groq.com/docs/deprecations).
 
-GitHub's catalog includes the [documented Copilot CLI IDs](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
-`gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, and `claude-opus-5.5`, and
-removes models marked retired in the [Copilot model reference](https://docs.github.com/en/copilot/reference/ai-models/supported-models).
-The separate GitHub Models service retired on July 30, 2026. Copilot model
-access depends on the account and plan; no account-specific discovery was
-available during this review. The four added IDs use [Copilot-specific published prices](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing),
-including long-context tiers, without borrowing direct-provider fast or search rates.
+GitHub's catalog is the list of the [Copilot model reference](https://docs.github.com/en/copilot/reference/ai-models/supported-models)
+on December 25, 2026: 29 models from OpenAI, Anthropic, Google, Microsoft,
+Moonshot AI and xAI. The page gives names, not ids; the ids come from
+models.dev. GPT models, `mai-code-2`, `mai-code-2-flash` and `grok-4.7` run on
+Copilot's Responses endpoint, the others on Chat Completions. The separate
+GitHub Models service retired on July 30, 2026. Copilot model access depends on
+the account and plan; no account-specific discovery was available during this
+review. Every model has [Copilot's own price](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing),
+including long-context tiers, without borrowing direct-provider fast or search
+rates. `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna` and `claude-opus-5.5` were read
+from that page, the others from models.dev.
+
+A model Copilot has retired is not offered. A saved setting that names one
+still starts AgenC, and the start, `/model` and any request answer with the
+date and the model to take instead, before anything is sent:
+
+```text
+GitHub Copilot retired 'claude-opus-5' on 2026-11-16. Pick 'claude-opus-5.6' instead.
+```
 
 Bedrock's catalog additionally contains active model cards that explicitly
 advertise Converse and client-side function tools. The exact IDs and source
