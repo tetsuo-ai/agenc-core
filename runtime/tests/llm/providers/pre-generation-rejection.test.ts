@@ -5,7 +5,6 @@ import { ProviderHttpError } from "../../../src/llm/client-session.js";
 import type { LLMProvider } from "../../../src/llm/types.js";
 import { OpenAIProvider } from "../../../src/llm/providers/openai/adapter.js";
 import { AnthropicProvider } from "../../../src/llm/providers/anthropic/adapter.js";
-import { BedrockProvider } from "../../../src/llm/providers/bedrock/index.js";
 import { GeminiProvider } from "../../../src/llm/providers/gemini/index.js";
 import { createGeminiEndpointPlan } from "../../../src/llm/providers/gemini/endpoint-plan.js";
 import { GrokProvider } from "../../../src/llm/providers/grok/adapter.js";
@@ -27,9 +26,6 @@ const providers: { name: string; create: (fetchImpl: typeof fetch) => LLMProvide
   { name: "gemini", create: (fetchImpl) => new GeminiProvider({
     credentialPlan: { kind: "api-key", credential: "gemini-test", source: "factory" },
     endpointPlan: createGeminiEndpointPlan(), model: "gemini-2.5-pro", fetchImpl,
-  }) },
-  { name: "bedrock", create: (fetchImpl) => new BedrockProvider({
-    accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret", model: "amazon.nova-pro-v1:0", fetchImpl,
   }) },
   { name: "ollama", create: (fetchImpl) => new OllamaProvider({ model: "llama3.3", fetchImpl }) },
 ];

@@ -44,6 +44,7 @@ import {
 } from "./config-context.js";
 import { asRecord } from "../utils/record.js";
 import { resolveSessionProviderModelSelection } from "../session/provider-model-selection.js";
+import { removedProviderNotice, removedProviderSlug } from "../provider-identity.js";
 
 export { getConfigFilePath } from "./config-context.js";
 
@@ -172,6 +173,10 @@ async function handleProfileSubcommand(
     };
   }
   const resolvedProfile = resolveProfile(snapshot, name);
+  const removed = removedProviderSlug(resolvedProfile.model_provider);
+  if (removed !== undefined) {
+    return { kind: "error", message: `Profile apply failed: ${removedProviderNotice(removed)}` };
+  }
   const applyDaemonConfig = daemonApplyConfigFn(ctx);
   if (applyDaemonConfig !== null) {
     try {

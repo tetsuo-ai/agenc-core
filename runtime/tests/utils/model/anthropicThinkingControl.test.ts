@@ -115,7 +115,7 @@ describe("anthropicThinkingControl", () => {
     }
   });
 
-  test("lists the verified per-generation effort contract, including Bedrock and dated names", () => {
+  test("lists the verified per-generation effort contract, including platform and dated names", () => {
     const five = ["low", "medium", "high", "xhigh", "max"];
     const four = ["low", "medium", "high", "max"];
     const three = ["low", "medium", "high"];

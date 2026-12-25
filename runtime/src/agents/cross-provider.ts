@@ -4,6 +4,7 @@ import type { AgenCConfig, AgentsConfig } from "../config/schema.js";
 import { buildProviderModelCatalog } from "../config/provider-model-authority.js";
 import { ModelRegistry, modelRegistryEntryToModelInfo } from "../llm/model-registry.js";
 import type { PreparedProviderBinding, ProviderSelection } from "../session/provider-service.js";
+import { RemovedProviderError, removedProviderQualifiedModel, removedProviderSlug } from "../provider-identity.js";
 import { resolveBuiltInProviderInfo, resolveBuiltInProviderSlug } from "../llm/registry/provider-info.js";
 import { assertSupportedCrossProviderAuth, type ChildAuthProfile, type ChildBillingSource } from "../llm/cross-provider-auth.js";
 import { resolveRegisteredModelCatalogEntry } from "../llm/registry/model-catalog.js";
@@ -205,7 +206,7 @@ export async function createChildExecutionPlan(params: {
   }
   let endpoint = resolveBuiltInProviderInfo(destination.provider)?.baseURL ?? "";
   let authProfile: ChildAuthProfile = destination.provider === "ollama" || destination.provider === "lmstudio"
-    ? "local" : destination.provider === "amazon-bedrock" ? "aws_sigv4" : "api_key";
+    ? "local" : "api_key";
   let billingSource: ChildBillingSource = authProfile === "local" ? "local" : "byok";
   if (crossProvider && typeof session.providerService?.previewChildDestination === "function") {
     // Disclose from local configuration; authenticated discovery follows consent.
@@ -559,6 +560,9 @@ export async function resolveChildSelection(
   let provider: string | undefined = requestedProvider === undefined
     ? undefined
     : resolveBuiltInProviderSlug(requestedProvider);
+  const removed = removedProviderSlug(requestedProvider) ??
+    removedProviderQualifiedModel(requestedModel)?.provider;
+  if (removed !== undefined) throw new RemovedProviderError(removed);
   if (requestedProvider !== undefined && provider === undefined) {
     throw new Error(`Unknown provider \`${requestedProvider}\` for spawn_agent. Use a built-in provider name.`);
   }

@@ -368,69 +368,6 @@ describe("provider command access", () => {
     });
   });
 
-  test("blocks partial Bedrock credentials and accepts a complete SigV4 pair", async () => {
-    const home = await createHome("bedrock-home");
-    const { access } = await loadModules();
-    const accessKey = "bedrock-access-key";
-    const secretKey = "bedrock-secret-key";
-
-    const config = { auth: { managedKeys: { enabled: true } } };
-    const partialOverlay = access.createProviderCommandAccessOverlay(
-      commandContext(
-        stubSession({
-          configStore: commandConfigStore(home, config),
-          environment: Object.freeze({ AWS_ACCESS_KEY_ID: accessKey }),
-        }),
-      ),
-    );
-    const partial = partialOverlay.inspect({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
-    });
-    expect(partial).toMatchObject({
-      effect: "blocked",
-      route: "unavailable",
-      directCredential: {
-        status: "missing",
-        missingLabel:
-          "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      },
-      rejection: {
-        code: "credential-required",
-        missingLabel:
-          "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      },
-    });
-    expectRedactedSnapshot(partial, [accessKey]);
-
-    const completeOverlay = access.createProviderCommandAccessOverlay(
-      commandContext(
-        stubSession({
-          configStore: commandConfigStore(home, config),
-          environment: Object.freeze({
-            AWS_ACCESS_KEY_ID: accessKey,
-            AWS_SECRET_ACCESS_KEY: secretKey,
-          }),
-        }),
-      ),
-    );
-    const complete = completeOverlay.inspect({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
-    });
-    expect(complete).toMatchObject({
-      effect: "switch",
-      route: "direct",
-      directCredential: {
-        status: "ready",
-        mode: "aws-sigv4",
-        source: "environment",
-      },
-    });
-    expect(complete.rejection).toBeUndefined();
-    expectRedactedSnapshot(complete, [accessKey, secretKey]);
-  });
-
   test("defers absent credentials but blocks incomplete credentials when managed keys are disabled", async () => {
     const home = await createHome("missing-direct-home");
     const { access } = await loadModules();
@@ -458,13 +395,6 @@ describe("provider command access", () => {
     });
 
     const selections = [
-      {
-        provider: "amazon-bedrock" as const,
-        model: "amazon.nova-pro-v1:0",
-        environment: Object.freeze({ AWS_ACCESS_KEY_ID: "partial-access" }),
-        missingLabel:
-          "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      },
       {
         provider: "gemini" as const,
         model: "gemini-2.5-pro",

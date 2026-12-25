@@ -73,21 +73,6 @@ describe("reasoning effort across a model switch", () => {
     expect(reasoningEffortForModel({ ...effort, config })).toEqual(dropped("high"));
   });
 
-  test("a Bedrock profile is judged as the Claude model a configured override maps it to", () => {
-    const profile =
-      "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/a1b2c3d4e5f6";
-    const effort = (config: unknown) =>
-      reasoningEffortForModel({
-        provider: "amazon-bedrock",
-        model: profile,
-        reasoningEffort: "max",
-        config: config as AgenCConfig,
-      });
-    expect(effort({ modelOverrides: { "claude-opus-5-5": profile } })).toEqual(kept("max"));
-    // Unmapped, the profile names no model and cannot take the effort.
-    expect(effort({})).toEqual(dropped("max"));
-  });
-
   test("clears a level on purpose, and a later level ends the cleared state", () => {
     const configuration = {
       cwd: "/repo",

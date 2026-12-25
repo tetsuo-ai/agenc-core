@@ -229,20 +229,12 @@ function entryLabel(entry: Exclude<ModelEntry, { kind: "model" }>, row: Provider
 
 /** What to tell a person about a provider they cannot connect from here. */
 function infoLines(row: ProvidersHubRow): readonly string[] {
-  switch (row.access) {
-    case "local":
-      return [
+  return row.access === "local"
+    ? [
         `${row.name} runs on this computer and is not answering.`,
         `Start ${row.name}, then press Enter to check again.`,
-      ];
-    case "environment":
-      return [
-        `${row.name} signs in with your AWS credentials.`,
-        `Set ${row.envLabel ?? "the AWS credential variables"} before starting AgenC.`,
-      ];
-    default:
-      return [row.status];
-  }
+      ]
+    : [row.status];
 }
 
 /** "type to search", or what is typed with a cursor after it, over the model column. */
@@ -532,8 +524,8 @@ export function ProvidersHubView({
   onDone,
 }: {
   readonly initial: ProvidersHubSnapshot;
-  /** Open on this provider's models, as `/model` does. */
-  readonly initialProvider?: ProviderSlug;
+  /** Open on this provider's models, as `/model` does. One AgenC no longer has opens the whole list. */
+  readonly initialProvider?: ProvidersHubSnapshot["currentProvider"];
   readonly services: ProvidersHubServices;
   readonly onDone: () => void;
 }): React.ReactNode {
@@ -1042,7 +1034,7 @@ export function ProvidersHubView({
       activeIndex={listIndex}
       activeRowColor={ACTIVE_ROW_COLOR}
       detail={highlighted ? <ThemedText color="text2" wrap="wrap">
-        {highlighted.access === "local" || highlighted.access === "environment"
+        {highlighted.access === "local"
           ? highlighted.connection === "current" || highlighted.connection === "connected"
             ? `${highlighted.name}: choose a model to answer in this conversation.`
             : infoLines(highlighted).join(" ")

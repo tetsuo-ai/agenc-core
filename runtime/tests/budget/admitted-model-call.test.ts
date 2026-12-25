@@ -1287,8 +1287,8 @@ describe("providerLocalModelSlug", () => {
       "qwen3-coder:30b",
     );
     expect(
-      providerLocalModelSlug("amazon.nova-pro-v1:0", "amazon-bedrock"),
-    ).toBe("amazon.nova-pro-v1:0");
+      providerLocalModelSlug("deepseek-v4-pro:0813", "ollama-cloud"),
+    ).toBe("deepseek-v4-pro:0813");
     expect(providerLocalModelSlug("grok-4.5", "grok")).toBe("grok-4.5");
     expect(providerLocalModelSlug("ollama:", "ollama")).toBe("ollama:");
   });

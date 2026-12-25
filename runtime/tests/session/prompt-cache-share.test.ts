@@ -52,11 +52,11 @@ describe("prompt cache share", () => {
       cacheCreationInputTokens: 500, completionTokens: 200, totalTokens: 9710,
     });
     expect(promptCacheSharePercent(tally(anthropic))).toBe(95);
-    // Bedrock's total may leave cache tokens out; the input stays 9,510.
-    const bedrock = call("amazon-bedrock", 10, 9000, {
+    // A total that leaves the cache tokens out: the input stays 9,510.
+    const short = call("anthropic", 10, 9000, {
       cacheCreationInputTokens: 500, completionTokens: 200, totalTokens: 210,
     });
-    expect(promptCacheSharePercent(tally(bedrock))).toBe(95);
+    expect(promptCacheSharePercent(tally(short))).toBe(95);
   });
 
   test("rounds to a whole percent and shows 100 only for a full hit", () => {

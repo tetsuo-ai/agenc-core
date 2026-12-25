@@ -12,9 +12,6 @@ import type {
 } from "../../types.js";
 import { sseResponse } from "../openai-compatible-test-helpers.js";
 
-export const BEDROCK_EVENTSTREAM_CONTENT_TYPE =
-  "application/vnd.amazon.eventstream";
-
 export const PARTIAL_TEXT_CHUNK = {
   content: "partial",
   done: false,
@@ -88,17 +85,6 @@ export type StreamTerminalSuite = {
   })[];
 };
 
-export function concatBytes(...chunks: readonly Uint8Array[]): Uint8Array {
-  const size = chunks.reduce((total, chunk) => total + chunk.length, 0);
-  const out = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
 export function resolvedFetch(response: Response): typeof fetch {
   return vi.fn<typeof fetch>().mockResolvedValue(response);
 }
@@ -140,77 +126,6 @@ export function abortableSseResponse(firstChunk: string): typeof fetch {
   return abortableByteResponse(
     new TextEncoder().encode(firstChunk),
     "text/event-stream",
-  );
-}
-
-export function eventStreamFrameFromBytes(payload: Uint8Array): Uint8Array {
-  const totalLength = 16 + payload.length;
-  const frame = new Uint8Array(totalLength);
-  const view = new DataView(frame.buffer);
-  view.setUint32(0, totalLength, false);
-  view.setUint32(4, 0, false);
-  view.setUint32(8, 0, false);
-  frame.set(payload, 12);
-  view.setUint32(totalLength - 4, 0, false);
-  return frame;
-}
-
-export function eventStreamFrame(payload: Record<string, unknown>): Uint8Array {
-  return eventStreamFrameFromBytes(
-    new TextEncoder().encode(JSON.stringify(payload)),
-  );
-}
-
-export function eventStreamBytesResponse(
-  bytes: Uint8Array,
-  status = 200,
-): Response {
-  return new Response(bytes, {
-    status,
-    headers: { "content-type": BEDROCK_EVENTSTREAM_CONTENT_TYPE },
-  });
-}
-
-export function eventStreamResponse(
-  events: readonly Record<string, unknown>[],
-  status = 200,
-): Response {
-  return eventStreamBytesResponse(
-    concatBytes(...events.map(eventStreamFrame)),
-    status,
-  );
-}
-
-export function eventStreamFetch(
-  events: readonly Record<string, unknown>[],
-): typeof fetch {
-  return resolvedFetch(eventStreamResponse(events));
-}
-
-export function abortableEventStreamResponse(
-  events: readonly Record<string, unknown>[],
-): typeof fetch {
-  return abortableByteResponse(
-    concatBytes(...events.map(eventStreamFrame)),
-    BEDROCK_EVENTSTREAM_CONTENT_TYPE,
-  );
-}
-
-export function bedrockTextDelta(text: string): Record<string, unknown> {
-  return {
-    contentBlockDelta: {
-      contentBlockIndex: 0,
-      delta: { text },
-    },
-  };
-}
-
-export function eventStreamFetchAfterFrame(
-  frame: Uint8Array,
-  trailer: Uint8Array,
-): typeof fetch {
-  return resolvedFetch(
-    eventStreamBytesResponse(concatBytes(frame, trailer)),
   );
 }
 

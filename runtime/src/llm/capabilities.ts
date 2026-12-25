@@ -614,22 +614,6 @@ const PROVIDER_CAPABILITIES: Readonly<Record<string, ProviderCapabilityDefinitio
   "nvidia-nim": HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
   minimax: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
   github: HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
-  "amazon-bedrock": {
-    supportsToolUse: true,
-    supportsPromptCaching: false,
-    supportsContextEdits: false,
-    supportsImageInput: false,
-    supportsAudioInput: false,
-    supportsAudioOutput: false,
-    supportsStructuredOutput: false,
-    supportsStructuredOutputWithTools: false,
-    supportsProviderNativeWebSearch: false,
-    supportsExtendedThinking: false,
-    acceptsImageHistory: false,
-    acceptsAudioHistory: false,
-    acceptsThinkingHistory: false,
-    acceptsReasoningEffort: false,
-  },
   lmstudio: {
     // LM Studio is model-dependent, so use the same local-model heuristic as
     // Ollama instead of claiming universal multimodal support.
@@ -748,9 +732,6 @@ export type ImageInputSupport = "supported" | "unsupported" | "unknown";
 /** Per-model rules that are name heuristics, not documentation. */
 const HEURISTIC_IMAGE_INPUT_PROVIDERS = new Set(["ollama", "lmstudio"]);
 
-/** Adapters that serialize text only, so no model behind them sees an image. */
-const TEXT_ONLY_ADAPTER_PROVIDERS = new Set(["amazon-bedrock"]);
-
 export function resolveImageInputSupport(input: {
   readonly provider: string | undefined;
   readonly model: string | undefined;
@@ -767,7 +748,6 @@ export function resolveImageInputSupport(input: {
   }
   const model = input.model?.trim() ?? "";
   if (provider.length === 0 || model.length === 0) return "unknown";
-  if (TEXT_ONLY_ADAPTER_PROVIDERS.has(provider)) return "unsupported";
   // A catalog row is documented knowledge of this model.
   const hints = resolveModelCapabilityHints({ provider, model });
   if (hints?.supportsImageInput !== undefined) {

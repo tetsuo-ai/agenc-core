@@ -27,14 +27,13 @@ import { openRouterMenuCatalog } from "./openrouter-menu-models.js";
 
 import type { Session } from "../session/session.js";
 import { readProviderConfig } from "../config/resolve-provider.js";
-import type { ProviderSlug } from "../config/provider-model-authority.js";
+import { resolveProviderSlugOrThrow, type ProviderSlug } from "../config/provider-model-authority.js";
 import { listRegisteredModelCatalogEntries } from "../llm/registry/model-catalog.js";
 import {
   BUILT_IN_PROVIDER_MODEL_CATALOG,
   providerLocalModelIdFromCatalog,
 } from "../llm/registry/provider-info.js";
 import { resolveProviderCapabilityEntry } from "../llm/capabilities.js";
-import { resolveBedrockModelIdentity } from "../utils/model/claudeModelId.js";
 import {
   analyzeSessionHistoryRequirements,
   validateHistoryCompatibility,
@@ -104,11 +103,7 @@ export function checkModelHistoryCompat(
       : undefined;
   const caps = resolveProviderCapabilityEntry({
     provider,
-    // A Bedrock profile id that names no model is checked as the Claude
-    // model a configured override maps it to, as the Converse adapter reads it.
-    model: provider.trim().toLowerCase() === "amazon-bedrock"
-      ? resolveBedrockModelIdentity(targetModel, config?.modelOverrides)
-      : targetModel,
+    model: targetModel,
     overrides,
   });
   const requirements = analyzeSessionHistoryRequirements(snapshot);
@@ -302,7 +297,7 @@ function resolveCommandSelection(
     );
     return {
       ok: true,
-      provider: resolved.provider,
+      provider: resolveProviderSlugOrThrow(resolved.provider),
       model: resolved.model,
       providerChanged: resolved.providerChanged,
     };

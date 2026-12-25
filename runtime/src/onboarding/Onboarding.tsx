@@ -37,7 +37,6 @@ import {
 } from "../llm/registry/provider-info.js";
 import {
   canonicalProviderApiKeyEnvVar,
-  missingProviderCredentialEnvironmentLabel,
   resolveProviderApiKeyEnvironment,
   type ProviderCredentialProvenance,
 } from "../llm/registry/provider-ingress.js";
@@ -95,6 +94,7 @@ import {
 } from "./useApiKeyVerification.js";
 
 import { captureSecureStorageIngress } from "../utils/secureStorage/home.js";
+import { removedProviderSlug } from "../provider-identity.js";
 
 export type FirstRunOnboardingStepId =
   | "theme"
@@ -399,10 +399,10 @@ export function createInitialFirstRunOnboardingState(
   >,
 ): FirstRunOnboardingState {
   const provider = initialProvider(context);
-  const configuredProvider =
-    resolveBuiltInProviderSlug(context.config.model_provider) ?? provider;
+  // A model saved beside a provider AgenC no longer has is not this one's.
   const model =
-    configuredProvider === provider && context.config.model !== undefined
+    removedProviderSlug(context.config.model_provider) === undefined &&
+      context.config.model !== undefined
       ? context.config.model
       : providerDefaultModel(provider, context);
   return {
@@ -487,15 +487,8 @@ function providerSetupStatus(
   home: HomeContext | undefined,
 ): { readonly status: string; readonly connected: boolean } {
   const env = context.env ?? process.env;
-  switch (providerOnboardingInfo(provider).access) {
-    case "local":
-      return { status: "not running", connected: false };
-    case "environment":
-      return missingProviderCredentialEnvironmentLabel(provider, env) === undefined
-        ? { status: "AWS credentials set", connected: true }
-        : { status: "needs AWS credentials", connected: false };
-    default:
-      break;
+  if (providerOnboardingInfo(provider).access === "local") {
+    return { status: "not running", connected: false };
   }
   if (home !== undefined && isSignInProvider(provider)) {
     const account = readOrDefault(() => signedInAccount(home, provider), null);
@@ -606,9 +599,9 @@ type ModelAccessOptionId = "key" | "sign-in" | "later";
 
 /**
  * What the model-access menu lists for a provider. The key option is the
- * provider's own credential (an API key, a local runtime, AWS credentials);
- * a hosted-only provider has none. The account sign-in (ChatGPT, X / xAI)
- * only applies to OpenAI and Grok.
+ * provider's own credential (an API key, a local runtime); a hosted-only
+ * provider has none. The account sign-in (ChatGPT, X / xAI) only applies to
+ * OpenAI and Grok.
  */
 function modelAccessOptionIds(
   provider: BuiltInProviderSlug,
@@ -1587,50 +1580,6 @@ export async function checkOnboardingProviderConnection(
     };
   }
 
-  if (onboarding.access === "environment") {
-    if (
-      authority.credential.status !== "ready" &&
-      authority.credential.status !== "missing"
-    ) {
-      return {
-        provider,
-        model,
-        status: "credentials-required",
-        ok: false,
-        detail: "Provider credential metadata is unavailable.",
-        ...(credentialLabel !== undefined ? { credentialLabel } : {}),
-        baseURL,
-      };
-    }
-    if (authority.credential.status === "missing") {
-      return {
-        provider,
-        model,
-        status: "credentials-required",
-        ok: false,
-        detail: `Set ${authority.credential.missingLabel} before the first model turn.`,
-        ...(credentialLabel !== undefined ? { credentialLabel } : {}),
-        ...(credentialProvenance !== undefined
-          ? { credentialProvenance }
-          : {}),
-        baseURL,
-      };
-    }
-    return {
-      provider,
-      model,
-      status: "ready",
-      ok: true,
-      detail:
-        "Required AWS SigV4 credential fields are present. AgenC will verify them on the first signed Bedrock request.",
-      ...(credentialLabel !== undefined ? { credentialLabel } : {}),
-      ...(credentialProvenance !== undefined
-        ? { credentialProvenance }
-        : {}),
-      baseURL,
-    };
-  }
-
   if (provider === "gemini") {
     const credentialPlan = geminiRuntime!.credentialPlan;
     if (credentialPlan.kind === "none") {
@@ -1941,8 +1890,8 @@ export async function submitFirstRunOnboardingInput(
         }
         if (isApiKeyEntryCommand(command)) {
           // Check what is already configured first: a key in the environment
-          // or in secure storage, a local runtime, a forced Gemini plan, AWS
-          // credentials. Only a missing pasteable key opens the paste field.
+          // or in secure storage, a local runtime, a forced Gemini plan. Only
+          // a missing pasteable key opens the paste field.
           const connection = await checkOnboardingProviderConnection(
             context,
             state.selectedProvider,
@@ -2013,21 +1962,6 @@ export async function submitFirstRunOnboardingInput(
               "model-access",
               "ready",
             ),
-            completed: false,
-          };
-        }
-        if (
-          providerOnboardingInfo(state.selectedProvider).access ===
-            "environment"
-        ) {
-          return {
-            state: {
-              ...state,
-              modelAccessInput: "menu",
-              authPrompt: null,
-              error:
-                `Amazon Bedrock uses AWS SigV4 credentials. Set ${providerCredentialEnvironmentLabel(state.selectedProvider) ?? "the required AWS credential fields"}; pasted one-field API keys cannot configure it.`,
-            },
             completed: false,
           };
         }
@@ -2486,22 +2420,12 @@ function keyOptionEntry(
 ): { readonly label: string; readonly note: string } {
   const provider = state.selectedProvider;
   const env = onboardingEnvironment(context);
-  const access = providerOnboardingInfo(provider).access;
-  if (access === "local") {
+  if (providerOnboardingInfo(provider).access === "local") {
     // The question above already names the provider; keep the label short
     // so the notes column stays readable.
     return {
       label: "This machine",
       note: "no key needed, check it is running",
-    };
-  }
-  if (access === "environment") {
-    const missing = missingProviderCredentialEnvironmentLabel(provider, env);
-    return {
-      label: "AWS credentials",
-      note: missing === undefined
-        ? "set in your environment, check them now"
-        : `set ${missing} first`,
     };
   }
   if (provider === "gemini") {
@@ -2571,9 +2495,6 @@ function modelAccessSuccessText(connection: ProviderConnectionCheck): string {
     return `Signed in to ${SIGN_IN_NAMES[provenance.provider]} as ${provenance.account}.`;
   }
   if (provenance?.kind === "environment") {
-    if (provenance.fields.some((field) => field.role === "accessKeyId")) {
-      return "AWS credentials are set. AgenC checks them on the first request.";
-    }
     return `${connection.provider} answered. ${credentialName(connection)} works.`;
   }
   if (connection.status === "ready" && providerAccessKind(connection.provider) === "local") {

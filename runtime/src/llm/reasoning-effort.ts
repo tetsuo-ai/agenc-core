@@ -16,7 +16,6 @@ import { anthropicEffortLevels } from "../utils/model/anthropicThinkingControl.j
 import { normalizeProviderIdentity } from "../provider-identity.js";
 import { gatewayFamilyDefaultEffort } from "./model-family.js";
 import {
-  bedrockConverseEffortLevels,
   resolveRegisteredModelCatalogEntry,
 } from "./registry/model-catalog.js";
 import type { ReasoningEffort } from "../session/turn-context.js";
@@ -220,15 +219,6 @@ export function resolveReasoningEffort(input: {
     const current = resolveNvidiaCurrentModel(model);
     reasoningEffortAllowedValues = current ? (current.efforts.length ? new Set(current.efforts) : undefined) : nimReasoningEffortValues(model);
     acceptsReasoningEffort = (reasoningEffortAllowedValues?.size ?? 0) > 0;
-  } else if (
-    slug === "amazon-bedrock" &&
-    model !== undefined &&
-    bedrockConverseEffortLevels(model).length > 0
-  ) {
-    // The Converse adapter sends effort only for models with a registered
-    // Bedrock contract that has levels, so only those offer levels here.
-    reasoningEffortAllowedValues = new Set(bedrockConverseEffortLevels(model));
-    acceptsReasoningEffort = true;
   }
 
   const entry = resolveRegisteredModelCatalogEntry(input);

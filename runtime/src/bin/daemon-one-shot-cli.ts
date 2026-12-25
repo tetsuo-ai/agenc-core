@@ -31,6 +31,7 @@ import { createStartupSandboxBypassNoticeWriter, resolveStartupSandboxBypass, wr
 import { installAgenCShutdownSignalHandlers } from "../lifecycle/signal-handlers.js";
 import { registerProcessOutputErrorHandlers } from "../utils/process.js";
 import { isRecord } from "../utils/record.js";
+import { removedProviderNotice, removedProviderSlug } from "../provider-identity.js";
 import { AGENC_DAEMON_PID_MAX_BYTES, resolveAgenCDaemonPidPath } from "../app-server/daemon-discovery.js";
 
 const DEFAULT_ONE_SHOT_DEPS: AgenCDaemonCliDeps = {
@@ -1852,6 +1853,13 @@ export async function oneShotCLI(
       ...(startupCliFlags.model !== undefined ? { explicitModel: startupCliFlags.model } : {}),
       ...(profileName !== undefined ? { profileName } : {}),
     });
+    // A continued session keeps its own provider unless one is named here.
+    const removedProvider = removedProviderSlug(startup.provider);
+    if (removedProvider !== undefined && (continueSession === undefined ||
+        startupCliFlags.provider !== undefined || startupCliFlags.model !== undefined)) {
+      io.stderr.write(`agenc: ${removedProviderNotice(removedProvider)}\n`);
+      return 1;
+    }
     const resolvedStartupImages =
       startupImages.length > 0
         ? startupImages

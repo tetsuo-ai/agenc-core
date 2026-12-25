@@ -5,9 +5,9 @@
  * Shape differences:
  *   - AgenC keeps deterministic local estimators in `llm/token-estimation.ts`
  *     and layers provider API counting here.
- *   - Provider clients, Bedrock SDK loading, and optional VCR-style caching are
- *     injected so this service does not read API keys or import optional cloud
- *     SDKs until a caller explicitly chooses that path.
+ *   - Provider clients and optional VCR-style caching are injected so this
+ *     service does not read API keys or import an SDK until a caller
+ *     explicitly chooses that path.
  */
 
 import type {
@@ -59,7 +59,7 @@ export type {
   TokenizerProviderHint,
 } from "../llm/token-estimation.js";
 
-export type TokenCountProvider = "anthropic" | "bedrock" | "vertex";
+export type TokenCountProvider = "anthropic" | "vertex";
 
 type AnthropicCountTokensClient = {
   readonly beta: {
@@ -80,17 +80,6 @@ type AnthropicCountTokensClient = {
   };
 };
 
-type BedrockRuntimeClient = {
-  readonly send: (
-    command: unknown,
-  ) => Promise<{ readonly inputTokens?: number | null }>;
-};
-
-type BedrockRuntimeModule = {
-  readonly BedrockRuntimeClient?: new (config: Record<string, unknown>) => BedrockRuntimeClient;
-  readonly CountTokensCommand: new (input: Record<string, unknown>) => unknown;
-};
-
 export type TokenCountCacheWrapper = <T>(
   messages: readonly BetaMessageParam[],
   tools: readonly BetaToolUnion[],
@@ -108,13 +97,6 @@ export interface CountMessagesTokensOptions {
   readonly createAnthropicClient?: (
     options: CountMessagesTokensOptions,
   ) => AnthropicCountTokensClient | Promise<AnthropicCountTokensClient>;
-  readonly bedrockClient?: BedrockRuntimeClient;
-  readonly bedrockRegion?: string;
-  readonly bedrockEndpoint?: string;
-  readonly loadBedrockRuntimeModule?: () => Promise<BedrockRuntimeModule>;
-  readonly resolveInferenceProfileBackingModel?: (
-    profileId: string,
-  ) => Promise<string | null>;
   readonly withTokenCountCache?: TokenCountCacheWrapper;
   readonly logError?: (error: unknown) => void;
 }
@@ -124,7 +106,6 @@ export interface CountTokensViaSmallModelOptions extends CountMessagesTokensOpti
 }
 
 const TOKEN_COUNT_THINKING_BUDGET = 1024;
-const TOKEN_COUNT_MAX_TOKENS = 2048;
 const TOKEN_COUNT_SMALL_MODEL =
   "claude-haiku-4-5"; // branding-scan: allow documented Anthropic API model identifier
 
@@ -147,10 +128,6 @@ const defaultCacheWrapper: TokenCountCacheWrapper = async (
 
 const compatibilityObjectIds = new WeakMap<object, number>();
 let nextCompatibilityObjectId = 1;
-
-function compatibilityProviderName(provider: TokenCountProvider): string {
-  return provider === "bedrock" ? "amazon-bedrock" : provider;
-}
 
 function compatibilityObjectIdentity(value: object | undefined): string {
   if (value === undefined) return "default";
@@ -176,9 +153,7 @@ function compatibilityCountCapability({
 }): ProviderTokenCountCapability {
   const clientIdentity = compatibilityObjectIdentity(
     options.anthropicClient ??
-      options.bedrockClient ??
-      options.createAnthropicClient ??
-      options.loadBedrockRuntimeModule,
+      options.createAnthropicClient,
   );
   return {
     capabilityVersion: `legacy-${provider}-complete-count-v1`,
@@ -188,8 +163,6 @@ function compatibilityCountCapability({
       model,
       betas: options.betas ?? [],
       baseURL: options.baseURL ?? null,
-      bedrockEndpoint: options.bedrockEndpoint ?? null,
-      bedrockRegion: options.bedrockRegion ?? null,
       clientIdentity,
       credentialRevision: createTokenAccountingConfigurationRevision(
         options.apiKey ?? "",
@@ -197,31 +170,21 @@ function compatibilityCountCapability({
     }),
     countTokens: async () => {
       const containsThinking = hasThinkingBlocks(messages);
-      const inputTokens =
-        provider === "bedrock"
-          ? await countTokensWithBedrock({
-              model,
-              messages,
-              tools,
-              betas: options.betas ?? [],
-              containsThinking,
-              options,
-            })
-          : await countTokensWithAnthropicCompatibility({
-              provider,
-              model,
-              messages,
-              tools,
-              containsThinking,
-              options,
-            });
+      const inputTokens = await countTokensWithAnthropicCompatibility({
+        provider,
+        model,
+        messages,
+        tools,
+        containsThinking,
+        options,
+      });
       if (inputTokens === null) {
         throw new Error(`${provider} token-count capability unavailable`);
       }
       return {
         inputTokens,
         complete: true,
-        confidence: provider === "bedrock" ? "exact" : "high",
+        confidence: "high",
         countedComponents: ["messages", "tools", "provider_framing"],
       };
     },
@@ -236,7 +199,7 @@ async function countTokensWithAnthropicCompatibility({
   containsThinking,
   options,
 }: {
-  readonly provider: "anthropic" | "vertex";
+  readonly provider: TokenCountProvider;
   readonly model: string;
   readonly messages: readonly BetaMessageParam[];
   readonly tools: readonly BetaToolUnion[];
@@ -327,12 +290,11 @@ export async function countMessagesTokensWithAPI(
     const provider = options.provider ?? "anthropic";
     const model = options.model ?? BUILT_IN_PROVIDER_DEFAULT_MODELS.anthropic;
     const request = createTokenAccountingRequest({
-      provider: compatibilityProviderName(provider),
+      provider,
       model,
       messages: toAccountingMessages(messages),
       options: { tools: toAccountingTools(tools) },
-      endpointIdentity:
-        provider === "bedrock" ? options.bedrockEndpoint : options.baseURL,
+      endpointIdentity: options.baseURL,
       reservedOutputTokens: 0,
     });
     const capability = compatibilityCountCapability({
@@ -514,29 +476,6 @@ export function isToolReferenceBlock(value: unknown): boolean {
   return isRecord(value) && value.type === "tool_reference";
 }
 
-export function isBedrockFoundationModel(modelId: string): boolean {
-  return extractBedrockModelIdFromArn(modelId).startsWith("anthropic.");
-}
-
-export function extractBedrockModelIdFromArn(modelId: string): string {
-  if (!modelId.startsWith("arn:")) {
-    return modelId;
-  }
-  const lastSlashIndex = modelId.lastIndexOf("/");
-  return lastSlashIndex >= 0 ? modelId.slice(lastSlashIndex + 1) : modelId;
-}
-
-export async function resolveBedrockCountModelId(
-  model: string,
-  options: Pick<CountMessagesTokensOptions, "resolveInferenceProfileBackingModel"> = {},
-): Promise<string | null> {
-  const modelId = extractBedrockModelIdFromArn(model);
-  if (isBedrockFoundationModel(modelId)) {
-    return modelId;
-  }
-  return options.resolveInferenceProfileBackingModel?.(modelId) ?? null;
-}
-
 export function resolveFallbackTokenCountModel(
   options: CountTokensViaSmallModelOptions,
   containsThinking: boolean,
@@ -544,77 +483,10 @@ export function resolveFallbackTokenCountModel(
   if (options.fallbackModel) {
     return options.fallbackModel;
   }
-  if (
-    containsThinking &&
-    (options.provider === "bedrock" || options.provider === "vertex")
-  ) {
+  if (containsThinking && options.provider === "vertex") {
     return options.model ?? BUILT_IN_PROVIDER_DEFAULT_MODELS.anthropic;
   }
   return TOKEN_COUNT_SMALL_MODEL;
-}
-
-async function countTokensWithBedrock({
-  model,
-  messages,
-  tools,
-  betas,
-  containsThinking,
-  options,
-}: {
-  readonly model: string;
-  readonly messages: readonly BetaMessageParam[];
-  readonly tools: readonly BetaToolUnion[];
-  readonly betas: readonly string[];
-  readonly containsThinking: boolean;
-  readonly options: CountMessagesTokensOptions;
-}): Promise<number | null> {
-  try {
-    const module = await loadBedrockRuntimeModule(options);
-    if (!module) {
-      return null;
-    }
-    const client = await resolveBedrockRuntimeClient(options, module);
-    if (!client) {
-      return null;
-    }
-    const modelId = await resolveBedrockCountModelId(model, options);
-    if (!modelId) {
-      return null;
-    }
-
-    const requestBody = {
-      anthropic_version: "bedrock-2023-05-31",
-      messages:
-        messages.length > 0 ? messages : [{ role: "user", content: "foo" }],
-      max_tokens: containsThinking ? TOKEN_COUNT_MAX_TOKENS : 1,
-      ...(tools.length > 0 ? { tools } : {}),
-      ...(betas.length > 0 ? { anthropic_beta: betas } : {}),
-      ...(containsThinking
-        ? {
-          thinking: {
-            type: "enabled",
-            budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
-          },
-        }
-        : {}),
-    };
-
-    const command = new module.CountTokensCommand({
-      modelId,
-      input: {
-        invokeModel: {
-          body: new TextEncoder().encode(JSON.stringify(requestBody)),
-        },
-      },
-    });
-    const response = await client.send(command);
-    return typeof response.inputTokens === "number"
-      ? response.inputTokens
-      : null;
-  } catch (error) {
-    options.logError?.(error);
-    return null;
-  }
 }
 
 async function resolveAnthropicClient(
@@ -636,43 +508,4 @@ async function resolveAnthropicClient(
     maxRetries: 1,
     timeout: options.timeoutMs,
   }) as unknown as AnthropicCountTokensClient;
-}
-
-async function resolveBedrockRuntimeClient(
-  options: CountMessagesTokensOptions,
-  module?: BedrockRuntimeModule,
-): Promise<BedrockRuntimeClient | null> {
-  if (options.bedrockClient) {
-    return options.bedrockClient;
-  }
-  const resolvedModule = module ?? await loadBedrockRuntimeModule(options);
-  const ClientCtor = resolvedModule?.BedrockRuntimeClient;
-  if (!ClientCtor) {
-    return null;
-  }
-  return new ClientCtor({
-    ...(options.bedrockRegion ? { region: options.bedrockRegion } : {}),
-    ...(options.bedrockEndpoint ? { endpoint: options.bedrockEndpoint } : {}),
-  });
-}
-
-async function loadBedrockRuntimeModule(
-  options: CountMessagesTokensOptions,
-): Promise<BedrockRuntimeModule | null> {
-  if (options.loadBedrockRuntimeModule) {
-    return options.loadBedrockRuntimeModule();
-  }
-  try {
-    // Literal specifier so esbuild discovers @aws-sdk/client-bedrock-runtime
-    // as an external dep at bundle time. The previous indirection
-    // through importOptionalRuntimeModule(specifier) defeated static
-    // discovery because the parameter type was string; esbuild could not
-    // see what was being imported.
-    return (await import(
-      "@aws-sdk/client-bedrock-runtime"
-    )) as unknown as BedrockRuntimeModule;
-  } catch (error) {
-    options.logError?.(error);
-    return null;
-  }
 }

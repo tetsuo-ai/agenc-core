@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JWT } from "google-auth-library";
 import { AnthropicProvider } from "./providers/anthropic/adapter.js";
-import { BedrockProvider } from "./providers/bedrock/index.js";
 import { DeepSeekProvider } from "./providers/deepseek/index.js";
 import {
   GeminiProvider,
@@ -393,10 +392,6 @@ describe("createProvider", () => {
         NVIDIA_BASE_URL: undefined,
         MINIMAX_BASE_URL: undefined,
         GITHUB_BASE_URL: undefined,
-        AWS_BEDROCK_BASE_URL: undefined,
-        AWS_BEDROCK_REGION: undefined,
-        AWS_REGION: undefined,
-        AWS_DEFAULT_REGION: undefined,
         XAI_API_KEY: undefined,
         GROK_API_KEY: undefined,
         AGENC_XAI_API_KEY: undefined,
@@ -416,12 +411,6 @@ describe("createProvider", () => {
         MINIMAX_API_KEY: undefined,
         GITHUB_TOKEN: undefined,
         GH_TOKEN: undefined,
-        AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-        AWS_ACCESS_KEY_ID: undefined,
-        AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-        AWS_SECRET_ACCESS_KEY: undefined,
-        AWS_BEDROCK_SESSION_TOKEN: undefined,
-        AWS_SESSION_TOKEN: undefined,
       };
       const providerOptions =
         name === "gemini"
@@ -430,16 +419,9 @@ describe("createProvider", () => {
               {},
               { GEMINI_API_KEY: "registry-test-key" },
             )
-          : name === "amazon-bedrock"
-            ? {
-                extra: {
-                  accessKeyId: "registry-test-key",
-                  secretAccessKey: "registry-secret-key",
-                },
-              }
-            : info?.credentials.kind === "api-key"
-              ? { apiKey: "registry-test-key" }
-              : {};
+          : info?.credentials.kind === "api-key"
+            ? { apiKey: "registry-test-key" }
+            : {};
 
       const provider = withEnv(env, () =>
         createProvider(name, providerOptions),
@@ -572,20 +554,6 @@ describe("createProvider", () => {
     });
     expect(prepared.model).toBe("gpt-6.2-astra");
     expect(readProviderFactoryOptions(prepared.instance).model).toBe("gpt-6.2-astra");
-  });
-
-  test("rejects partial explicit Bedrock credentials", () => {
-    expect(() =>
-      createProvider("amazon-bedrock", {
-        model: "amazon.nova-pro-v1:0",
-        extra: {
-          sessionId: "session-bedrock-partial",
-          secretAccessKey: "explicit-aws-secret",
-          sessionToken: "explicit-aws-session",
-          region: "us-west-2",
-        },
-      }),
-    ).toThrow(/requires accessKeyId/u);
   });
 
   test("preserves openai-compatible context budget metadata", async () => {
@@ -781,144 +749,6 @@ describe("createProvider", () => {
       model: "claude-sonnet-4.5",
     });
     expect(readProviderFactoryOptions(provider).apiKey).toBeUndefined();
-  });
-
-  test("routes 'amazon-bedrock' to BedrockProvider with AWS SigV4 config", () => {
-    const provider = withEnv(
-      {
-        AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-        AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-        AWS_BEDROCK_SESSION_TOKEN: undefined,
-        AWS_ACCESS_KEY_ID: undefined,
-        AWS_SECRET_ACCESS_KEY: undefined,
-        AWS_SESSION_TOKEN: undefined,
-        AWS_BEDROCK_REGION: undefined,
-      },
-      () =>
-        createProvider("amazon-bedrock", {
-          model: "amazon.nova-lite-v1:0",
-          extra: {
-            accessKeyId: "aws-access",
-            secretAccessKey: "aws-secret",
-            sessionToken: "aws-session",
-            region: "us-west-2",
-          },
-        }),
-    );
-
-    expect(provider).toBeInstanceOf(BedrockProvider);
-    expect(isFactoryProvider(provider)).toBe(true);
-    expect(readProviderIdentity(provider)).toBe("amazon-bedrock");
-    expect(readProviderFactoryOptions(provider)).toMatchObject({
-      baseURL: "https://bedrock-runtime.us-west-2.amazonaws.com",
-      model: "amazon.nova-lite-v1:0",
-      extra: {
-        accessKeyId: "aws-access",
-        secretAccessKey: "aws-secret",
-        sessionToken: "aws-session",
-        region: "us-west-2",
-      },
-    });
-  });
-
-  test("keeps an explicit Bedrock endpoint ahead of regional derivation", () => {
-    const provider = createProvider("amazon-bedrock", {
-      baseURL: "https://bedrock-proxy.example/v1",
-      model: "amazon.nova-lite-v1:0",
-      extra: {
-        accessKeyId: "aws-access",
-        secretAccessKey: "aws-secret",
-        region: "ca-central-1",
-      },
-    });
-
-    expect(readProviderFactoryOptions(provider)).toMatchObject({
-      baseURL: "https://bedrock-proxy.example/v1",
-      extra: { region: "ca-central-1" },
-    });
-  });
-
-  test("rejects the generic apiKey facade for Bedrock", () => {
-    expect(() =>
-      withEnv(
-        {
-          AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-          AWS_ACCESS_KEY_ID: undefined,
-          AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-          AWS_SECRET_ACCESS_KEY: undefined,
-        },
-        () =>
-          createProvider("amazon-bedrock", {
-            apiKey: "configured-access-key",
-            model: "amazon.nova-micro-v1:0",
-            extra: {
-              secretAccessKey: "configured-secret-key",
-              region: "us-east-2",
-            },
-          }),
-      ),
-    ).toThrow(
-      /amazon-bedrock does not accept the generic apiKey factory option/u,
-    );
-  });
-
-  test("recreates Bedrock provider from factory options with explicit credentials", async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          output: {
-            message: {
-              role: "assistant",
-              content: [{ text: "recreated" }],
-            },
-          },
-          stopReason: "end_turn",
-        }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      ),
-    );
-    const provider = withEnv(
-      {
-        AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-        AWS_ACCESS_KEY_ID: undefined,
-        AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-        AWS_SECRET_ACCESS_KEY: undefined,
-        AWS_BEDROCK_SESSION_TOKEN: undefined,
-        AWS_SESSION_TOKEN: undefined,
-      },
-      () =>
-        createProvider("amazon-bedrock", {
-          model: "amazon.nova-pro-v1:0",
-          extra: {
-            accessKeyId: "configured-access-key",
-            secretAccessKey: "configured-secret-key",
-            sessionToken: "configured-session-token",
-            region: "us-west-2",
-            fetchImpl,
-          },
-        }),
-    );
-
-    const recreated = withEnv(
-      {
-        AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-        AWS_ACCESS_KEY_ID: undefined,
-        AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-        AWS_SECRET_ACCESS_KEY: undefined,
-        AWS_BEDROCK_SESSION_TOKEN: undefined,
-        AWS_SESSION_TOKEN: undefined,
-      },
-      () =>
-        createProvider("amazon-bedrock", readProviderFactoryOptions(provider)),
-    );
-
-    const response = await recreated.chat([{ role: "user", content: "hello" }]);
-
-    expect(response.content).toBe("recreated");
-    const [, init] = fetchImpl.mock.calls[0] ?? [];
-    expect(
-      new Headers(init?.headers as HeadersInit).get("x-amz-security-token"),
-    ).toBe("configured-session-token");
   });
 
   test("preserves anthropic context-management config in factory state", () => {
@@ -1659,74 +1489,24 @@ describe("createProvider", () => {
     }
   });
 
-  test("resolves every Bedrock SigV4 field through registry alias order", () => {
+  test("resolves a key through registry alias order", () => {
     const resolved = resolveProviderFactoryOptions(
-      "amazon-bedrock",
+      "github",
       {},
-      {
-        AWS_BEDROCK_ACCESS_KEY_ID: " undefined ",
-        AWS_ACCESS_KEY_ID: " fallback-access ",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "undefined",
-        AWS_SECRET_ACCESS_KEY: " fallback-secret ",
-        AWS_BEDROCK_SESSION_TOKEN: " ",
-        AWS_SESSION_TOKEN: " fallback-session ",
-        AWS_BEDROCK_REGION: "UNDEFINED",
-        AWS_REGION: " fallback-region ",
-      },
+      { GITHUB_TOKEN: " undefined ", GH_TOKEN: " fallback-token " },
     );
 
-    expect(resolved).toMatchObject({
-      extra: {
-        accessKeyId: "fallback-access",
-        secretAccessKey: "fallback-secret",
-        sessionToken: "fallback-session",
-        region: "fallback-region",
-      },
-    });
+    expect(resolved.apiKey).toBe("fallback-token");
   });
 
-  test("keeps explicit Bedrock fields ahead of environment credentials", () => {
+  test("keeps an explicit key ahead of environment credentials", () => {
     const resolved = resolveProviderFactoryOptions(
-      "amazon-bedrock",
-      {
-        extra: {
-          accessKeyId: "explicit-access",
-          secretAccessKey: "explicit-secret",
-          sessionToken: "explicit-session",
-          region: "explicit-region",
-        },
-      },
-      {
-        AWS_BEDROCK_ACCESS_KEY_ID: "environment-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "environment-secret",
-        AWS_BEDROCK_SESSION_TOKEN: "environment-session",
-        AWS_BEDROCK_REGION: "environment-region",
-      },
+      "github",
+      { apiKey: "explicit-token" },
+      { GITHUB_TOKEN: "environment-token", GH_TOKEN: "other-token" },
     );
 
-    expect(resolved).toMatchObject({
-      extra: {
-        accessKeyId: "explicit-access",
-        secretAccessKey: "explicit-secret",
-        sessionToken: "explicit-session",
-        region: "explicit-region",
-      },
-    });
-    expect(resolved.apiKey).toBeUndefined();
-  });
-
-  test("rejects generic apiKey input before resolving Bedrock options", () => {
-    expect(() =>
-      resolveProviderFactoryOptions(
-        "amazon-bedrock",
-        { apiKey: "singular-access-key" },
-        {
-          AWS_BEDROCK_SECRET_ACCESS_KEY: "environment-secret",
-        },
-      ),
-    ).toThrow(
-      /amazon-bedrock does not accept the generic apiKey factory option/u,
-    );
+    expect(resolved.apiKey).toBe("explicit-token");
   });
 
   test("infers a canonical Vertex endpoint plan from bearer env credentials", () => {

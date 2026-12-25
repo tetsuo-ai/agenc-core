@@ -266,7 +266,7 @@ export function getDefaultHaikuModel(): ModelName {
     return getActiveProviderModel() || DEFAULT_XAI_MODEL
   }
 
-  // Haiku 4.5 is available on all platforms (first-party, Foundry, Bedrock, Vertex)
+  // Haiku 4.5 is available on all platforms (first-party, Foundry, Vertex)
   return getModelStrings().haiku45
 }
 
@@ -429,7 +429,7 @@ export function firstPartyNameToCanonical(name: ModelName): ModelShortName {
  * @returns The short name (e.g., 'claude-3-5-haiku') if found, or the original name if no mapping exists
  */
 export function getCanonicalName(fullModelName: ModelName): ModelShortName {
-  // Resolve overridden model IDs (e.g. Bedrock ARNs) back to canonical names.
+  // Resolve overridden model IDs (e.g. a private deployment) back to canonical names.
   // resolved is always a 1P-format ID, so firstPartyNameToCanonical can handle it.
   return firstPartyNameToCanonical(resolveOverriddenModel(fullModelName))
 }

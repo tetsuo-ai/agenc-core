@@ -542,26 +542,6 @@ describe("provider resolution (T13)", () => {
     expect(settings).not.toHaveProperty("apiKey");
   });
 
-  test("resolveProviderSettings does not project Bedrock access IDs as API keys", () => {
-    const config = mergeConfigs(defaultConfig(), {
-      providers: {
-        "amazon-bedrock": {
-          default_model: "amazon.nova-lite-v1:0",
-        },
-      },
-    });
-
-    const settings = resolveProviderSettings("amazon-bedrock", config, {
-      AWS_ACCESS_KEY_ID: "default-bedrock-access-key",
-    });
-
-    expect(settings).toMatchObject({
-      provider: "amazon-bedrock",
-      defaultModel: "amazon.nova-lite-v1:0",
-    });
-    expect(settings).not.toHaveProperty("apiKey");
-  });
-
   test("resolveProviderSettings canonicalizes provider fallback targets", () => {
     const config = mergeConfigs(defaultConfig(), {
       providers: {
@@ -1285,7 +1265,7 @@ describe("schema: resolveModelDisambiguated (I-60)", () => {
     "vendor-a": ["grok-4.3", "grok-3"],
     openrouter: ["grok-4.3", "gpt-4o"],
     openai: ["gpt-4o", "o1"],
-    "amazon-bedrock": ["amazon.nova-pro-v1:0"],
+    "ollama-cloud": ["deepseek-v4-pro:0813"],
   };
 
   test("unique slug resolves to single provider", () => {
@@ -1323,10 +1303,10 @@ describe("schema: resolveModelDisambiguated (I-60)", () => {
   });
 
   test("provider model IDs may contain colons", () => {
-    const out = resolveModelDisambiguated("amazon.nova-pro-v1:0", catalog);
+    const out = resolveModelDisambiguated("deepseek-v4-pro:0813", catalog);
     expect(out).toEqual({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
+      provider: "ollama-cloud",
+      model: "deepseek-v4-pro:0813",
     });
   });
 
@@ -1346,7 +1326,7 @@ describe("schema: resolveModelDisambiguated (I-60)", () => {
     expect(caught).toBeInstanceOf(UnknownModelError);
     const err = caught as UnknownModelError;
     expect([...err.providers].sort()).toEqual([
-      "amazon-bedrock",
+      "ollama-cloud",
       "openai",
       "openrouter",
       "vendor-a",
@@ -1933,7 +1913,6 @@ describe("env: resolvers", () => {
     "NVIDIA_MODEL",
     "MINIMAX_MODEL",
     "GITHUB_MODEL",
-    "AWS_BEDROCK_MODEL",
     "ANTHROPIC_DEFAULT_OPUS_MODEL",
     "ANTHROPIC_SMALL_FAST_MODEL",
     "ANTHROPIC_CUSTOM_MODEL_OPTION",
@@ -2018,12 +1997,6 @@ describe("env: resolvers", () => {
     expect(resolveProviderBaseURL("github", {
       GITHUB_BASE_URL: "https://github-proxy.example",
     })).toBe("https://github-proxy.example");
-    expect(
-      resolveProviderBaseURL("amazon-bedrock", {
-        AWS_BEDROCK_BASE_URL:
-          "https://bedrock-runtime.us-west-2.amazonaws.com",
-      }),
-    ).toBe("https://bedrock-runtime.us-west-2.amazonaws.com");
   });
 });
 

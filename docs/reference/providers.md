@@ -326,7 +326,7 @@ the Grok 4.6 default and capability change.
 they run only through the Grok Build CLI ACP path. See
 [grok-oauth.md](../grok-oauth.md#composer-models-acp).
 
-## Built-in providers (25)
+## Built-in providers (24)
 
 | Slug | Display name | Default model | Default base URL | Ordered credential env aliases | Ordered endpoint env aliases | Onboarding access |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -354,7 +354,6 @@ they run only through the Grok Build CLI ACP path. See
 | `nvidia-nim` | NVIDIA NIM | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | `NVIDIA_BASE_URL` | `api-key` |
 | `minimax` | MiniMax | `MiniMax-M4` | `https://api.minimax.io/v1` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` | `api-key` |
 | `github` | GitHub Copilot | `gpt-6.2-sol` | `https://api.githubcopilot.com` | `GITHUB_TOKEN`, `GH_TOKEN` | `GITHUB_BASE_URL` | `api-key` |
-| `amazon-bedrock` | Amazon Bedrock | `amazon.nova-pro-v1:0` | `https://bedrock-runtime.us-east-1.amazonaws.com` | access: `AWS_BEDROCK_ACCESS_KEY_ID`, `AWS_ACCESS_KEY_ID`; secret: `AWS_BEDROCK_SECRET_ACCESS_KEY`, `AWS_SECRET_ACCESS_KEY`; optional session: `AWS_BEDROCK_SESSION_TOKEN`, `AWS_SESSION_TOKEN` | `AWS_BEDROCK_BASE_URL` | `environment` |
 
 `openrouter` uses your own OpenRouter key, including for free models. There is
 no AgenC account; nothing else supplies provider credentials or model access.
@@ -362,10 +361,26 @@ no AgenC account; nothing else supplies provider credentials or model access.
 For current Claude models, limits and thinking behavior, see
 [Anthropic models](./anthropic-models.md).
 
-Amazon Bedrock is an environment-only first-run route because SigV4 requires
-both an access-key ID and secret access key. The optional session token is used
-when present. AgenC's one-field BYOK paste/store path does not accept or persist
-a partial Bedrock credential set.
+### Amazon Bedrock is no longer a provider
+
+AgenC no longer supports Amazon Bedrock. A config file, a profile,
+`--provider`, `AGENC_PROVIDER` or an old session that names `amazon-bedrock`
+still loads. AgenC starts, says so, and sends nothing until you choose another
+provider with `/providers`. It never chooses one for you. `agenc -p` prints the
+same sentence and ends with exit code 1.
+
+- Your saved default stays in `config.toml` until you change it:
+  `agenc config set model_provider <slug>` and `agenc config set model <model>`.
+- An old session opens and can be read. It goes on after you choose another
+  provider in it, or with `agenc --continue --provider <slug> --model <model> -p "..."`.
+- `agents.allowed_providers` keeps its other entries. A list that named only
+  Amazon Bedrock allows no other provider. Its entries in
+  `agents.subagent_limits`, `[providers.amazon-bedrock]` and fallback targets
+  have no effect.
+- A `modelOverrides` value that is an Amazon Bedrock model ID is left out,
+  unless a provider has a custom base URL, where that ID may be valid.
+- AgenC reads no AWS credentials. Their names stay on the lists that keep
+  secrets away from commands and logs.
 
 Qwen4 Max (`qwen4-max`) is listed first on both QwenCloud routes: 1M context,
 images, tools, and one 262,144-token output cap shared by thinking and the
@@ -486,15 +501,7 @@ export OPENROUTER_API_KEY=…
 
 The built-in table above is exhaustive and ordered. An alias is never borrowed
 by another provider unless that provider row explicitly lists it. LM Studio,
-for example, does not inherit OpenAI credentials or endpoints. Bedrock supports
-only the access, secret, optional session-token, endpoint, and region variables
-listed here. Region selection is `AWS_BEDROCK_REGION`, then `AWS_REGION`, then
-`AWS_DEFAULT_REGION`. Without `AWS_BEDROCK_BASE_URL`, that resolved region
-produces `https://bedrock-runtime.<region>.amazonaws.com`; without a region,
-the registry default is `us-east-1`. No additional AWS credential sources are
-consumed by this direct SigV4 provider. Bedrock model discovery and token
-counting receive the same captured credentials explicitly; they do not invoke
-the AWS SDK profile, shared-file, instance-metadata, or web-identity chains.
+for example, does not inherit OpenAI credentials or endpoints.
 
 Meta Model API uses `MODEL_API_KEY`, the key variable Meta documents for the
 Model API, sent as a bearer token. Meta's own Muse Code CLI reads
@@ -687,14 +694,6 @@ date and the model to take instead, before anything is sent:
 ```text
 GitHub Copilot retired 'claude-opus-5' on 2026-11-16. Pick 'claude-opus-5.6' instead.
 ```
-
-Bedrock's catalog additionally contains active model cards that explicitly
-advertise Converse and client-side function tools. The exact IDs and source
-URLs are kept in `runtime/src/llm/registry/bedrock-converse-models.ts`.
-Cards showing only rounded K/M limits do not establish exact catalog limits.
-Regional prices and account availability remain unknown. The current adapter
-supports text input only, including for models whose AWS card also advertises
-vision. Existing Nova defaults and Claude-specific wire behavior are retained.
 
 Cerebras uses `CEREBRAS_API_KEY` with the OpenAI-compatible
 `https://api.cerebras.ai/v1/chat/completions` endpoint. The optional
@@ -1012,7 +1011,7 @@ window the compatible surface reports.
 Config and recovery often pass `provider:model` (`ollama:qwen3-coder:30b`).
 `providerLocalModelSlug` strips an exact, case-insensitive provider-name
 prefix and leaves later colons alone (`qwen3-coder:30b`,
-`amazon.nova-pro-v1:0`). Without that strip, Ollama rejects the prefixed
+`deepseek-v4-pro:0813`). Without that strip, Ollama rejects the prefixed
 name and the session-window lookup misses `modelInfo`.
 
 `ollama`, `lmstudio`, and `openai-compatible` cost rows are
@@ -1512,7 +1511,6 @@ Read on 2026-10-22 from each provider's documentation:
 | QwenCloud Pay-As-You-Go | Up to 30 days | Enterprise workspaces | Red ([retention](https://www.alibabacloud.com/help/en/model-studio/data-retention-policy)) |
 | QwenCloud Token Plan | Up to 30 days | Not covered by the ZDR program | Red ([faq](https://www.alibabacloud.com/help/en/model-studio/token-plan-faq)) |
 | Kimi (Moonshot) | Kept while the account is active | Enterprise, on request | Red ([zdr](https://platform.kimi.ai/docs/guide/zero-data-retention)) |
-| Amazon Bedrock | May be kept for abuse detection | Account `data_retention_mode: none` | Red ([retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html)) |
 | GitHub Copilot | Upstream models under ZDR; individual plans may train on interactions | Plan setting | Red ([hosting](https://docs.github.com/en/copilot/reference/ai-models/model-hosting)) |
 | Gemini API | Logged for abuse monitoring; the free tier trains on prompts | Only on Vertex AI; AgenC sends `store: false` | Red ([zdr](https://ai.google.dev/gemini-api/docs/zdr)) |
 | Z.AI, Z.AI Coding Plan | No-storage promise covers business customers; cache retention unannounced | None for individuals | Red ([privacy](https://docs.z.ai/legal-agreement/privacy-policy), [faq](https://docs.z.ai/help/faq)) |
@@ -1669,9 +1667,8 @@ input/output tokens through 100,000 prompt tokens, and $0.50/$2.50 above that.
 Haiku 4.5 remains selectable; no provider default changes.
 
 Haiku 5.5 support in this release is limited to the direct Anthropic API.
-Bedrock routing and registration are deferred to a follow-up; its provider
-implementation remains unchanged. OpenRouter, Google Cloud and Foundry
-registration are also outside this release. See the
+OpenRouter, Google Cloud and Foundry
+registration are outside this release. See the
 [Anthropic model reference](anthropic-models.md) for cache prices, thinking,
 tokenizer and migration details.
 

@@ -31,8 +31,6 @@ describe("resolveImageInputSupport", () => {
     ["meta", "llama-unlisted", "unsupported"],
     ["kimi", "kimi-unlisted", "unsupported"],
     ["grok", "grok-imagine-image", "unsupported"],
-    // The Bedrock adapter serializes text only, whatever the model.
-    ["amazon-bedrock", "anthropic.claude-sonnet-4", "unsupported"],
     // Vision models keep their images.
     ["deepseek", "deepseek-flash", "supported"],
     ["agenc", "deepseek/deepseek-v4.1-flash", "supported"],

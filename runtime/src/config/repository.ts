@@ -35,6 +35,9 @@ import {
   type McpServerConfig,
 } from "./schema.js";
 import { resolveProviderModelLayer } from "./provider-model-authority.js";
+import { builtInProviderIds } from "../llm/registry/provider-info.js";
+import { resolveProviderBaseURLEnvironment } from "../llm/registry/provider-ingress.js";
+import { removedProviderOfModel } from "../provider-identity.js";
 import {
   LOCAL_CONFIG_RELATIVE_PATH,
   PROJECT_CONFIG_RELATIVE_PATH,
@@ -269,6 +272,26 @@ function dropRetiredAccountProvider(raw: Record<string, unknown>): boolean {
     raw.profiles = profiles;
   }
   return found;
+}
+
+/**
+ * `modelOverrides` without the ids only a provider AgenC no longer has used:
+ * they would follow an alias such as `opus` to the provider chosen instead,
+ * which does not know them. A server behind a custom base URL may, so a setup
+ * with one keeps its overrides as they are.
+ */
+function withoutRemovedProviderOverrides(
+  config: AgenCConfig,
+  env: Readonly<Record<string, string | undefined>>,
+): AgenCConfig {
+  const overrides = Object.entries(config.modelOverrides ?? {});
+  const kept = overrides.filter(([, id]) => removedProviderOfModel(id) === undefined);
+  if (kept.length === overrides.length ||
+      Object.values(config.providers ?? {}).some((provider) => provider.base_url !== undefined) ||
+      builtInProviderIds().some((provider) => resolveProviderBaseURLEnvironment(provider, env) !== undefined)) {
+    return config;
+  }
+  return { ...config, modelOverrides: Object.freeze(Object.fromEntries(kept)) };
 }
 
 const REPOSITORY_SCOPES = new Set<ConfigScope>(["project", "local"]);
@@ -1662,6 +1685,8 @@ async function loadLayeredConfigInternal(
     config = providerDefaults;
     delete provenance.reasoning_effort;
   }
+
+  config = withoutRemovedProviderOverrides(config, env);
 
   // A settings file says "default" for no tier, over one that a lower layer names. The word ends here: whoever reads the
   // merged config knows a tier or none.

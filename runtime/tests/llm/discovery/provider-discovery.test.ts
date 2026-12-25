@@ -21,21 +21,12 @@ import {
   formatProviderAvailabilityReport,
 } from "./provider-discovery.js";
 
-type CredentialFieldRole =
-  | "apiKey"
-  | "accessKeyId"
-  | "secretAccessKey"
-  | "sessionToken"
-  | "region";
-
 function environmentCredentialProvenance(
-  ...fields: ReadonlyArray<
-    readonly [role: CredentialFieldRole, envVar: string]
-  >
+  ...fields: ReadonlyArray<readonly [role: "apiKey", envVar: string]>
 ): {
   readonly kind: "environment";
   readonly fields: readonly {
-    readonly role: CredentialFieldRole;
+    readonly role: "apiKey";
     readonly envVar: string;
   }[];
 } {
@@ -546,120 +537,44 @@ describe("provider discovery", () => {
   });
 
   it.each([
+    { name: "no name set", env: {}, usable: false, envVar: undefined },
+    { name: "the first name", env: { GITHUB_TOKEN: "github-key" }, usable: true, envVar: "GITHUB_TOKEN" },
+    { name: "the second name", env: { GH_TOKEN: "gh-key" }, usable: true, envVar: "GH_TOKEN" },
     {
-      name: "no credentials",
-      env: {},
-      usable: false,
-      credentialStatus: "missing",
-      detail:
-        "set AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID and AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      provenance: undefined,
-    },
-    {
-      name: "access-only generic alias",
-      env: { AWS_ACCESS_KEY_ID: "aws-access" },
-      usable: false,
-      credentialStatus: "missing",
-      detail:
-        "set AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      provenance: environmentCredentialProvenance([
-        "accessKeyId",
-        "AWS_ACCESS_KEY_ID",
-      ]),
-    },
-    {
-      name: "secret-only Bedrock alias",
-      env: { AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret" },
-      usable: false,
-      credentialStatus: "missing",
-      detail: "set AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID",
-      provenance: environmentCredentialProvenance([
-        "secretAccessKey",
-        "AWS_BEDROCK_SECRET_ACCESS_KEY",
-      ]),
-    },
-    {
-      name: "Bedrock aliases",
-      env: {
-        AWS_BEDROCK_ACCESS_KEY_ID: "aws-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-      },
+      name: "both names",
+      env: { GH_TOKEN: "gh-key", GITHUB_TOKEN: "github-key" },
       usable: true,
-      credentialStatus: "present",
-      detail:
-        "BYOK credential found via AWS_BEDROCK_ACCESS_KEY_ID + AWS_BEDROCK_SECRET_ACCESS_KEY",
-      provenance: environmentCredentialProvenance(
-        ["accessKeyId", "AWS_BEDROCK_ACCESS_KEY_ID"],
-        ["secretAccessKey", "AWS_BEDROCK_SECRET_ACCESS_KEY"],
-      ),
+      envVar: "GITHUB_TOKEN",
     },
     {
-      name: "Bedrock access and generic secret aliases",
-      env: {
-        AWS_BEDROCK_ACCESS_KEY_ID: "aws-access",
-        AWS_SECRET_ACCESS_KEY: "aws-secret",
-      },
+      name: "an unusable first name",
+      env: { GITHUB_TOKEN: "undefined", GH_TOKEN: "gh-key" },
       usable: true,
-      credentialStatus: "present",
-      detail:
-        "BYOK credential found via AWS_BEDROCK_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY",
-      provenance: environmentCredentialProvenance(
-        ["accessKeyId", "AWS_BEDROCK_ACCESS_KEY_ID"],
-        ["secretAccessKey", "AWS_SECRET_ACCESS_KEY"],
-      ),
+      envVar: "GH_TOKEN",
     },
-    {
-      name: "generic access and Bedrock secret aliases with optional fields",
-      env: {
-        AWS_ACCESS_KEY_ID: "aws-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-        AWS_SESSION_TOKEN: "aws-session",
-        AWS_DEFAULT_REGION: "us-west-2",
-      },
-      usable: true,
-      credentialStatus: "present",
-      detail:
-        "BYOK credential found via AWS_ACCESS_KEY_ID + AWS_BEDROCK_SECRET_ACCESS_KEY + AWS_SESSION_TOKEN + AWS_DEFAULT_REGION",
-      provenance: environmentCredentialProvenance(
-        ["accessKeyId", "AWS_ACCESS_KEY_ID"],
-        ["secretAccessKey", "AWS_BEDROCK_SECRET_ACCESS_KEY"],
-        ["sessionToken", "AWS_SESSION_TOKEN"],
-        ["region", "AWS_DEFAULT_REGION"],
-      ),
-    },
-    {
-      name: "generic aliases",
-      env: {
-        AWS_ACCESS_KEY_ID: "aws-access",
-        AWS_SECRET_ACCESS_KEY: "aws-secret",
-      },
-      usable: true,
-      credentialStatus: "present",
-      detail:
-        "BYOK credential found via AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY",
-      provenance: environmentCredentialProvenance(
-        ["accessKeyId", "AWS_ACCESS_KEY_ID"],
-        ["secretAccessKey", "AWS_SECRET_ACCESS_KEY"],
-      ),
-    },
-  ])(
-    "resolves the Bedrock credential matrix: $name",
-    async ({ env, usable, credentialStatus, detail, provenance }) => {
-      const report = await collectProviderAvailability({
-        checkLocal: false,
-        config: defaultConfig(),
-        env,
-      });
-      const bedrock = byProvider(report.entries).get("amazon-bedrock");
+  ])("resolves a key with two names: $name", async ({ env, usable, envVar }) => {
+    const report = await collectProviderAvailability({
+      checkLocal: false,
+      config: defaultConfig(),
+      env,
+    });
+    const github = byProvider(report.entries).get("github");
 
-      expect(bedrock).toMatchObject({ usable, credentialStatus, detail });
-      if (provenance === undefined) {
-        expect(bedrock).not.toHaveProperty("credentialProvenance");
-      } else {
-        expect(bedrock?.credentialProvenance).toEqual(provenance);
-      }
-    },
-  );
+    expect(github).toMatchObject({
+      usable,
+      credentialStatus: usable ? "present" : "missing",
+      detail: envVar === undefined
+        ? "set GITHUB_TOKEN or GH_TOKEN"
+        : `BYOK credential found via ${envVar}`,
+    });
+    if (envVar === undefined) {
+      expect(github).not.toHaveProperty("credentialProvenance");
+    } else {
+      expect(github?.credentialProvenance).toEqual(
+        environmentCredentialProvenance(["apiKey", envVar]),
+      );
+    }
+  });
 
   it("formats the discovery report for the providers CLI", async () => {
     const report = await collectProviderAvailability({

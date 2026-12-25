@@ -47,15 +47,13 @@ describe.each(MODELS)("$name", ({ model, name, effort, key, usd }) => {
   });
 
   it("is read from every spelling as itself, and no neighbour is read as it", () => {
-    expect(ALL_MODEL_CONFIGS[key]).toMatchObject({ firstParty: model, vertex: model, foundry: model, bedrock: `global.anthropic.${model}` });
+    expect(ALL_MODEL_CONFIGS[key]).toMatchObject({ firstParty: model, vertex: model, foundry: model });
     const dotted = `anthropic/${model.replace(/-(\d)$/, ".$1")}`;
     for (const id of [model, dotted, `${model}[1m]`, `global.anthropic.${model}`]) {
       expect(firstPartyNameToCanonical(id), id).toBe(model);
       expect(isAlwaysOnThinkingAnthropicModel(id), id).toBe(true);
     }
     expect(resolveRegisteredModelCatalogEntry({ provider: "anthropic", model: `${model}0` })).toBeUndefined();
-    expect(resolveRegisteredModelCatalogEntry({ provider: "amazon-bedrock", model: `global.anthropic.${model}` }))
-      .toMatchObject({ supportedReasoningLevels: EFFORTS, supportsStructuredOutput: false });
   });
 
   it("costs the same in both tables, cache reads and writes included", () => {

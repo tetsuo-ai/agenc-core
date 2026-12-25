@@ -39,6 +39,7 @@ import {
   type AgenCConfig,
 } from "../config/schema.js";
 import { mutateCanonicalUserConfigSync } from "../config/update-sync.js";
+import { RemovedProviderError, removedProviderSlug } from "../provider-identity.js";
 
 export type { ConfigEditorSpawner } from "../config/editor.js";
 
@@ -540,6 +541,9 @@ async function runConfigSet(
     throw new Error(`${segments[0]} was retired with the AgenC account sign-in and has no effect`);
   }
   const value = parseConfigSetValue(rawValue);
+  const removedProvider = segments.at(-1) === "model_provider" && typeof value === "string"
+    ? removedProviderSlug(value) : undefined;
+  if (removedProvider !== undefined) throw new RemovedProviderError(removedProvider);
   assertConfigPatchAuthority("user", { [segments[0]!]: value });
   const path = getConfigFilePath(agencHome);
   mutateCanonicalUserConfigSync(path, (raw) => {

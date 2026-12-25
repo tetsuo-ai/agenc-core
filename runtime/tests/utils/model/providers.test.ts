@@ -44,7 +44,6 @@ test("explicit provider lookup does not depend on ambient selectors", () => {
 
 test.each([
   ["anthropic", "firstParty", true],
-  ["amazon-bedrock", "firstParty", true],
   ["openai", "openai", false],
   ["openai-compatible", "openai", false],
   ["github", "github", false],

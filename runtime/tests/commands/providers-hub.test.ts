@@ -185,10 +185,7 @@ describe("providers screen snapshot", () => {
     });
     const byProvider = new Map(snapshot.rows.map((entry) => [entry.provider, entry]));
     expect(byProvider.get("anthropic")).toMatchObject({ connection: "not-set", status: "not set" });
-    expect(byProvider.get("amazon-bedrock")).toMatchObject({
-      access: "environment",
-      status: "needs AWS credentials",
-    });
+    expect(byProvider.get("amazon-bedrock")).toBeUndefined();
     expect(byProvider.get("agenc")).toBeUndefined();
     const ranks = snapshot.rows.map((entry) =>
       ["current", "connected", "not-set", "error"].indexOf(entry.connection),

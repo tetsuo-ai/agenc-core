@@ -5309,6 +5309,50 @@ describe("main() smoke", () => {
     }
   });
 
+  it("bootTUIEntry opens with the prompt typed in when its provider is one AgenC no longer has", async () => {
+    const tmpHome = await mkdtemp(join(canonicalTmpdir(), "agenc-tui-removed-home-"));
+    const tmpCwd = await mkdtemp(join(canonicalTmpdir(), "agenc-tui-removed-cwd-"));
+    const prevArgv = process.argv;
+    const prevEnv = { ...process.env };
+
+    process.argv = ["node", "agenc", "fix the tests"];
+    process.env.AGENC_HOME = tmpHome;
+    process.env.AGENC_WORKSPACE = tmpCwd;
+    process.env.AGENC_CLI_ENTRY_DISABLE = "1";
+    await writeFile(
+      join(tmpHome, "config.toml"),
+      'config_version = 2\nmodel_provider = "amazon-bedrock"\nmodel = "amazon.nova-pro-v1:0"\n',
+    );
+    const daemon = installDaemonCliDepsForTest({
+      agentId: "agent_tui_removed",
+      sessionId: "session_tui_removed",
+      cwd: tmpCwd,
+    });
+    const bootTUI = vi.fn(async (_options: Record<string, unknown>) => ({
+      unmount: vi.fn(),
+      waitUntilExit: vi.fn().mockResolvedValue(undefined),
+    }));
+    vi.doMock("../tui/main.js", () => ({ bootTUI }));
+
+    try {
+      trustWorkspaceForTest(tmpHome, tmpCwd);
+      await expect(bootTUIEntry({ initialPrompt: "fix the tests" })).resolves.toBe(0);
+      expect(bootTUI).toHaveBeenCalledWith(
+        expect.objectContaining({ initialComposerText: "fix the tests" }),
+      );
+      expect(daemon.startPromptAgent).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../tui/main.js");
+      for (const key of Object.keys(process.env)) {
+        if (!(key in prevEnv)) delete process.env[key];
+      }
+      process.argv = prevArgv;
+      Object.assign(process.env, prevEnv);
+      await rm(tmpHome, { recursive: true, force: true });
+      await rm(tmpCwd, { recursive: true, force: true });
+    }
+  });
+
   it("bootTUIEntry provisions the daemon session while an interactive user types", async () => {
     const tmpHome = await mkdtemp(join(canonicalTmpdir(), "agenc-tui-prewarm-home-"));
     const tmpCwd = await mkdtemp(join(canonicalTmpdir(), "agenc-tui-prewarm-cwd-"));

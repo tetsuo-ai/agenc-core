@@ -155,7 +155,7 @@ function mkctx(
   };
 }
 
-function bedrockProviderMenuRow(environment: EnvSnapshot) {
+function githubProviderMenuRow(environment: EnvSnapshot) {
   const snapshot = readProviderMenuSnapshot(
     mkctx(
       stubSession({
@@ -168,10 +168,10 @@ function bedrockProviderMenuRow(environment: EnvSnapshot) {
     ),
   );
   const row = snapshot.rows.find(
-    (candidate) => candidate.provider === "amazon-bedrock",
+    (candidate) => candidate.provider === "github",
   );
   if (row === undefined) {
-    throw new Error("Amazon Bedrock provider row is missing");
+    throw new Error("GitHub Copilot provider row is missing");
   }
   return row;
 }
@@ -704,64 +704,23 @@ describe("providerCommand", () => {
     });
   });
 
-  it.each([
-    {
-      name: "access-only generic alias",
-      environment: { AWS_ACCESS_KEY_ID: "aws-access" },
-      auth:
-        "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY missing",
-      credentialSource:
-        'Provider switch to "amazon-bedrock" blocked: set AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY.',
-    },
-    {
-      name: "secret-only Bedrock alias",
-      environment: {
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-      },
-      auth: "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID missing",
-      credentialSource:
-        'Provider switch to "amazon-bedrock" blocked: set AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID.',
-    },
-  ])(
-    "projects partial Bedrock credential state for $name",
-    ({ environment, auth, credentialSource }) => {
-      expect(bedrockProviderMenuRow(environment)).toMatchObject({
-        runtimeState: "unauthenticated",
-        authState: "missing",
-        auth,
-        credentialSource,
-      });
-    },
-  );
-
-  it("marks Bedrock ready with its complete primary credential aliases", () => {
-    expect(
-      bedrockProviderMenuRow({
-        AWS_BEDROCK_ACCESS_KEY_ID: "aws-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-        AWS_BEDROCK_SESSION_TOKEN: "aws-session",
-        AWS_BEDROCK_REGION: "ca-central-1",
-      }),
-    ).toMatchObject({
-      runtimeState: "available",
-      authState: "ready",
-      auth: "AWS SigV4 environment",
-      baseURL: "https://bedrock-runtime.ca-central-1.amazonaws.com",
-      credentialSource:
-        "env AWS_BEDROCK_ACCESS_KEY_ID + AWS_BEDROCK_SECRET_ACCESS_KEY + AWS_BEDROCK_SESSION_TOKEN + AWS_BEDROCK_REGION",
+  it("names both environment names of a missing key", () => {
+    expect(githubProviderMenuRow({})).toMatchObject({
+      runtimeState: "unverified",
+      authState: "missing",
+      auth: "GITHUB_TOKEN or GH_TOKEN missing",
+      credentialSource: "set GITHUB_TOKEN or GH_TOKEN",
     });
   });
 
   it("uses the canonical endpoint alias in the provider menu", () => {
     expect(
-      bedrockProviderMenuRow({
-        AWS_BEDROCK_ACCESS_KEY_ID: "aws-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-        AWS_BEDROCK_REGION: "ca-central-1",
-        AWS_BEDROCK_BASE_URL: "https://bedrock-proxy.example/v1",
+      githubProviderMenuRow({
+        GITHUB_TOKEN: "github-key",
+        GITHUB_BASE_URL: "https://copilot-proxy.example/v1",
       }),
     ).toMatchObject({
-      baseURL: "https://bedrock-proxy.example/v1",
+      baseURL: "https://copilot-proxy.example/v1",
     });
   });
 
@@ -949,43 +908,19 @@ describe("providerCommand", () => {
   });
 
   it.each([
+    { environment: { GITHUB_TOKEN: "github-key" }, envVar: "GITHUB_TOKEN" },
+    { environment: { GH_TOKEN: "gh-key" }, envVar: "GH_TOKEN" },
     {
-      name: "Bedrock access and generic secret aliases",
-      environment: {
-        AWS_BEDROCK_ACCESS_KEY_ID: "aws-access",
-        AWS_SECRET_ACCESS_KEY: "aws-secret",
-      },
-      credentialSource:
-        "env AWS_BEDROCK_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY",
+      environment: { GH_TOKEN: "gh-key", GITHUB_TOKEN: "github-key" },
+      envVar: "GITHUB_TOKEN",
     },
-    {
-      name: "generic access and Bedrock secret aliases",
-      environment: {
-        AWS_ACCESS_KEY_ID: "aws-access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "aws-secret",
-      },
-      credentialSource:
-        "env AWS_ACCESS_KEY_ID + AWS_BEDROCK_SECRET_ACCESS_KEY",
-    },
-    {
-      name: "generic aliases",
-      environment: {
-        AWS_ACCESS_KEY_ID: "aws-access",
-        AWS_SECRET_ACCESS_KEY: "aws-secret",
-      },
-      credentialSource: "env AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY",
-    },
-  ])(
-    "projects canonical Bedrock authority with $name",
-    ({ environment, credentialSource }) => {
-      expect(bedrockProviderMenuRow(environment)).toMatchObject({
-        runtimeState: "available",
-        authState: "ready",
-        auth: "AWS SigV4 environment",
-        credentialSource,
-      });
-    },
-  );
+  ])("projects canonical key authority from $envVar", ({ environment, envVar }) => {
+    expect(githubProviderMenuRow(environment)).toMatchObject({
+      runtimeState: "available",
+      authState: "ready",
+      credentialSource: `env ${envVar}`,
+    });
+  });
 
   it("keeps menu and direct selection on BYOK config", async () => {
     const agencHome = mkdtempSync(join(tmpdir(), "agenc-provider-byok-"));
@@ -1113,81 +1048,51 @@ describe("providerCommand", () => {
     expect(pending).toEqual({ provider: "lmstudio", model: "gpt-4o-mini" });
   });
 
-  it.each([
-    {
-      name: "access only",
-      environment: { AWS_ACCESS_KEY_ID: "access" },
-      missing: "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-    },
-    {
-      name: "secret only",
-      environment: { AWS_BEDROCK_SECRET_ACCESS_KEY: "secret" },
-      missing: "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID",
-    },
-  ])(
-    "blocks a direct Bedrock provider switch with $name",
-    async ({ environment, missing }) => {
-      const configStore = commandConfigStore(TEST_HOME);
+  it("blocks a direct provider switch whose credentials are incomplete", async () => {
+    const session = stubSession({
+      provider: "grok",
+      model: "grok-4.3",
+      configStore: commandConfigStore(TEST_HOME),
+      environment: Object.freeze({
+        ...TEST_ENVIRONMENT,
+        GEMINI_AUTH_MODE: "access-token",
+        GEMINI_PROJECT_ID: "project-1",
+        GEMINI_VERTEX_LOCATION: "us-central1",
+      }),
+    });
+
+    const result = await providerCommand.execute(mkctx(session, "gemini"));
+
+    expect(result).toEqual({
+      kind: "text",
+      text: expect.stringContaining("set GEMINI_ACCESS_TOKEN"),
+    });
+    expect(
+      (session as unknown as { pendingProviderSwitch: unknown })
+        .pendingProviderSwitch,
+    ).toBeNull();
+  });
+
+  it.each([{ GITHUB_TOKEN: "github-key" }, { GH_TOKEN: "gh-key" }])(
+    "allows a direct provider switch with either name: %j",
+    async (environment) => {
       const session = stubSession({
         provider: "grok",
         model: "grok-4.3",
-        configStore,
+        configStore: commandConfigStore(TEST_HOME),
         environment: Object.freeze({ ...TEST_ENVIRONMENT, ...environment }),
       });
 
-      const result = await providerCommand.execute(
-        mkctx(session, "amazon-bedrock"),
-      );
+      const result = await providerCommand.execute(mkctx(session, "github"));
 
       expect(result).toEqual({
         kind: "text",
-        text: expect.stringContaining(`set ${missing}`),
+        text: expect.stringContaining('Provider switched to "github"'),
       });
       expect(
         (session as unknown as { pendingProviderSwitch: unknown })
           .pendingProviderSwitch,
-      ).toBeNull();
-    },
-  );
-
-  it.each([
-    {
-      name: "primary aliases",
-      environment: {
-        AWS_BEDROCK_ACCESS_KEY_ID: "access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "secret",
-      },
-    },
-    {
-      name: "mixed aliases",
-      environment: {
-        AWS_ACCESS_KEY_ID: "access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "secret",
-      },
-    },
-  ])(
-    "allows a direct Bedrock provider switch with complete $name",
-    async ({ environment }) => {
-      const configStore = commandConfigStore(TEST_HOME);
-      const session = stubSession({
-        provider: "grok",
-        model: "grok-4.3",
-        configStore,
-        environment: Object.freeze({ ...TEST_ENVIRONMENT, ...environment }),
-      });
-
-      const result = await providerCommand.execute(
-        mkctx(session, "amazon-bedrock"),
-      );
-
-      expect(result).toEqual({
-        kind: "text",
-        text: expect.stringContaining('Provider switched to "amazon-bedrock"'),
-      });
-      expect(
-        (session as unknown as { pendingProviderSwitch: unknown })
-          .pendingProviderSwitch,
-      ).toMatchObject({ provider: "amazon-bedrock" });
+      ).toMatchObject({ provider: "github" });
     },
   );
 });
