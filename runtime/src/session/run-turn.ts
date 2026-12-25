@@ -314,6 +314,7 @@ import {
 import {
   buildSamplingRequestContract,
   builtTools,
+  discoverComposerModeTools,
   discoverDirectMcpToolMentions,
   snapshotSamplingRequestContract,
 } from "./run-turn-sampling-request.js";
@@ -1011,6 +1012,7 @@ async function prepareSamplingRequestBoundary(
   const userInput = extractLastUserText(state.messagesForQuery);
   const rootHumanTurn = session.currentRootHumanTurn();
   discoverDirectMcpToolMentions(session, userInput);
+  discoverComposerModeTools(session, ctx, userInput);
   const attachments = await getAttachments({
     sessionKey: session,
     lightMode: session.services.runtimeOptions?.lightMode === true,
