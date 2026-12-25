@@ -376,7 +376,7 @@ const MINIMAX_CHAT_MODELS: readonly MinimaxChatModelSpec[] = Object.freeze([
     thinkingSwitch: false,
     maxOutputTokensUpperLimit: 262_144,
     reasoningLevels: MINIMAX_ALWAYS_THINKING_LEVELS,
-    priority: 1,
+    priority: 0,
   },
   {
     model: "MiniMax-M3",
@@ -385,7 +385,7 @@ const MINIMAX_CHAT_MODELS: readonly MinimaxChatModelSpec[] = Object.freeze([
     vision: true,
     thinkingSwitch: true,
     maxOutputTokensUpperLimit: 524_288,
-    priority: 0,
+    priority: 1,
   },
   {
     model: "MiniMax-M4-Highspeed",
