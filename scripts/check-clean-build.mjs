@@ -1131,6 +1131,8 @@ async function dockerSmoke({ sources, metadata, work, buildkitHostNetwork }) {
       const timer = setTimeout(() => { client.destroy(); process.exit(34); }, 5000);
       client.setEncoding("utf8");
       client.on("connect", () => {
+        // Who is at the other end, read from the kernel as the daemon reads it.
+        if (require(addon).getPeerUid(client._handle.fd) !== process.getuid()) process.exit(35);
         client.write(JSON.stringify({
           jsonrpc: "2.0", id: 1, method: "initialize",
           params: {
@@ -1141,7 +1143,7 @@ async function dockerSmoke({ sources, metadata, work, buildkitHostNetwork }) {
             capabilities: {},
           },
         }) + "\\n" + JSON.stringify({
-          jsonrpc: "2.0", id: 2, method: "auth.whoami", params: {},
+          jsonrpc: "2.0", id: 2, method: "agent.list", params: {},
         }) + "\\n");
       });
       client.on("data", (chunk) => {
@@ -1149,11 +1151,11 @@ async function dockerSmoke({ sources, metadata, work, buildkitHostNetwork }) {
         const parts = buffer.split("\\n");
         buffer = parts.pop() ?? "";
         const lines = parts.filter(Boolean).map((line) => JSON.parse(line));
-        const whoami = lines.find((message) => message.id === 2);
-        if (!whoami) return;
+        const answer = lines.find((message) => message.id === 2);
+        if (!answer) return;
         clearTimeout(timer);
-        const daemon = whoami.result?.identity?.daemon;
-        if (daemon?.verifiedBy !== "peerUid" || daemon.peerUid !== process.getuid?.()) process.exit(35);
+        // The cookie is wrong, so only the caller's own user can have opened this connection.
+        if (!Array.isArray(answer.result?.agents)) process.exit(37);
         client.end();
       });
       client.on("error", () => process.exit(36));
