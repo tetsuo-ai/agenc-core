@@ -9,7 +9,6 @@ import {
 import { resolveProviderRuntimeRequest } from "../llm/provider-request.js";
 import {
   resolveBuiltInProviderInfo,
-  resolveBuiltInProviderRegionalEndpoint,
 } from "../llm/registry/provider-info.js";
 import { geminiEndpointFor } from "../llm/providers/gemini/endpoint-plan.js";
 import { readGeminiRuntimeOptions } from "../llm/providers/gemini/runtime-options.js";
@@ -116,17 +115,12 @@ function directAuthProjection(credential: ProviderCredentialState): {
 }
 
 function endpointFor(
-  provider: ProviderSlug,
   factoryOptions: ProviderFactoryOptions,
   fallbackBaseURL: string,
 ): { readonly baseURL: string; readonly local: boolean } {
   const geminiRuntime = readGeminiRuntimeOptions(factoryOptions.extra);
-  const region = typeof factoryOptions.extra?.region === "string"
-    ? factoryOptions.extra.region.trim()
-    : undefined;
-  const regional = resolveBuiltInProviderRegionalEndpoint(provider, region);
   const baseURL = geminiRuntime === undefined
-    ? factoryOptions.baseURL ?? regional?.baseURL ?? fallbackBaseURL
+    ? factoryOptions.baseURL ?? fallbackBaseURL
     : geminiEndpointFor(geminiRuntime.endpointPlan);
   return Object.freeze({ baseURL, local: isLocalEndpoint(baseURL) });
 }
@@ -198,7 +192,6 @@ export function createProviderCommandAccessOverlay(
 
     const directCredential = authority.credential;
     const endpoint = endpointFor(
-      selection.provider,
       authority.factoryOptions,
       info.baseURL,
     );

@@ -33,6 +33,10 @@ export const MODEL_FAMILY_GATEWAYS: ReadonlySet<string> = new Set([
 // third-party engines and are not part of the family.
 const OPENAI_HOSTED_GPT = /^(?:gpt-(?:[5-9]|[1-9]\d)(?:$|[-_.:\d])|o[134](?:$|[-_.:])|codex(?:$|[-_.:])|chatgpt-[5-9])/u;
 const DEEPSEEK = /^deepseek(?:$|[-_.:])/u;
+const ABLITERATION_DEEPSEEK_BUILDS: ReadonlySet<string> = new Set([
+  "abliterated-model-large-flash",
+  "abliterated-model-large-flash-v2",
+]);
 
 function modelSlug(model: string): string {
   // OpenRouter routing variants (`:nitro`, `:floor`, `:free`) and alias
@@ -48,9 +52,10 @@ export function gatewayModelFamily(
   const slug = normalizeProviderMetadataIdentity(provider);
   if (slug === undefined || !MODEL_FAMILY_GATEWAYS.has(slug) || model === undefined) return undefined;
   if (slug === "abliteration") {
-    // This exact build is based on DeepSeek-V4.1-Flash-1017. Other
-    // abliteration ids do not establish a model family.
-    return model.trim().toLowerCase() === "abliterated-model-large-flash" ? "deepseek" : undefined;
+    // These exact builds are based on DeepSeek-V4.1-Flash, 1017 and 1214 (the
+    // second from models.dev, 2026-12-25; the provider's list does not say).
+    // Other abliteration ids do not establish a model family.
+    return ABLITERATION_DEEPSEEK_BUILDS.has(model.trim().toLowerCase()) ? "deepseek" : undefined;
   }
   const id = modelSlug(model);
   if (id.length === 0) return undefined;

@@ -11,11 +11,8 @@ import {
   countMessagesTokensWithAPI,
   countTokensViaHaikuFallback,
   countTokensWithAPI,
-  extractBedrockModelIdFromArn,
   hasThinkingBlocks,
-  isBedrockFoundationModel,
   normalizeAttachmentsForTokenEstimation,
-  resolveBedrockCountModelId,
   resolveFallbackTokenCountModel,
   roughTokenCountEstimationForServiceMessages,
   stripHistoricalToolReferenceFields,
@@ -279,10 +276,8 @@ describe("tokenEstimation service", () => {
     const logError = vi.fn();
     await expect(
       countMessagesTokensWithAPI([{ role: "user", content: "hi" }], [], {
-        provider: "bedrock",
-        model: "anthropic.model-v1:0",
-        loadBedrockRuntimeModule: async () => {
-          throw new Error("missing optional sdk");
+        createAnthropicClient: async () => {
+          throw new Error("no client");
         },
         logError,
       }),
@@ -422,86 +417,6 @@ describe("tokenEstimation service", () => {
         },
       }),
     ).resolves.toBeGreaterThan(0);
-  });
-
-  test("counts Bedrock tokens through a lazily loaded runtime module", async () => {
-    const sentCommands: unknown[] = [];
-    class CountTokensCommand {
-      constructor(readonly input: Record<string, unknown>) {}
-    }
-    const bedrockClient = {
-      send: vi.fn(async (command: unknown) => {
-        sentCommands.push(command);
-        return { inputTokens: 31 };
-      }),
-    };
-
-    await expect(
-      countMessagesTokensWithAPI(
-        [{ role: "user", content: "hi" }],
-        [],
-        {
-          provider: "bedrock",
-          model: "us.anthropic.model-v1:0",
-          bedrockClient,
-          loadBedrockRuntimeModule: async () => ({ CountTokensCommand }),
-          resolveInferenceProfileBackingModel: async () =>
-            "anthropic.model-v1:0",
-        },
-      ),
-    ).resolves.toBe(31);
-
-    expect(bedrockClient.send).toHaveBeenCalledTimes(1);
-    expect((sentCommands[0] as CountTokensCommand).input.modelId).toBe(
-      "anthropic.model-v1:0",
-    );
-
-    await expect(
-      countMessagesTokensWithAPI([{ role: "user", content: "hi" }], [], {
-        provider: "bedrock",
-        model: "anthropic.model-v1:0",
-        bedrockClient: { send: vi.fn(async () => ({})) },
-        loadBedrockRuntimeModule: async () => ({ CountTokensCommand }),
-      }),
-    ).resolves.toBeGreaterThan(0);
-
-    const loaderSend = vi.fn(async () => ({ inputTokens: 19 }));
-    const loadBedrockRuntimeModule = vi.fn(async () => ({
-      CountTokensCommand,
-      BedrockRuntimeClient: class {
-        send = loaderSend;
-      },
-    }));
-    await expect(
-      countMessagesTokensWithAPI([{ role: "user", content: "hi" }], [], {
-        provider: "bedrock",
-        model: "anthropic.model-v1:0",
-        loadBedrockRuntimeModule,
-      }),
-    ).resolves.toBe(19);
-    expect(loadBedrockRuntimeModule).toHaveBeenCalledTimes(1);
-    expect(loaderSend).toHaveBeenCalledTimes(1);
-  });
-
-  test("resolves foundation models, ARNs, and inference-profile backing models", async () => {
-    expect(isBedrockFoundationModel("anthropic.model-v1:0")).toBe(true);
-    expect(isBedrockFoundationModel("us.anthropic.model-v1:0")).toBe(false);
-    expect(
-      extractBedrockModelIdFromArn(
-        "arn:aws:bedrock:us-east-1:123:inference-profile/us.anthropic.model-v1",
-      ),
-    ).toBe("us.anthropic.model-v1");
-    await expect(
-      resolveBedrockCountModelId("anthropic.model-v1:0"),
-    ).resolves.toBe("anthropic.model-v1:0");
-    await expect(
-      resolveBedrockCountModelId("us.anthropic.model-v1:0", {
-        resolveInferenceProfileBackingModel: async (profile) =>
-          profile === "us.anthropic.model-v1:0"
-            ? "anthropic.model-v1:0"
-            : null,
-      }),
-    ).resolves.toBe("anthropic.model-v1:0");
   });
 
   test("normalizes attachment-shaped messages for rough estimates", () => {

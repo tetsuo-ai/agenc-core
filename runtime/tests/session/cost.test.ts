@@ -307,7 +307,7 @@ describe("cost helpers", () => {
     for (const [provider, model] of Object.entries(
       BUILT_IN_PROVIDER_DEFAULT_MODELS,
     )) {
-      if (["openrouter", "qwen-token-plan", "zai-coding-plan", "agenc", "nvidia-nim", "amazon-bedrock"].includes(provider)) continue;
+      if (["openrouter", "qwen-token-plan", "zai-coding-plan", "agenc", "nvidia-nim"].includes(provider)) continue;
       const sidecar = new CostSidecar({
         defaultProvider: provider,
         defaultModel: model,
@@ -366,6 +366,8 @@ describe("cost helpers", () => {
       expect(resolveModelCostEntry(usage, DEFAULT_MODEL_COSTS)?.entry).toMatchObject(
         model === "muse-ember-1.0"
           ? { inputUsdPer1K: 0.0001, outputUsdPer1K: 0.0005, cachedInputUsdPer1K: 0.000004 }
+          : model === "muse-ember-1.1"
+          ? { inputUsdPer1K: 0.00007, outputUsdPer1K: 0.00035, cachedInputUsdPer1K: 0.000002 }
           : model === "muse-wonder-1.0"
           ? { inputUsdPer1K: 0.004, outputUsdPer1K: 0.02, cachedInputUsdPer1K: 0.0002 }
           : {

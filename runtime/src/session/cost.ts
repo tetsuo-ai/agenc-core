@@ -188,78 +188,6 @@ type OpenAiRateRow = readonly [
 ];
 
 /**
- * Amazon Bedrock on-demand Standard prices in US East (N. Virginia), per 1M
- * tokens: input, output, then cache read and cache write where published.
- * Read 2026-10-17 from https://aws.amazon.com/bedrock/pricing/ and the AWS
- * Price List API (AmazonBedrock and AmazonBedrockFoundationModels offers for
- * us-east-1). Models with no in-region invoke there carry the US cross-region
- * rate, 10% above the global profile. Other regions can differ slightly.
- * Bedrock reports cache reads and writes apart from input tokens.
- */
-const BEDROCK_ON_DEMAND_RATES: Readonly<Record<string, readonly number[]>> = Object.freeze({
-  "amazon.nova-2-lite-v1:0": [0.33, 2.75, 0.0825, 0],
-  "amazon.nova-lite-v1:0": [0.06, 0.24, 0.015, 0],
-  "amazon.nova-micro-v1:0": [0.035, 0.14, 0.00875, 0],
-  "amazon.nova-pro-v1:0": [0.8, 3.2, 0.2, 0],
-  "anthropic.claude-sonnet-4-6": [3.3, 16.5, 0.33, 4.125],
-  "deepseek.v3-v1:0": [0.58, 1.68],
-  "deepseek.v3.2": [0.62, 1.85],
-  "google.gemma-3-12b-it": [0.09, 0.29],
-  "google.gemma-3-27b-it": [0.23, 0.38],
-  "google.gemma-3-4b-it": [0.04, 0.08],
-  "meta.llama3-1-70b-instruct-v1:0": [0.72, 0.72],
-  "meta.llama3-1-8b-instruct-v1:0": [0.22, 0.22],
-  "meta.llama4-maverick-17b-instruct-v1:0": [0.24, 0.97],
-  "minimax.minimax-m2.1": [0.3, 1.2],
-  "minimax.minimax-m2.5": [0.3, 1.2],
-  "minimax.minimax-m2": [0.3, 1.2],
-  "mistral.devstral-2-123b": [0.4, 2],
-  "mistral.magistral-small-2509": [0.5, 1.5],
-  "mistral.ministral-3-14b-instruct": [0.2, 0.2],
-  "mistral.ministral-3-8b-instruct": [0.15, 0.15],
-  "mistral.ministral-3-3b-instruct": [0.1, 0.1],
-  "mistral.mistral-large-3-675b-instruct": [0.5, 1.5],
-  "mistral.mistral-large-2402-v1:0": [4, 12],
-  "mistral.mistral-small-2402-v1:0": [1, 3],
-  "mistral.pixtral-large-2502-v1:0": [2, 6],
-  "moonshotai.kimi-k2.5": [0.6, 3],
-  "moonshot.kimi-k2-thinking": [0.6, 2.5],
-  "moonshotai.kimi-k3": [3.3, 16.5, 0.33, 4.125],
-  "nvidia.nemotron-nano-3-30b": [0.06, 0.24],
-  "nvidia.nemotron-super-3-120b": [0.15, 0.65],
-  "nvidia.nemotron-nano-12b-v2": [0.2, 0.6],
-  "nvidia.nemotron-nano-9b-v2": [0.06, 0.23],
-  "openai.gpt-oss-120b-1:0": [0.15, 0.6],
-  "openai.gpt-oss-20b-1:0": [0.07, 0.3],
-  "qwen.qwen3-235b-a22b-2507-v1:0": [0.22, 0.88],
-  "qwen.qwen3-32b-v1:0": [0.15, 0.6],
-  "qwen.qwen3-coder-30b-a3b-v1:0": [0.15, 0.6],
-  "qwen.qwen3-coder-480b-a35b-v1:0": [0.45, 1.8],
-  "qwen.qwen3-coder-next": [0.5, 1.2],
-  "qwen.qwen3-next-80b-a3b": [0.15, 1.2],
-  "qwen.qwen3-vl-235b-a22b": [0.53, 2.66],
-  "writer.palmyra-vision-7b": [0.15, 0.6],
-  "writer.palmyra-x4-v1:0": [2.5, 10],
-  "writer.palmyra-x5-v1:0": [0.6, 6],
-  "xai.grok-4.6": [2.2, 6.6, 0.55],
-  "zai.glm-4.7-flash": [0.07, 0.4],
-  "zai.glm-4.7": [0.6, 2.2],
-  "zai.glm-5": [1, 3.2],
-});
-
-function bedrockCostEntries(): Record<string, ModelCostEntry> {
-  return Object.fromEntries(Object.entries(BEDROCK_ON_DEMAND_RATES).map(([model, [input, output, cacheRead, cacheWrite]]) => [
-    `amazon-bedrock:${model}`,
-    Object.freeze({
-      inputUsdPer1K: input! / 1000,
-      outputUsdPer1K: output! / 1000,
-      ...(cacheRead === undefined ? {} : { cachedInputUsdPer1K: cacheRead / 1000 }),
-      ...(cacheWrite === undefined ? {} : { cacheCreationUsdPer1K: cacheWrite / 1000 }),
-    }),
-  ]));
-}
-
-/**
  * Calls a flat subscription or a free tier already covers: nothing is billed
  * per token, so a call's marginal cost is a known $0.
  */
@@ -272,32 +200,45 @@ const FREE_TIER: Readonly<ModelCostEntry> = Object.freeze({
 
 /**
  * Ollama Cloud per-token rates (input, cached input, output per 1M), read
- * 2026-10-20 from https://ollama.com/pricing. Cloud usage bills per token
+ * 2026-10-20 from https://ollama.com/pricing (the Inkling, Kimi K3.1 Pro and
+ * MiMo rows 2026-11-20; on that day Beam had a row of its own and Mistral
+ * Large 4 had moved; Ergo, GLM 5.4, Hy4 and Nemotron 3.5 Super from models.dev,
+ * 2026-12-25). Cloud usage bills per token
  * since 2026-08-31; plan credits pay for it first. The DeepSeek rows are the
  * peak rate, off-peak costs half. The price list names a family once
- * (deepseek-v4.1-flash covers its dated :1017 snapshot).
+ * (deepseek-v4.1-flash covers its dated :1017 and :1214 snapshots).
  */
 const OLLAMA_CLOUD_RATES: Readonly<Record<string, readonly [number, number | undefined, number]>> = Object.freeze({
+  "beam": [0.125, 0.015, 0.4],
   "deepseek-v4.1-flash:1017": [0.3, 0.006, 1.2],
+  "deepseek-v4.1-flash:1214": [0.3, 0.006, 1.2],
   "deepseek-v4-pro:0813": [1.32, 0.044, 3.96],
+  "ergo": [1.1, 0.033, 3.3],
   "gemma4:31b": [0.14, 0.05, 0.4],
   "glm-5.2": [1.4, 0.26, 4.4],
   "glm-5.3": [1.4, 0.26, 4.4],
   "glm-5.3-flash": [0.15, 0.03, 0.5],
+  "glm-5.4": [1.4, 0.26, 4.4],
+  "hy4": [0.834, 0.042, 2.501],
   "gpt-oss:120b": [0.15, 0.014, 0.6],
   "gpt-oss:20b": [0.07, 0.035, 0.3],
+  "inkling-2-small": [0.3, 0.03, 1],
   "kimi-k2.6": [0.95, 0.16, 4],
   "kimi-k2.7-code": [0.95, 0.19, 4],
   "kimi-k3": [3, 0.3, 15],
+  "kimi-k3.1-pro": [2, 0.2, 10],
+  "mimo-v2.6-flash": [0.14, 0.0028, 0.28],
+  "mimo-v2.6-pro": [0.435, 0.0036, 0.87],
   "minimax-m2.7": [0.3, 0.06, 1.2],
   "minimax-m3": [0.6, 0.12, 2.4],
   "minimax-m3.1-flash": [0.15, 0.015, 0.6],
   "mistral-large-3:675b": [0.5, undefined, 1.5],
-  "mistral-large-4": [0.68, 0.07, 2.09],
+  "mistral-large-4": [0.7, 0.07, 2.1],
   "muse-spark-open": [1.25, 0.15, 4.25],
   "nemotron-3-nano:30b": [0.06, undefined, 0.24],
   "nemotron-3-super": [0.015, 0.015, 0.6],
   "nemotron-3-ultra": [0.1, 0.1, 3],
+  "nemotron-3.5-super": [0.19, 0.025, 0.63],
 });
 
 function ollamaCloudCostEntries(): Record<string, ModelCostEntry> {
@@ -877,6 +818,14 @@ const COST_TIER_MINIMAX_M2_HIGHSPEED: Readonly<ModelCostEntry> = Object.freeze({
   webSearchUsdPerRequest: 0,
 });
 
+/** USD per million tokens: input, cached input, output. */
+function minimaxRates(input: number, cached: number, output: number): Readonly<ModelCostEntry> {
+  return Object.freeze({
+    inputUsdPer1K: input / 1000, outputUsdPer1K: output / 1000,
+    cachedInputUsdPer1K: cached / 1000, cachedInputIncludedInInputTokens: true,
+  });
+}
+
 function minimaxCostAliases(
   model: string,
   entry: Readonly<ModelCostEntry>,
@@ -1051,6 +1000,15 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
         },
       ]),
     )),
+    // Muse Ember 1.1, from models.dev (2026-12-25), which gives no higher rate
+    // for long inputs. Web search as on every Muse model.
+    "meta:muse-ember-1.1": {
+      inputUsdPer1K: 0.00007,
+      outputUsdPer1K: 0.00035,
+      cachedInputUsdPer1K: 0.000002,
+      cachedInputIncludedInInputTokens: true,
+      webSearchUsdPerRequest: 0.0025,
+    },
     // Muse Ember USD/1M: 0.10 input, 0.004 cached, 0.50 output up to 200K.
     // Above 200K input (including cache hits), the entire request costs 3x.
     // Standard mode only. Reviewed 2026-11-11:
@@ -1250,9 +1208,35 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     ...copilotCostAliases("gpt-6-sol", [2, 10, 0.2, 2.5], [4, 15, 0.4, 5]),
     ...copilotCostAliases("gpt-6-luna", [0.1, 0.5, 0.01, 0.125], [0.2, 0.75, 0.02, 0.25]),
     ...copilotCostAliases("claude-opus-5.5", [4, 20, 0.2, 5]),
-    // Read 2026-10-17 from the same page. Rows without a cache-write price
-    // bill writes as input. Gemini 3.7 Flash is a promotional rate through
-    // 2026-12-31; Grok 4.6 bills above 200K input at its long-context rate.
+    // The other models of today's list, from models.dev (`github-copilot`,
+    // 2026-12-25). Rows without a cache-write price bill writes as input.
+    ...copilotCostAliases("gpt-5.3-codex", [1.75, 14, 0.175, 1.75]),
+    ...copilotCostAliases("gpt-5.4-nano", [0.2, 1.25, 0.02, 0.2]),
+    ...copilotCostAliases("gpt-5.6-luna", [0.2, 1.2, 0.02, 0.25], [0.4, 1.8, 0.04, 0.5], 200_000),
+    ...copilotCostAliases("gpt-5.6-sol", [4, 20, 0.4, 5], [8, 30, 0.8, 10]),
+    ...copilotCostAliases("gpt-6.1-sol", [2, 10, 0.1, 2.5], [4, 15, 0.2, 5]),
+    ...copilotCostAliases("gpt-6.1-terra", [1, 5, 0.05, 1.25], [2, 7.5, 0.1, 2.5]),
+    ...copilotCostAliases("gpt-6.2-astra", [8, 40, 0.4, 10], [16, 60, 0.8, 20]),
+    ...copilotCostAliases("gpt-6.2-sol", [2, 10, 0.1, 2.5], [4, 15, 0.2, 5]),
+    ...copilotCostAliases("gpt-6.3-astra", [8, 40, 0.4, 10], [16, 60, 0.8, 20]),
+    ...copilotCostAliases("claude-fable-5.1", [10, 50, 0.25, 12.5]),
+    ...copilotCostAliases("claude-fable-5.2", [8, 40, 0.2, 10]),
+    ...copilotCostAliases("claude-haiku-5.5", [0.1, 0.5, 0.01, 0.125], [0.5, 2.5, 0.05, 0.625], 100_000),
+    ...copilotCostAliases("claude-opus-5.6", [4, 20, 0.2, 5]),
+    ...copilotCostAliases("claude-sonnet-5", [2, 10, 0.2, 2.5]),
+    ...copilotCostAliases("claude-sonnet-5.5", [2, 10, 0.1, 2.5]),
+    ...copilotCostAliases("claude-sonnet-5.6", [2, 10, 0.1, 2.5]),
+    ...copilotCostAliases("gemini-4-carbon", [4, 20, 0.2, 4]),
+    ...copilotCostAliases("gemini-4-hydrogen", [1.5, 7.5, 0.075, 1.5]),
+    ...copilotCostAliases("gemini-4-neon", [3, 15, 0.15, 3]),
+    ...copilotCostAliases("gemini-helium", [1.5, 7.5, 0.075, 1.5]),
+    ...copilotCostAliases("mai-code-2", [1, 5, 0.05, 1]),
+    ...copilotCostAliases("mai-code-2-flash", [0.1, 0.5, 0.01, 0.1]),
+    ...copilotCostAliases("kimi-k3.1-pro", [2, 10, 0.2, 2]),
+    ...copilotCostAliases("grok-4.5", [2, 6, 0.5, 2], [4, 12, 1, 4], 200_000),
+    ...copilotCostAliases("grok-4.7", [2, 6, 0.5, 2], [4, 12, 1, 4], 200_000),
+    // Retired from Copilot, kept for the cost of older sessions (read
+    // 2026-10-17). Grok 4.6 bills above 200K input at its long-context rate.
     ...copilotCostAliases("claude-haiku-4.5", [1, 5, 0.1, 1.25]),
     ...copilotCostAliases("gemini-3.7-flash", [0.75, 3.75, 0.075, 0.75]),
     ...copilotCostAliases("mai-code-1.1-flash", [0.2, 1.2, 0.02, 0.2]),
@@ -1284,6 +1268,8 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "cerebras:gpt-oss-120b": COST_TIER_CEREBRAS_GPT_OSS_120B,
     "cerebras:qwen-3.8-27b": COST_TIER_CEREBRAS_QWEN_38_27B,
     "cerebras:gemma-4-31b": COST_TIER_CEREBRAS_GEMMA_4_31B,
+    // https://inference-docs.cerebras.ai/models/inkling-2-small (2026-12-25)
+    "cerebras:inkling-2-small": { inputUsdPer1K: 0.00019, outputUsdPer1K: 0.0015 },
     // https://docs.z.ai/guides/overview/pricing (2026-09-29).
     // Z.AI's pricing page has no GLM-5-Turbo row; this is the price OpenRouter
     // lists for z-ai/glm-5-turbo, served by Z.AI (checked 2026-10-17).
@@ -1318,6 +1304,11 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "zai:glm-4.5-air": {
       inputUsdPer1K: 0.0002, outputUsdPer1K: 0.0011,
       cachedInputUsdPer1K: 3e-05, cachedInputIncludedInInputTokens: true,
+    },
+    // https://docs.z.ai/guides/overview/pricing (2026-12-25)
+    "zai:glm-5.4": {
+      inputUsdPer1K: 0.0014, outputUsdPer1K: 0.0044,
+      cachedInputUsdPer1K: 0.00026, cachedInputIncludedInInputTokens: true,
     },
     "zai:glm-5.3": COST_TIER_ZAI_GLM_53,
     "zai:glm-5.3-flash": COST_TIER_ZAI_GLM_53_FLASH,
@@ -1404,6 +1395,10 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     // cache at $0.03; every highspeed variant doubles input and output.
     // M2 cache writes are $0.375 per M. M3 has no published write fee.
     ...minimaxCostAliases("MiniMax-M3", COST_TIER_MINIMAX_M3),
+    // platform.minimax.io/docs/pricing/overview.md, 2026-12-25.
+    ...minimaxCostAliases("MiniMax-M4", minimaxRates(0.8, 0.05, 3.1)),
+    ...minimaxCostAliases("MiniMax-M4-Highspeed", minimaxRates(1.6, 0.1, 6.2)),
+    ...minimaxCostAliases("MiniMax-M3.1-Flash", minimaxRates(0.15, 0.015, 0.6)),
     ...minimaxCostAliases("MiniMax-M2.7", COST_TIER_MINIMAX_M2_7),
     ...minimaxCostAliases("MiniMax-M2.7-highspeed", COST_TIER_MINIMAX_M2_7_HIGHSPEED),
     ...minimaxCostAliases("MiniMax-M2.5", COST_TIER_MINIMAX_M2),
@@ -1411,8 +1406,6 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     ...minimaxCostAliases("MiniMax-M2.1", COST_TIER_MINIMAX_M2),
     ...minimaxCostAliases("MiniMax-M2.1-highspeed", COST_TIER_MINIMAX_M2_HIGHSPEED),
     ...minimaxCostAliases("MiniMax-M2", COST_TIER_MINIMAX_M2),
-    ...bedrockCostEntries(),
-    "amazon.nova-pro-v1:0": DEFAULT_UNKNOWN_MODEL_COST,
     "agenc:agenc": DEFAULT_UNKNOWN_MODEL_COST,
     agenc: DEFAULT_UNKNOWN_MODEL_COST,
     // Managed routes price under their own identity, never the public
@@ -1620,10 +1613,10 @@ export function conservativeModelCost(registry: Readonly<Record<string, ModelCos
     costEstimated: true, label: "conservative estimate" };
 }
 
-/** Anthropic and Bedrock report cache reads and writes separately from input. */
+/** Anthropic reports cache reads and writes separately from input. */
 export function reportsCacheOutsideInput(provider: string | undefined): boolean {
   const id = normalizeProviderMetadataIdentity(provider);
-  return id === "anthropic" || id === "bedrock" || id === "amazon-bedrock";
+  return id === "anthropic";
 }
 
 export interface CostResolution {

@@ -29,6 +29,8 @@ import {
 } from "./strict-schema.js";
 import {
   normalizeProviderIdentity,
+  removedProviderQualifiedModel,
+  removedProviderSlug,
   RetiredProviderSelectorError,
 } from "../provider-identity.js";
 import {
@@ -2085,7 +2087,9 @@ function validateProviderFallback(
           target,
           `${fieldPath(parent, "targets")}.${index}`,
         ),
-      ),
+      // Never fall back to a provider AgenC no longer has.
+      ).filter((target) => removedProviderSlug(target.provider) === undefined &&
+        removedProviderQualifiedModel(target.model) === undefined),
     );
   }
   const maxFailures = optionalPositiveInteger(
@@ -2250,6 +2254,8 @@ export function validateProviderConfig(
     if (providerId.trim().length === 0) {
       throw new InvalidProviderConfigError(providerId, "provider id is empty");
     }
+    // The table of a provider AgenC no longer has loads and does nothing.
+    if (removedProviderSlug(providerId) !== undefined) continue;
     validateLiveProviderIdentity(
       providerId,
       providerId,
@@ -2413,6 +2419,9 @@ export function validateAgentsConfig(raw: unknown): AgentsConfig | undefined {
   }
   const providers: string[] = [];
   for (const item of (allowed as readonly unknown[] | undefined) ?? []) {
+    // A provider AgenC no longer has leaves the list; the rest stays in force,
+    // and a list that named nothing else allows nothing.
+    if (typeof item === "string" && removedProviderSlug(item) !== undefined) continue;
     const provider = typeof item === "string" ? resolveBuiltInProviderSlug(item) : undefined;
     if (provider === undefined) {
       throw fail("allowed_providers", `unknown provider ${JSON.stringify(item)}`);
@@ -2443,6 +2452,7 @@ function validateSubagentLimits(
   const record = requirePlainObject(raw, "subagent_limits", fail);
   const limits: Record<string, SubagentLimit> = {};
   for (const [name, value] of Object.entries(record)) {
+    if (removedProviderSlug(name) !== undefined) continue;
     const field = `subagent_limits.${name}`;
     const provider = resolveBuiltInProviderSlug(name);
     if (provider === undefined) throw fail(field, "unknown provider");

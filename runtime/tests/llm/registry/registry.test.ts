@@ -80,26 +80,8 @@ describe("LLM registry", () => {
     expect(resolveBuiltInProviderInfo("anthropic")).toMatchObject({
       baseURL: "https://api.anthropic.com/v1",
     });
-    expect(resolveBuiltInProviderInfo("amazon-bedrock")).toMatchObject({
-      id: "amazon-bedrock",
-      name: "Amazon Bedrock",
-      defaultModel: "amazon.nova-pro-v1:0",
-      baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com",
-      credentials: {
-        kind: "aws-sigv4",
-        accessKeyId: {
-          envVars: ["AWS_BEDROCK_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"],
-          required: true,
-        },
-        secretAccessKey: {
-          envVars: [
-            "AWS_BEDROCK_SECRET_ACCESS_KEY",
-            "AWS_SECRET_ACCESS_KEY",
-          ],
-          required: true,
-        },
-      },
-    });
+    // Amazon Bedrock is no longer a provider (tests/config/removed-provider.test.ts).
+    expect(resolveBuiltInProviderInfo("amazon-bedrock")).toBeUndefined();
     expect(listBuiltInProviderInfo().map((entry) => entry.id)).toContain(
       "openai-compatible",
     );

@@ -55,7 +55,7 @@ function finished(stdout: string, overrides: Partial<ExecCommandToolOutput> = {}
 }
 
 async function record(cmd: string, output: ExecCommandToolOutput, cwd = root): Promise<void> {
-  rememberPrintedOutput({ cmd, output, visible: formatUnifiedExecToolContent(output), cwd, args: { [SESSION_ID_ARG]: session } });
+  rememberPrintedOutput({ cmd, output, visible: formatUnifiedExecToolContent(output), cwd, startedAtMs: Date.now(), args: { [SESSION_ID_ARG]: session } });
 }
 
 /** What an Edit or Write of `file` asks before refusing it as unread. */

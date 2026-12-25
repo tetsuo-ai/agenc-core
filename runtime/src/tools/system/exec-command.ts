@@ -1388,6 +1388,7 @@ export function createExecCommandTool(config?: ExecCommandToolConfig): Tool {
           cwd: effectiveWorkdir ?? config?.cwd ?? process.cwd(),
           runtimeSandbox,
         };
+        const startedAtMs = Date.now();
         const output = await trackOwnShellChanges(args, shellScope, () => detach
           ? manager.startDetachedProcess!({ ...commonRequest, ...shellRequest })
           : manager.execCommand({
@@ -1476,6 +1477,7 @@ export function createExecCommandTool(config?: ExecCommandToolConfig): Tool {
             output,
             visible: execContent,
             cwd: effectiveWorkdir ?? config?.cwd ?? process.cwd(),
+            startedAtMs,
             args: args as Record<string, unknown>,
           });
         }

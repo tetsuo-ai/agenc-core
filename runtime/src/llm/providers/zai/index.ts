@@ -14,7 +14,7 @@ export type ZaiProviderName = "zai" | "zai-coding-plan";
 const NON_CHAT_ZAI_MODEL =
   /(?:^|[/:])(?:glm-image(?:-[a-z0-9]+)*|cogview(?:-[a-z0-9]+)*)(?:$|[_.:])/i;
 
-const ZAI_CODING_PLAN_CHAT_MODELS = new Set(["glm-5.3", "glm-5.3-flash"]);
+const ZAI_CODING_PLAN_CHAT_MODELS = new Set(["glm-5.4", "glm-5.3", "glm-5.3-flash"]);
 
 function assertZaiChatModel(
   providerName: ZaiProviderName,
@@ -34,7 +34,7 @@ function assertZaiChatModel(
   ) {
     throw new Error(
       `Z.AI Coding Plan model "${normalized}" is not in the current ` +
-        "glm-5.3 / glm-5.3-flash chat allowlist",
+        "glm-5.4 / glm-5.3 / glm-5.3-flash chat allowlist",
     );
   }
 }

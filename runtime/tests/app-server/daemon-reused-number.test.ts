@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, lstatSync } from "node:fs";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -159,7 +159,7 @@ it("says that the earlier daemon is already stopped and signals nobody", async (
 const refusals = {
   foreground: "refusing foreground daemon start because live daemon identity could not be authenticated",
   start: "refusing daemon start: ",
-  autostart: /did not become ready before timeout|process start identity changed/,
+  autostart: /did not become ready before timeout|process start identity changed|connect EACCES/,
   status: "refusing daemon status for unverified pid",
   stop: "refusing to stop pid",
 };
@@ -174,8 +174,11 @@ it.each(Object.keys(refusals).flatMap(action => undecided.map(reason => [action 
     if (reason === "unreadable start") f.host.readProcessIdentity.mockReturnValue(null);
     // A daemon that runs, on a Mac whose time zone changed: ps prints its start in local time.
     if (reason === "answering socket") await listen(f.socketPath);
-    // A link to itself: the question fails, which does not say that nobody is there.
-    if (reason === "unknown socket") await symlink("daemon.sock", f.socketPath);
+    // A socket this user may not open: the question fails, which does not say that nobody is there.
+    if (reason === "unknown socket") {
+      await listen(f.socketPath);
+      await chmod(f.socketPath, 0);
+    }
     if (reason === "changed record") {
       f.host.readProcessIdentity.mockImplementation(() => {
         info = { ...f.record, instanceId: "newer" };

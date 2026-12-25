@@ -90,6 +90,11 @@ describe("Ollama Cloud and Venice send the effort the status line shows", () => 
     expect(sent("abliteration", "abliterated-model-large-flash", "none")).toBe("none");
     expect(sent("abliteration", "abliterated-model-large-flash", "low")).toBe("low");
     expect(sent("abliteration", "abliterated-model-large-flash", "max")).toBe("max");
+    for (const model of ["abliterated-model-large-flash-v2", "arlen-1"]) {
+      expect(sent("abliteration", model, undefined)).toBe("high");
+      expect(sent("abliteration", model, "none")).toBe("none");
+      expect(sent("abliteration", model, "max")).toBe("max");
+    }
     // Large v2 runs low, high and max; AgenC's default is high (the provider runs max unasked).
     expect(sent("abliteration", "abliterated-model-large-v2", undefined)).toBe("high");
     expect(sent("abliteration", "abliterated-model-large-v2", "medium")).toBe("high");

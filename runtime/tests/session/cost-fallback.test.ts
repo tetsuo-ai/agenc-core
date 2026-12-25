@@ -10,7 +10,7 @@ import {
 // Hosted models AgenC has no price for yet.
 const WITH_UNPRICED_HOSTED = {
   ...DEFAULT_MODEL_COSTS,
-  "amazon-bedrock:future-bedrock-model": DEFAULT_UNKNOWN_MODEL_COST,
+  "anthropic:future-claude-model": DEFAULT_UNKNOWN_MODEL_COST,
   "nvidia-nim:future-nim-model": DEFAULT_UNKNOWN_MODEL_COST,
 };
 
@@ -18,7 +18,6 @@ test.each([
   ["anthropic", 1000, 0, 0.36],
   ["anthropic", 0, 1000, 0.36],
   ["anthropic", 600, 400, 0.36],
-  ["bedrock", 600, 400, 0.36],
   ["openai", 600, 400, 0.21],
 ] as const)("normalizes unpriced %s cache reads %i and writes %i", (provider, cachedInputTokens, cacheCreationInputTokens, costUsd) => {
   const result = computeUsdCostWithResolution({
@@ -34,7 +33,7 @@ test.each([
   ["nvidia-nim", "future-nim-model", 500, 0, 0.21],
   ["nvidia-nim", "future-nim-model", 0, 500, 0.21],
   ["nvidia-nim", "future-nim-model", 300, 200, 0.21],
-  ["amazon-bedrock", "future-bedrock-model", 300, 200, 0.285],
+  ["anthropic", "future-claude-model", 300, 200, 0.285],
 ] as const)("uses provider cache semantics for matched %s/%s fallback with %i reads and %i writes", (provider, model, cachedInputTokens, cacheCreationInputTokens, costUsd) => {
   const result = computeUsdCostWithResolution({
     provider, model, inputTokens: 1000, outputTokens: 100,
@@ -93,15 +92,4 @@ test("does not borrow a native tariff for future Meta releases or subscription e
     expect(computeUsdCostWithResolution(usage(provider!, model!), DEFAULT_MODEL_COSTS))
       .toMatchObject({known: true, costUsd: 0});
   }
-});
-
-test("prices Bedrock at its published on-demand rates, cache tokens apart from input", () => {
-  const result = computeUsdCostWithResolution({
-    provider: "amazon-bedrock", model: "amazon.nova-pro-v1:0", inputTokens: 1000, outputTokens: 100,
-    cachedInputTokens: 300, cacheCreationInputTokens: 200, reasoningOutputTokens: 0,
-    webSearchRequests: 0, totalTokens: 1600, turns: 1,
-  }, DEFAULT_MODEL_COSTS);
-  expect(result.known).toBe(true);
-  // $0.80 input, $3.20 output, $0.20 cache reads, free cache writes per 1M.
-  expect(result.costUsd).toBeCloseTo((1000 * 0.8 + 100 * 3.2 + 300 * 0.2) / 1e6, 12);
 });

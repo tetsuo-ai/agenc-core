@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { BUILT_IN_PROVIDER_DEFAULT_MODELS, BUILT_IN_PROVIDER_MODEL_CATALOG } from "./provider-info.js";
 import { resolveRegisteredModelCatalogEntry } from "./model-catalog.js";
-import { BEDROCK_CONVERSE_MODELS } from "./bedrock-converse-models.js";
 import { resolveProviderCapabilityEntry } from "../capabilities.js";
 import { DEFAULT_MODEL_COSTS, resolveModelCostEntry } from "../../session/cost.js";
 
@@ -20,7 +19,7 @@ describe("documented providers without live credentials", () => {
       .toMatchObject({ supportsImageInput: true, supportsToolUse: true });
   });
   test("keeps dedicated Cerebras metadata while hiding its retired shared row", () => {
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.cerebras).toEqual(["gpt-oss-120b", "qwen-3.8-27b"]);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.cerebras).toEqual(["gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small"]);
     expect(resolveRegisteredModelCatalogEntry({ provider: "cerebras", model: "gemma-4-31b" }))
       .toMatchObject({ visibility: "none", supportsToolUse: true });
   });
@@ -37,18 +36,6 @@ describe("documented providers without live credentials", () => {
         longContext: { aboveInputTokens: 272_000, rates: { inputUsdPer1K: 0.02, outputUsdPer1K: 0.075 } } });
     for (const model of ["claude-opus-4.5", "claude-opus-4.6", "claude-sonnet-4.5", "gemini-3.1-pro-preview", "mai-code-1-flash-picker", "raptor-mini"]) {
       expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).not.toContain(`github:copilot:${model}`);
-    }
-  });
-  test.each(BEDROCK_CONVERSE_MODELS)("keeps literal Bedrock $model text/tool contracts without guessed limits", ({ model }) => {
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG["amazon-bedrock"]).toContain(model);
-    expect(resolveRegisteredModelCatalogEntry({ provider: "amazon-bedrock", model })?.visibility).toBe("list");
-    expect(resolveProviderCapabilityEntry({ provider: "amazon-bedrock", model }))
-      .toMatchObject({ supportsToolUse: true, supportsImageInput: false });
-    if (!model.startsWith("anthropic.")) {
-      const entry = resolveRegisteredModelCatalogEntry({ provider: "amazon-bedrock", model });
-      expect(entry?.contextWindow).toBeUndefined();
-      expect(entry?.supportedReasoningLevels).toEqual([]);
-      expect(resolveRegisteredModelCatalogEntry({ provider: "amazon-bedrock", model: `${model}-unknown-variant` })).toBeUndefined();
     }
   });
 });

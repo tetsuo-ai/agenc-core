@@ -813,7 +813,7 @@ export function buildChatCompletionsRequest(
             clear_thinking:
               keepsAdjacentToolReasoning
                 ? false
-                : thinkingConfig.clearThinking,
+                : thinkingConfig.clearThinking || !allowsFullReasoningHistoryReplay,
           }
         : {}),
     };

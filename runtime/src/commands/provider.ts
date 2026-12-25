@@ -13,7 +13,7 @@
  */
 
 import type { Session } from "../session/session.js";
-import type { ProviderSlug } from "../config/provider-model-authority.js";
+import { resolveProviderSlugOrThrow, type ProviderSlug } from "../config/provider-model-authority.js";
 import {
   checkModelHistoryCompat,
   effortStateAfterModelSwitch,
@@ -224,7 +224,7 @@ function resolveProviderCommandSelection(
     );
     return {
       ok: true,
-      provider: selection.provider,
+      provider: resolveProviderSlugOrThrow(selection.provider),
       model: selection.model,
     };
   } catch (error) {

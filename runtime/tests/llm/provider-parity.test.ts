@@ -11,7 +11,6 @@ import {
   type ProviderName,
 } from "./provider.js";
 import { AnthropicProvider } from "./providers/anthropic/adapter.js";
-import { BedrockProvider } from "./providers/bedrock/index.js";
 import { DeepSeekProvider } from "./providers/deepseek/index.js";
 import { MetaProvider } from "./providers/meta/index.js";
 import { CerebrasProvider } from "./providers/cerebras/index.js";
@@ -107,9 +106,7 @@ const GEMINI_ENDPOINT_PLAN = createGeminiEndpointPlan();
  * contract instead of round-tripping through the encoder.
  *
  * Gemini and Ollama use their own converters that pass tool names
- * through unencoded, so their wire form stays `system.echo`. Bedrock's
- * Converse `ToolSpecification.name` pattern (`[a-zA-Z0-9_-]+`) rejects
- * dots, so its converter encodes/decodes like the strict-regex shims.
+ * through unencoded, so their wire form stays `system.echo`.
  */
 const ECHO_TOOL_WIRE_NAME = "tool2__system_x2eecho";
 const PASSTHROUGH_WIRE_PROVIDERS: ReadonlySet<ProviderName> = new Set([
@@ -138,7 +135,7 @@ const BASE_USAGE = {
 
 // These entries use the shared Chat Completions parser. Its usage payload has
 // no cache-write count, so admission must conservatively price possible writes.
-// Responses, Anthropic, and Bedrock can report writes; Gemini and Ollama use
+// Responses and Anthropic can report writes; Gemini and Ollama use
 // their own usage formats and must not inherit this wire-specific marker.
 const CHAT_COMPLETIONS_PROVIDERS: ReadonlySet<ProviderName> = new Set([
   "lmstudio",
@@ -552,40 +549,6 @@ function buildAnthropicPayload(
     usage: {
       input_tokens: BASE_USAGE.promptTokens,
       output_tokens: BASE_USAGE.completionTokens,
-    },
-  };
-}
-
-function buildBedrockPayload(
-  parityCase: CanonicalPromptCase,
-): Record<string, unknown> {
-  const content: Array<Record<string, unknown>> = [];
-  if (parityCase.expected.content.length > 0) {
-    content.push({ text: parityCase.expected.content });
-  }
-  content.push(
-    ...parityCase.expected.toolCalls.map((toolCall, index) => ({
-      toolUse: {
-        toolUseId: `toolu_${parityCase.id}_${index}`,
-        // Bedrock echoes the encoded wire name back in toolUse blocks.
-        name: encodedWireToolCallName(toolCall.name),
-        input: JSON.parse(toolCall.arguments) as Record<string, unknown>,
-      },
-    })),
-  );
-  return {
-    output: {
-      message: {
-        role: "assistant",
-        content,
-      },
-    },
-    stopReason:
-      parityCase.expected.finishReason === "tool_calls" ? "tool_use" : "end_turn",
-    usage: {
-      inputTokens: BASE_USAGE.promptTokens,
-      outputTokens: BASE_USAGE.completionTokens,
-      totalTokens: BASE_USAGE.totalTokens,
     },
   };
 }
@@ -1101,34 +1064,6 @@ const PROVIDERS: readonly ProviderParityEntry[] = [
         payload: buildChatCompletionsPayload("gpt-4o", parityCase),
       }),
   },
-  {
-    provider: "amazon-bedrock",
-    model: "amazon.nova-pro-v1:0",
-    extra: {
-      accessKeyId: "bedrock-test",
-      secretAccessKey: "bedrock-secret",
-    },
-    env: {
-      AWS_BEDROCK_ACCESS_KEY_ID: undefined,
-      AWS_BEDROCK_SECRET_ACCESS_KEY: undefined,
-      AWS_BEDROCK_REGION: undefined,
-      AWS_ACCESS_KEY_ID: undefined,
-      AWS_SECRET_ACCESS_KEY: undefined,
-    },
-    createHarness: (parityCase) =>
-      createFetchHarness({
-        factory: (fetchImpl) =>
-          new BedrockProvider({
-            accessKeyId: "bedrock-test",
-            secretAccessKey: "bedrock-secret",
-            model: "amazon.nova-pro-v1:0",
-            tools: parityCase.tools ? [...parityCase.tools] : [],
-            fetchImpl,
-            now: () => new Date("2024-01-02T03:04:05Z"),
-          }),
-        payload: buildBedrockPayload(parityCase),
-      }),
-  },
 ];
 
 const MATRIX_PROVIDERS: readonly ProviderParityEntry[] = [
@@ -1303,9 +1238,7 @@ describe("provider parity", () => {
     const payload = requests[0]!.payload as Record<string, any>;
     const names: string[] = entry.provider === "gemini"
       ? payload.tools?.[0]?.functionDeclarations?.map((tool: any) => tool.name) ?? []
-      : entry.provider === "amazon-bedrock"
-        ? payload.toolConfig?.tools?.map((tool: any) => tool.toolSpec.name) ?? []
-        : payload.tools?.map((tool: any) => tool.function?.name ?? tool.name) ?? [];
+      : payload.tools?.map((tool: any) => tool.function?.name ?? tool.name) ?? [];
     // Gemini accepts dots in declarations; Ollama keeps local catalog names.
     const expectedName = entry.provider === "gemini" || entry.provider === "ollama"
       ? search!.function.name : encodeMcpToolNameForWire(search!.function.name);
@@ -1327,11 +1260,9 @@ describe("provider parity", () => {
     const definitions: Array<{ name: string; schema: Record<string, unknown> }> =
       entry.provider === "gemini"
         ? payload.tools?.[0]?.functionDeclarations?.map((tool: any) => ({ name: tool.name, schema: tool.parametersJsonSchema })) ?? []
-        : entry.provider === "amazon-bedrock"
-          ? payload.toolConfig?.tools?.map((tool: any) => ({ name: tool.toolSpec.name, schema: tool.toolSpec.inputSchema.json })) ?? []
-          : entry.provider === "anthropic"
-            ? payload.tools?.map((tool: any) => ({ name: tool.name, schema: tool.input_schema })) ?? []
-            : payload.tools?.map((tool: any) => ({ name: tool.function?.name ?? tool.name, schema: tool.function?.parameters ?? tool.parameters })) ?? [];
+        : entry.provider === "anthropic"
+          ? payload.tools?.map((tool: any) => ({ name: tool.name, schema: tool.input_schema })) ?? []
+          : payload.tools?.map((tool: any) => ({ name: tool.function?.name ?? tool.name, schema: tool.function?.parameters ?? tool.parameters })) ?? [];
     expect(definitions).toHaveLength(DESKTOP_PLUGIN_TOOLS.length);
     for (const fixture of DESKTOP_PLUGIN_TOOLS) {
       const wireName = encodeMcpToolNameForWire(fixture.function.name);

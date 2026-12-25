@@ -47,9 +47,9 @@
       "provenance": "utf8_byte_token_ceiling"
     },
     {
-      "id": "amazon-bedrock-emoji-ceiling",
-      "provider": "amazon-bedrock",
-      "model": "amazon.nova-pro-v1:0",
+      "id": "mistral-emoji-ceiling",
+      "provider": "mistral",
+      "model": "mistral-large-latest",
       "content": "👩‍💻🧑🏽‍🚀",
       "referenceInputTokens": 30,
       "provenance": "utf8_byte_token_ceiling"

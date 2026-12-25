@@ -208,18 +208,15 @@ describe("ModelRegistry", () => {
   it("keeps provider-owned model IDs with colons intact", () => {
     const registry = new ModelRegistry({ config: defaultConfig() });
 
-    expect(registry.resolveSelection("amazon.nova-pro-v1:0", "grok")).toEqual({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
+    expect(registry.resolveSelection("deepseek-v4-pro:0813", "grok")).toEqual({
+      provider: "ollama-cloud",
+      model: "deepseek-v4-pro:0813",
     });
     expect(
-      registry.resolveSelection(
-        "amazon-bedrock:amazon.nova-pro-v1:0",
-        "grok",
-      ),
+      registry.resolveSelection("ollama-cloud:deepseek-v4-pro:0813", "grok"),
     ).toEqual({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
+      provider: "ollama-cloud",
+      model: "deepseek-v4-pro:0813",
     });
   });
 

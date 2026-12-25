@@ -18,7 +18,7 @@ const retirementTag = (provider: string, model: string, now?: Date): string | un
 
 describe("the retirement tag of a picker row", () => {
   // Bundled OpenRouter row dated 2026-12-31 (issue #3447).
-  const model = "z-ai/glm-4.5";
+  const model = "mistralai/codestral-2508";
 
   test("says \"retires\" until the date and \"retired\" from it on", () => {
     expect(retirementTag("openrouter", model, at("2026-10-20"))).toBe("retires 2026-12-31");

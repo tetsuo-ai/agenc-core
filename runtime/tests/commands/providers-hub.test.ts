@@ -127,13 +127,17 @@ describe("saved provider keys", () => {
 });
 
 describe("providers screen snapshot", () => {
-  it("lists Large Flash in /model and /providers with its catalog label and capabilities", () => {
+  it.each([
+    ["abliterated-model-large-flash", "Abliterated Large Flash"],
+    ["abliterated-model-large-flash-v2", "Abliterated Large Flash v2"],
+    ["arlen-1", "arlen-1"],
+  ])("lists %s in /model and /providers with its catalog label and capabilities", (model, label) => {
     const { home, environment } = tempHome();
     const ctx = ctxFor({ home, environment, provider: "abliteration", model: "abliterated-model-large-v2" });
-    expect(readModelMenuSnapshot(ctx).rows.find(row => row.provider === "abliteration" && row.displayModel === "abliterated-model-large-flash"))
-      .toMatchObject({ model: "abliterated-model-large-flash", selectable: true });
-    expect(readProvidersHubModels(ctx, "abliteration").find(row => row.displayModel === "abliterated-model-large-flash"))
-      .toMatchObject({ label: "Abliterated Large Flash", tags: "vision · thinking", current: false, isDefault: false });
+    expect(readModelMenuSnapshot(ctx).rows.find(row => row.provider === "abliteration" && row.displayModel === model))
+      .toMatchObject({ model, selectable: true });
+    expect(readProvidersHubModels(ctx, "abliteration").find(row => row.displayModel === model))
+      .toMatchObject({ label, tags: "vision · thinking", current: false, isDefault: false });
   });
   it("uses the discovered Venice trait default in the provider picker", () => {
     const { home, environment } = tempHome();
@@ -181,10 +185,7 @@ describe("providers screen snapshot", () => {
     });
     const byProvider = new Map(snapshot.rows.map((entry) => [entry.provider, entry]));
     expect(byProvider.get("anthropic")).toMatchObject({ connection: "not-set", status: "not set" });
-    expect(byProvider.get("amazon-bedrock")).toMatchObject({
-      access: "environment",
-      status: "needs AWS credentials",
-    });
+    expect(byProvider.get("amazon-bedrock")).toBeUndefined();
     expect(byProvider.get("agenc")).toBeUndefined();
     const ranks = snapshot.rows.map((entry) =>
       ["current", "connected", "not-set", "error"].indexOf(entry.connection),
@@ -236,11 +237,11 @@ describe("OpenRouter models under zero data retention", () => {
     recordOpenRouterZdrEndpoints({ data: [{ model_id: "x-ai/grok-4.5" }, { model_id: "openai/gpt-5" }] });
     const rows = readProvidersHubModels(ctx, "openrouter");
     const unavailable = marked(rows);
-    expect(unavailable).toContain("google/gemini-2.5-flash");
+    expect(unavailable).toContain("google/gemini-2.5-flash-lite");
     expect(unavailable).not.toContain("x-ai/grok-4.5");
     expect(unavailable).not.toContain("openai/gpt-5");
     // Still listed, so a person sees it and why it is unavailable.
-    expect(rows.map(row => row.displayModel)).toContain("google/gemini-2.5-flash");
+    expect(rows.map(row => row.displayModel)).toContain("google/gemini-2.5-flash-lite");
   });
 
   it("marks nothing once zero data retention is turned off, and nothing for other providers", () => {

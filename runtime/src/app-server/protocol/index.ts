@@ -493,6 +493,8 @@ export const AGENC_DAEMON_CLIENT_ENV_KEYS = [
   "MINIMAX_API_KEY",
   "GITHUB_TOKEN",
   "GH_TOKEN",
+  // Accepted without effect since Amazon Bedrock is no longer a provider:
+  // older clients still send the AWS names, and sessions recorded them.
   "AWS_BEDROCK_ACCESS_KEY_ID",
   "AWS_ACCESS_KEY_ID",
   "AWS_BEDROCK_SECRET_ACCESS_KEY",
@@ -542,6 +544,7 @@ export const AGENC_DAEMON_CLIENT_ENV_KEYS = [
   "MINIMAX_BASE_URL",
   "GITHUB_BASE_URL",
   "OLLAMA_BASE_URL",
+  // Without effect, as the AWS names above.
   "AWS_BEDROCK_BASE_URL",
   "AWS_BEDROCK_REGION",
   "AWS_REGION",

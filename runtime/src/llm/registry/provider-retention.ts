@@ -215,12 +215,4 @@ export const PROVIDER_RETENTION: Readonly<Record<BuiltInProviderSlug, ProviderRe
       "https://docs.github.com/en/copilot/how-tos/manage-your-account/manage-policies",
     ],
   }),
-  "amazon-bedrock": facts({
-    retention: "account-level",
-    summary: "Bedrock may keep data for abuse detection. ZDR is the account's data_retention_mode none.",
-    docs: [
-      "https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html",
-      "https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html",
-    ],
-  }),
 } satisfies Record<BuiltInProviderSlug, ProviderRetentionFacts>);

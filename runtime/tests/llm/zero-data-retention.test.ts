@@ -98,7 +98,6 @@ describe("ZDR badge state", () => {
       "nvidia-nim": "retained",
       minimax: "retained",
       github: "retained",
-      "amazon-bedrock": "retained",
     });
   });
 

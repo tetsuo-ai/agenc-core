@@ -184,6 +184,8 @@ export function catalogSummary(description: string): string {
 }
 
 const COMPACT_LOAD_HINT = "Load an unlisted tool with select:<name> before calling it.";
+const COMPACT_MCP_USE_HINT =
+  "The MCP tools are now functions in your tool list, named mcp__SERVER__TOOL. Call them directly, never through exec_command, Skill or echo.";
 
 function normalizeSelections(args: Record<string, unknown>): readonly string[] {
   const parsedQuery = parseToolSearchQuery(toOptionalString(args.query));
@@ -213,23 +215,77 @@ function mcpServerPrefixForSelection(selection: string): string | undefined {
   return undefined;
 }
 
+/** The tool's own name behind `mcp.<server>.`; undefined for a built-in tool. */
+function mcpShortName(name: string): string | undefined {
+  if (!name.startsWith("mcp.")) return undefined;
+  const separator = name.indexOf(".", "mcp.".length);
+  return separator < 0 ? undefined : name.slice(separator + 1);
+}
+
+/** A group (`browser_*`) that names more tools than this lists them instead of loading them. */
+const MAX_GROUP_TOOLS = 32;
+
+/**
+ * The tools AgenC Desktop attaches to a chat. Its instructions name them without the server, and another server may
+ * use the same names (Playwright's also has browser_click), so a short name or a group means Desktop's own first.
+ */
+const DESKTOP_TOOL_PREFIX = "mcp.agenc-desktop-control.";
+
+function ownFirst(matches: readonly ToolCatalogEntry[]): readonly ToolCatalogEntry[] {
+  const own = matches.filter((entry) => entry.name.startsWith(DESKTOP_TOOL_PREFIX));
+  return own.length > 0 ? own : matches;
+}
+
+/** The MCP tools a group such as `browser_*` or `mcp.<server>.browser_*` names; undefined when it is no group. */
+function groupMembers(
+  selection: string,
+  catalog: readonly ToolCatalogEntry[],
+): readonly ToolCatalogEntry[] | undefined {
+  const prefix = /^(?:mcp\.[^.*]+\.)?[A-Za-z][A-Za-z0-9_-]{2,}(?=\*$)/u.exec(selection)?.[0];
+  return prefix === undefined ? undefined : ownFirst(catalog.filter((entry) =>
+    !entry.metadata.hiddenByDefault &&
+    (prefix.startsWith("mcp.") ? entry.name : mcpShortName(entry.name))?.startsWith(prefix) === true));
+}
+
+/**
+ * What one selection loads: the tool with that exact name (as listed, or as its function name), the only MCP tool
+ * with that name behind its server's, every tool of a group, or a server's single tool. Empty when it names none,
+ * or more than one that it does not name as a group.
+ */
 function resolveSelection(
   selection: string,
   catalog: readonly ToolCatalogEntry[],
-): ToolCatalogEntry | undefined {
+): readonly ToolCatalogEntry[] {
   const decoded = decodeMcpToolNameFromWire(
     selection,
     catalog.map((entry) => entry.name),
   );
   const exact = catalog.find((entry) => entry.name === decoded);
-  if (exact) return exact;
+  if (exact) return [exact];
+
+  const group = groupMembers(decoded, catalog);
+  if (group !== undefined) return group.length <= MAX_GROUP_TOOLS ? group : [];
+  const sameName = ownFirst(catalog.filter((entry) => mcpShortName(entry.name) === decoded));
+  if (sameName.length === 1) return sameName;
 
   const mcpServerPrefix = mcpServerPrefixForSelection(decoded);
-  if (!mcpServerPrefix) return undefined;
+  if (!mcpServerPrefix) return [];
   const mcpServerMatches = catalog.filter((entry) =>
     entry.name.startsWith(mcpServerPrefix),
   );
-  return mcpServerMatches.length === 1 ? mcpServerMatches[0] : undefined;
+  return mcpServerMatches.length === 1 ? mcpServerMatches : [];
+}
+
+/** The tools an unresolved selection may have meant: a group too large to load, a shared name, or a server. */
+function selectionCandidates(
+  selection: string,
+  catalog: readonly ToolCatalogEntry[],
+): readonly ToolCatalogEntry[] {
+  const group = groupMembers(selection, catalog);
+  if (group !== undefined) return group;
+  const prefix = mcpServerPrefixForSelection(selection);
+  return catalog.filter((entry) => mcpShortName(entry.name) === selection ||
+    (prefix !== undefined && entry.name.startsWith(prefix)));
 }
 
 export function createToolSearchTool(config: CodingToolConfig): Tool {
@@ -283,11 +339,10 @@ export function createToolSearchTool(config: CodingToolConfig): Tool {
       const foreignTargets = query ? foreignToolNameTargets(query) : [];
       const explicitSelections = normalizeSelections(args);
       const selectedEntries = explicitSelections
-        .map((name) => resolveSelection(name, catalog))
-        .filter((entry): entry is ToolCatalogEntry => entry !== undefined)
+        .flatMap((name) => resolveSelection(name, catalog))
         .filter((entry, index, all) => all.findIndex(candidate => candidate.name === entry.name) === index);
       const missingSelections = explicitSelections.filter(
-        (name) => resolveSelection(name, catalog) === undefined,
+        (name) => resolveSelection(name, catalog).length === 0,
       );
       const family = toOptionalString(args.family);
       const source = toOptionalString(args.source);
@@ -295,14 +350,10 @@ export function createToolSearchTool(config: CodingToolConfig): Tool {
       const selectionOnly = explicitSelections.length > 0 && !query &&
         !family && !source && !profile && args.includeHidden !== true && args.advertisedOnly !== true;
       // Loading a schema is not an implicit request to browse the catalog.
-      // Preserve scoped candidates for an ambiguous MCP server selection, but
+      // Preserve scoped candidates for an ambiguous MCP selection, but
       // never append unrelated tools (or load an ambiguous candidate).
-      const suggestionPrefixes = selectionOnly
-        ? missingSelections.map(mcpServerPrefixForSelection)
-          .filter((prefix): prefix is string => prefix !== undefined)
-        : [];
       const searchCatalog = selectionOnly
-        ? catalog.filter(entry => suggestionPrefixes.some(prefix => entry.name.startsWith(prefix)))
+        ? [...new Set(missingSelections.flatMap(name => selectionCandidates(name, catalog)))]
         : catalog;
       const advertisedToolNames = Array.isArray(args[SESSION_ADVERTISED_TOOL_NAMES_ARG])
         ? new Set(
@@ -352,21 +403,29 @@ export function createToolSearchTool(config: CodingToolConfig): Tool {
 
       if (config.compactResults === true) {
         // Name and summary for a tool still to load; listed and just-loaded
-        // tools send their own schema and description, so only the name.
+        // tools send their own schema and description, so only the name. An MCP
+        // tool's name is long: a loaded one stands in `loaded` alone, and how
+        // the MCP tools are called is said once for all of them.
         let loadable = false;
-        const entries = results.map((entry) => {
+        let mcpReady = false;
+        const entries = results.flatMap((entry) => {
           const selected = selectedEntries.some((candidate) => candidate.name === entry.name);
           const advertised = advertisedToolNames?.has(entry.name) ?? false;
           const ready = selected || advertised;
           if (!ready && (advertisedToolNames !== undefined || entry.metadata.deferred)) loadable = true;
-          const useHint = mcpUseHint(entry.name, ready);
-          return {
+          const functionName = ready && entry.name.startsWith("mcp.") ? encodeMcpToolNameForWire(entry.name) : undefined;
+          // A name the hint does not describe (an escaped or hashed one) is given.
+          const special = functionName !== undefined &&
+            functionName !== `mcp__${entry.name.slice("mcp.".length).replace(".", "__")}`;
+          if (functionName !== undefined) mcpReady = true;
+          if (selected && functionName !== undefined && !special) return [];
+          return [{
             name: modelFacingToolSearchText(entry.name),
             ...(selected ? { loaded: true } : advertised ? { listed: true } : {
               description: modelFacingToolSearchText(catalogSummary(entry.description)),
             }),
-            ...(useHint !== undefined ? { useHint: modelFacingToolSearchText(useHint) } : {}),
-          };
+            ...(special ? { function: functionName } : {}),
+          }];
         });
         return okResult({
           ...(loaded.length > 0 ? { loaded: loaded.map(modelFacingToolSearchText) } : {}),
@@ -375,6 +434,7 @@ export function createToolSearchTool(config: CodingToolConfig): Tool {
             : {}),
           results: entries,
           ...(loadable ? { hint: COMPACT_LOAD_HINT } : {}),
+          ...(mcpReady ? { useHint: COMPACT_MCP_USE_HINT } : {}),
         });
       }
 

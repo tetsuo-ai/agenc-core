@@ -25,7 +25,7 @@ const FAST_MODE_MODEL_IDS: ReadonlySet<string> = new Set(ANTHROPIC_FAST_MODE_MOD
  * True for the exact fast-mode models and their dated snapshots, in the
  * Claude API spelling. Identity comes from the shared parser, so
  * `claude-opus-5-5` and `claude-opus-5` never stand in for each other, and
- * Bedrock or Vertex spellings (no fast mode there) never match.
+ * spellings of other platforms (no fast mode there) never match.
  */
 export function anthropicSupportsFastMode(model: string): boolean {
   const id = parseClaudeModelId(model);

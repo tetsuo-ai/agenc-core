@@ -171,13 +171,6 @@ export default {
       "kind": "cloud"
     },
     {
-      "provider": "amazon-bedrock",
-      "model": "amazon.nova-pro-v1:0",
-      "key": null,
-      "efforts": [],
-      "kind": "cloud"
-    },
-    {
       "provider": "zai",
       "model": "glm-5.3",
       "key": "ZAI_API_KEY",

@@ -75,7 +75,6 @@ Credential values are not written into the canonical config snapshot.
 | MiniMax | `MINIMAX_API_KEY`, `MINIMAX_BASE_URL` |
 | GitHub | `GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_BASE_URL` |
 | Ollama | `OLLAMA_BASE_URL` (session wire and `/api/show` metadata probe); `OLLAMA_API_KEY` for Ollama Cloud models |
-| Amazon Bedrock | access (required): `AWS_BEDROCK_ACCESS_KEY_ID`, then `AWS_ACCESS_KEY_ID`; secret (required): `AWS_BEDROCK_SECRET_ACCESS_KEY`, then `AWS_SECRET_ACCESS_KEY`; session token (optional): `AWS_BEDROCK_SESSION_TOKEN`, then `AWS_SESSION_TOKEN`; endpoint: `AWS_BEDROCK_BASE_URL`; region: `AWS_BEDROCK_REGION`, then `AWS_REGION`, then `AWS_DEFAULT_REGION` |
 | AgenC managed auth | `AGENC_API_KEY`, `AGENC_ACCOUNT_ID`; descriptor variants `AGENC_API_KEY_FILE_DESCRIPTOR`, `AGENC_OAUTH_TOKEN_FILE_DESCRIPTOR`; OAuth/session vars are cataloged below. `AGENC_API_KEY` authenticates managed AgenC APIs and is not a provider BYOK key alias |
 
 Aliases in a row are evaluated from left to right after trimming empty values.
@@ -106,9 +105,13 @@ original TTL. Usage accounting follows the actual response write tier, so a
 later `5m` request can still report one-hour writes. One-hour writes cost
 twice the ordinary input rate. See [Kimi provider reference](providers.md).
 
-Amazon Bedrock uses the required access/secret pair for direct SigV4 signing;
-the session token is optional. Only the Bedrock variables in the table are
-consumed by this provider.
+Amazon Bedrock is
+[no longer a provider](providers.md#amazon-bedrock-is-no-longer-a-provider).
+Older clients still send its names, and they have no effect on model requests:
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+`AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_BEDROCK_ACCESS_KEY_ID`,
+`AWS_BEDROCK_SECRET_ACCESS_KEY`, `AWS_BEDROCK_SESSION_TOKEN`,
+`AWS_BEDROCK_REGION`, `AWS_BEDROCK_BASE_URL`.
 
 `PROVIDER_CODE_OAUTH_CLIENT_ID` overrides the OpenAI browser-login client ID.
 `PROVIDER_CODE_OAUTH_CALLBACK_PORT` overrides its loopback callback port
@@ -350,14 +353,13 @@ otherwise run on first TUI paint (Windows DPAPI / macOS Keychain).
 
 The TUI login footer is gated by `usesAnthropicAccountFlow`
 (`runtime/src/utils/model/providers.ts`). That helper is first-party only:
-`anthropic` and `amazon-bedrock`. A Grok or openai-compatible session does not
+`anthropic`. A Grok or openai-compatible session does not
 show that footer when its provider selection is correct. Anthropic-scoped
 startup notices (`getActiveNotices` with `authScope: "anthropic"`) stay empty
 for every external slug.
 
 `agenc` is grouped with `anthropic` for this gate so managed-account lookup
-still works. `amazon-bedrock` uses AWS SigV4 aliases and does not read
-`ANTHROPIC_*`, but it remains first-party for the login-notice helper.
+still works.
 
 | Symptom | Cause |
 | --- | --- |
@@ -680,7 +682,7 @@ migration contract.
 | `AGENC_MCP_SERVERS` | `[mcp_servers]` in canonical `config.toml`, managed with `agenc mcp add/remove` |
 | `AGENC_ENV_FILE` | No operator replacement. Setup and SessionStart hooks receive a session-owned output path in this variable. |
 | `AGENC_SUBPROCESS_ENV_SCRUB` | Remove it. Subprocess secret scrubbing is the default; `AGENC_SUBPROCESS_ENV_NO_SCRUB` is the deliberate trusted opt-out. |
-| `OPENAI_MODEL`, `OPENAI_COMPATIBLE_MODEL`, `ANTHROPIC_MODEL`, `OLLAMA_MODEL`, `LMSTUDIO_MODEL`, `OPENROUTER_MODEL`, `GROQ_MODEL`, `DEEPSEEK_MODEL`, `GEMINI_MODEL`, `MISTRAL_MODEL`, `NVIDIA_MODEL`, `MINIMAX_MODEL`, `GITHUB_MODEL`, `AWS_BEDROCK_MODEL` | `AGENC_MODEL`, `--model`, or `model` in `config.toml` |
+| `OPENAI_MODEL`, `OPENAI_COMPATIBLE_MODEL`, `ANTHROPIC_MODEL`, `OLLAMA_MODEL`, `LMSTUDIO_MODEL`, `OPENROUTER_MODEL`, `GROQ_MODEL`, `DEEPSEEK_MODEL`, `GEMINI_MODEL`, `MISTRAL_MODEL`, `NVIDIA_MODEL`, `MINIMAX_MODEL`, `GITHUB_MODEL` | `AGENC_MODEL`, `--model`, or `model` in `config.toml` |
 | `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_SMALL_FAST_MODEL`, `ANTHROPIC_CUSTOM_MODEL_OPTION` | Use the canonical provider model catalog and session-owned model selection |
 | `AGENC_SUBAGENT_MODEL` | Set a model in the agent definition or Agent tool call; otherwise the child inherits its session model |
 | `AGENC_AUTO_MODE_MODEL` | No separate classifier model. The permission classifier inherits the canonical session model |

@@ -164,7 +164,7 @@ type LocalJSXCommand = {
  *
  * Example: `availability: ['agenc-ai', 'console']` shows the command to
  * agenc.tech subscribers and direct Console API key users (api.anthropic.com),
- * but hides it from Bedrock/Vertex/Foundry users and custom base URL users.
+ * but hides it from Vertex/Foundry users and custom base URL users.
  */
 export type CommandAvailability =
   // agenc.tech OAuth subscriber (Pro/Max/Team/Enterprise via agenc.tech)

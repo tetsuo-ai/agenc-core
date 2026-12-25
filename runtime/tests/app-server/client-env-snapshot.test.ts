@@ -33,6 +33,20 @@ describe("daemon client environment snapshots", () => {
     expect(merged).not.toHaveProperty("OPENAI_API_KEY");
   });
 
+  it("accepts the AWS names an older client still sends, without effect on its chat with another provider", () => {
+    const aws = Object.fromEntries(DAEMON_CLIENT_ENV_SNAPSHOT_KEYS
+      .filter((key) => key.startsWith("AWS_")).map((key) => [key, "fixture"]));
+    expect(Object.keys(aws)).toHaveLength(10);
+    const sent = { ...aws, AGENC_PROVIDER: "openai", OPENAI_API_KEY: "key" };
+    expect(normalizeDaemonClientEnvOverrides(sent)).toMatchObject(sent);
+
+    // The run is recorded without a secret, and the AWS names do not keep it from being resumed.
+    const recorded = captureRecoverableSessionEnvironment({ ...aws, AGENC_PROVIDER: "openai" });
+    expect(JSON.stringify(recorded.values)).not.toMatch(/SECRET|ACCESS_KEY|TOKEN/u);
+    expect(readRecoverableSessionEnvironment(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded);
+    expect(withheldModelProviderCredentials(recorded, "openai")).toEqual([]);
+  });
+
   it("captures every allowlisted key and uses empty strings as clear markers", () => {
     const snapshot = collectDaemonClientEnvOverrides({
       AGENC_PROVIDER: "gemini",

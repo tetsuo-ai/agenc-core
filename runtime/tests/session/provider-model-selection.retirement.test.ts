@@ -23,8 +23,8 @@ function recordLiveOpenRouterList(...models: readonly string[]): void {
 }
 
 // Bundled row dated 2026-12-31 (issue #3447).
-const MODEL = "z-ai/glm-4.5";
-const REFUSAL = "OpenRouter retired 'z-ai/glm-4.5' on 2026-12-31. Pick another model.";
+const MODEL = "mistralai/codestral-2508";
+const REFUSAL = "OpenRouter retired 'mistralai/codestral-2508' on 2026-12-31. Pick another model.";
 const BEFORE = { now: at("2026-12-30", "23:59:59.999") };
 const ON = { now: at("2026-12-31", "00:00:00.000") };
 const AFTER = { now: at("2027-03-01") };

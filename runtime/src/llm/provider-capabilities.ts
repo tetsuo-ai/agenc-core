@@ -131,6 +131,18 @@ export function assertProviderStructuredOutputCompatibility(input: {
       "Kimi structured outputs with function tools are not enabled without a verified combined wire contract. Run tools first, then request the final schema with tools: [].",
     );
   }
+  if (
+    provider === "abliteration" &&
+    input.toolsRequested &&
+    resolveModelCapabilityHints({ provider, model: input.model })
+      ?.supportsStructuredOutputWithTools !== true
+  ) {
+    throw new LLMCapabilityError(
+      input.providerName,
+      "structured_output_with_tools",
+      `${input.model ?? "This model"} does not keep a JSON schema while tools are offered. Ask for the schema in a request without tools.`,
+    );
+  }
 }
 
 /**

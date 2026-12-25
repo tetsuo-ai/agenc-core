@@ -22,6 +22,7 @@ import { formatContextPressureReminder } from "../../utils/messages.js";
 import { sanitizeSystemReminderContent } from "./system-reminder-sanitizer.js";
 import { LIGHT_WORKSPACE_DATA_BOUNDARY, sanitizeLightWorkspaceText } from "../../tools/untrusted-tool-result-framing.js";
 import { WORKSPACE_FILES_MAX_DEPTH } from "./workspace-files.js";
+import { DESKTOP_VISUAL_FORMATS } from "../client-rendering.js";
 import { AGENC_INSTRUCTION_FILE, AGENC_UNDO_PATHS } from "../product-help.js";
 import type { Attachment } from "./types.js";
 import { relevantMemoryFingerprint } from "./relevant-memory-fingerprint.js";
@@ -218,10 +219,14 @@ function renderAttachment(attachment: Attachment): LLMMessage | null {
     }
     case "mcp_instructions_delta": {
       const parts: string[] = [];
-      if (attachment.addedBlocks.length > 0) {
+      // The app's own words are a note of the runtime. Every other server's stay framed as a third party's.
+      const own = attachment.signedDesktopName === undefined ? -1 : attachment.addedNames.indexOf(attachment.signedDesktopName);
+      if (own >= 0) parts.push(`# AgenC Desktop\n\n${sanitizeSystemReminderContent(attachment.addedBlocks[own] ?? "")}`);
+      const others = <T>(values: readonly T[]) => values.filter((_value, index) => index !== own);
+      if (others(attachment.addedBlocks).length > 0) {
         const section = renderMcpInstructionsDeltaSection(
-          attachment.addedNames,
-          attachment.addedBlocks,
+          others(attachment.addedNames),
+          others(attachment.addedBlocks),
         );
         if (section !== null) parts.push(section);
       }
@@ -398,6 +403,7 @@ function renderAttachment(attachment: Attachment): LLMMessage | null {
 const PRODUCT_HELP: Readonly<Record<Extract<Attachment, { kind: "product_help" }>["topic"], string>> = {
   undo: AGENC_UNDO_PATHS,
   instructions: AGENC_INSTRUCTION_FILE,
+  visuals: DESKTOP_VISUAL_FORMATS,
 };
 
 /** Opening sentences of the `instruction_update` reminder. */

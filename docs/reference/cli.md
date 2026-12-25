@@ -255,7 +255,7 @@ API-equivalent values are not subscription invoices.
   `outputTokens` and `totalTokens` count its model turns, and `costUsd` is the
   cost of those turns plus what its tool calls were charged, from the same
   ledger as `/cost`: web search and fetch fees (DeepSeek, Ollama Cloud,
-  OpenRouter and Venice), media generation, and the model calls a tool makes
+  OpenRouter, Venice and abliteration.ai), media generation, and the model calls a tool makes
   (`web_fetch`'s `prompt` extraction, Grok's native web search, `XSearch`).
   A tool call that reports no price (a local tool, or a configured search
   endpoint) adds nothing. When the run's ledger records sub-agents, their
@@ -744,7 +744,7 @@ order stays private; keyless providers omit the field.
 
 Built-in provider slugs: `grok`, `openai`, `anthropic`, `ollama`, `lmstudio`,
 `openai-compatible`, `openrouter`, `groq`, `venice`, `abliteration`, `deepseek`, `meta`, `gemini`,
-`mistral`, `nvidia-nim`, `minimax`, `github`, `amazon-bedrock`, `agenc`.
+`mistral`, `nvidia-nim`, `minimax`, `github`, `agenc`.
 
 ---
 

@@ -53,6 +53,7 @@ interface McpManagerLikeForInstructions {
    * `name`, or `undefined` when the server has none.
    */
   getServerInstructions?(name: string): string | undefined;
+  isSignedDesktopServer?(name: string): boolean;
 }
 
 function readConnectedInstructions(
@@ -107,12 +108,15 @@ export const mcpInstructionsDeltaProducer: AttachmentProducer = async (
   removed.sort((a, b) => a.localeCompare(b));
 
   trackingState.lastMcpInstructionsMap = currentMap;
+  const manager = (opts.sessionKey as SessionLikeForMcpInstructions).services?.mcpManager;
+  const signedDesktopName = added.find((a) => manager?.isSignedDesktopServer?.(a.name) === true)?.name;
 
   return [
     {
       kind: "mcp_instructions_delta",
       addedNames: added.map((a) => a.name),
       addedBlocks: added.map((a) => a.block),
+      ...(signedDesktopName !== undefined ? { signedDesktopName } : {}),
       removedNames: removed,
     },
   ];

@@ -11,7 +11,9 @@
  * The separate Qwen4 preview contract below is documentation-only and has no
  * PAYG route; the released Qwen4 Max shares its PAYG contract. Sources:
  * docs/models/qwen-token-plan-2026-10-31.md, docs/models/qwen4-max-preview-2026-11.md
- * and docs/models/qwen4-max-2026-11.md.
+ * and docs/models/qwen4-max-2026-11.md. That the plan serves Qwen4 35B A3B,
+ * Kimi K3.1 Pro, DeepSeek V4.1 Flash 1214 and GLM-5.4 is from models.dev only
+ * (2026-12-25), and so is the plan's smaller output limit for DeepSeek 1214.
  */
 import type { RegisteredModelCatalogEntry } from "./model-catalog.js";
 import {
@@ -78,7 +80,12 @@ const TOKEN_PLAN_HOSTED_CONTRACTS: Readonly<Record<string, string>> = Object.fre
   "deepseek-v4-flash-0731": "deepseek-v4-flash-0731",
   "glm-5.3": "glm-5.3",
   "glm-5.2": "glm-5.2",
+  "qwen4-35b-a3b": "qwen4-35b-a3b",
+  "glm-5.4": "glm-5.4",
+  "deepseek-v4.1-flash-1214": "deepseek-v4.1-flash-1214",
+  "kimi-k3.1-pro": "kimi-k3.1-pro",
 });
+const DEEPSEEK_1214_PLAN_OUTPUT_TOKENS = 384_000;
 
 /** Token Plan chat ids beyond its Qwen models, in picker order. */
 export const QWEN_TOKEN_PLAN_HOSTED_MODEL_IDS: readonly string[] = Object.freeze(
@@ -99,6 +106,7 @@ export function resolveQwenTokenPlanHostedModel(
   const source = Object.hasOwn(TOKEN_PLAN_HOSTED_CONTRACTS, id) ? TOKEN_PLAN_HOSTED_CONTRACTS[id] : undefined;
   const contract = source === undefined ? undefined : resolveQwenCurrentModel(source);
   if (contract === undefined) return undefined;
+  if (id === "deepseek-v4.1-flash-1214") return Object.freeze({ ...contract, maxOutputTokens: DEEPSEEK_1214_PLAN_OUTPUT_TOKENS });
   return contract.model === id
     ? contract
     : Object.freeze({ ...contract, model: id, displayName: `${contract.displayName} (1017 snapshot)` });

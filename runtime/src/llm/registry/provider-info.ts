@@ -13,6 +13,7 @@ import {
   ABLITERATION_BASE_URL_ENV_VARS,
   ABLITERATION_DEFAULT_MODEL,
 } from "./abliteration-models.js";
+import { GITHUB_COPILOT_MODEL_IDS } from "./github-copilot-models.js";
 import { deriveFlatCatalog } from "./model-catalog.js";
 import { normalizeProviderIdentity } from "../../provider-identity.js";
 import { registerProviderFundsDisplayNames } from "../funds.js";
@@ -22,86 +23,31 @@ export const GEMINI_DEVELOPER_NATIVE_BASE_URL =
 
 export const GITHUB_COPILOT_MODEL_PREFIX = "github:copilot:";
 
-const GITHUB_COPILOT_MODEL_IDS = Object.freeze([
-  "gpt-5-mini",
-  "gpt-5.3-codex",
-  "gpt-5.4",
-  "gpt-5.4-mini",
-  "gpt-5.4-nano",
-  "gpt-5.5",
-  "gpt-5.6-luna",
-  "gpt-5.6-sol",
-  "gpt-5.6-terra",
-  "gpt-6-astra",
-  "gpt-6-sol",
-  "gpt-6-luna",
-  "claude-fable-5",
-  "claude-haiku-4.5",
-  "claude-opus-4.7",
-  "claude-opus-4.8",
-  "claude-opus-5",
-  "claude-opus-5.5",
-  "claude-sonnet-4.6",
-  "claude-sonnet-5",
-  // GitHub deprecated Gemini 3.5 Flash, Gemini 3.6 Flash and Kimi K2.7 Code
-  // across Copilot on 2026-10-02.
-  // https://github.blog/changelog/2026-10-02-selected-models-in-github-copilot-deprecated
-  "gemini-3.7-flash",
-  "mai-code-1.1-flash",
-  "kimi-k3",
-  "grok-4.5",
-  "grok-4.6",
-] as const);
-
 const GITHUB_COPILOT_CATALOG_MODELS = Object.freeze(
   GITHUB_COPILOT_MODEL_IDS.map(
     (model) => `${GITHUB_COPILOT_MODEL_PREFIX}${model}`,
   ),
 );
 
-// NVIDIA NIM ids without a registry row that NVIDIA's hosted API still lists.
-// On 2026-10-17 GET https://integrate.api.nvidia.com/v1/models returned 81
-// models, and 80 of the 115 ids this picker offered were not among them. A chat
-// call to each of those 80 answered HTTP 410 ("The model 'openai/gpt-oss-120b'
-// has reached its end of life on 2026-09-03T08:00:00Z and is no longer
-// available.") or HTTP 404. They are hidden here; the registry rows join through
-// mergeDerivedProviderModels, so a retired row (visibility "none") stays out too.
-// Old sessions keep working: a saved nvidia-nim route is admitted without catalog
-// validation, and an explicit nvidia-nim pair keeps its vendor/model id.
-// The full retired list is pinned in tests/llm/registry/nvidia-nim-catalog.test.ts.
+// NVIDIA NIM chat ids without a registry row that NVIDIA's hosted API still
+// serves. On 2026-11-20 GET https://integrate.api.nvidia.com/v1/models listed 33
+// models, and a chat call without a key answered HTTP 401 (served) for each id
+// here; their hosted schema pages could not be read, so they have no contract
+// row. Only 5 of the 35 ids this picker offered before were still served:
+// bigcode/starcoder2-15b is listed but has no chat route (HTTP 404), and the
+// other 29 answered HTTP 410, end of life. Ended ids keep hidden, dated rows
+// (nvidia-current-models.ts), so a saved choice is refused with a plain
+// message. Embedding, guard, safety, translation and detector models are left
+// out: they are not chat models. The lists are pinned in
+// tests/llm/registry/nvidia-nim-catalog.test.ts.
 const NVIDIA_PROVIDER_MODEL_IDS = Object.freeze([
+  "minimaxai/minimax-m3.1-flash",
+  "z-ai/glm-5.3-flash",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "poolside/laguna-xs-2.1",
   "nvidia/cosmos-reason2-8b",
-  "meta/codellama-70b",
-  "bigcode/starcoder2-15b",
-  "mistralai/codestral-22b-instruct-v0.1",
-  "deepseek-ai/deepseek-coder-6.7b-instruct",
-  "google/codegemma-7b",
-  "google/codegemma-1.1-7b",
-  "ibm/granite-34b-code-instruct",
-  "ibm/granite-8b-code-instruct",
-  "nvidia/llama-3.1-nemotron-70b-instruct",
-  "nvidia/llama-3.1-nemotron-51b-instruct",
-  "nvidia/llama-3.1-nemotron-ultra-253b-v1",
-  "nvidia/nemotron-4-340b-instruct",
-  "nvidia/nemotron-3-super-120b-a12b",
-  "nvidia/llama3-chatqa-1.5-70b",
-  "meta/llama-3.2-90b-vision-instruct",
-  "meta/llama-3.2-11b-vision-instruct",
-  "google/gemma-4-31b-it",
   "google/gemma-3-12b-it",
   "google/gemma-3-4b-it",
-  "mistralai/mistral-large-2-instruct",
-  "mistralai/mistral-large",
-  "mistralai/mistral-7b-instruct-v0.3",
-  "ibm/granite-3.0-8b-instruct",
-  "ibm/granite-3.0-3b-a800m-instruct",
-  "databricks/dbrx-instruct",
-  "01-ai/yi-large",
-  "ai21labs/jamba-1.5-large-instruct",
-  "writer/palmyra-creative-122b",
-  "writer/palmyra-fin-70b-32k",
-  "writer/palmyra-med-70b",
-  "writer/palmyra-med-70b-32k",
 ] as const);
 
 // Single source of truth: model lists for providers that have entries in
@@ -139,10 +85,7 @@ function mergeDerivedProviderModels(
   return Object.freeze(merged);
 }
 
-export type BuiltInProviderOnboardingAccess =
-  | "api-key"
-  | "environment"
-  | "local";
+export type BuiltInProviderOnboardingAccess = "api-key" | "local";
 
 export interface BuiltInProviderOnboardingInfo {
   /** Stable provider-picker rank. Lower values appear first. */
@@ -158,30 +101,11 @@ export interface ProviderCredentialFieldDefinition {
   readonly required: boolean;
 }
 
-export interface BuiltInProviderRegionalEndpointDefinition {
-  /** Region used when neither explicit nor environment ingress supplies one. */
-  readonly defaultRegion: string;
-  /** URL template containing exactly one `{region}` placeholder. */
-  readonly baseURLTemplate: string;
-}
-
-export interface ResolvedBuiltInProviderRegionalEndpoint {
-  readonly region: string;
-  readonly baseURL: string;
-}
-
 export type ProviderCredentialDefinition =
   | { readonly kind: "none" }
   | {
       readonly kind: "api-key";
       readonly apiKey: ProviderCredentialFieldDefinition;
-    }
-  | {
-      readonly kind: "aws-sigv4";
-      readonly accessKeyId: ProviderCredentialFieldDefinition;
-      readonly secretAccessKey: ProviderCredentialFieldDefinition;
-      readonly sessionToken: ProviderCredentialFieldDefinition;
-      readonly regionEnvVars: readonly string[];
     };
 
 function credentialField(
@@ -208,33 +132,6 @@ function apiKeyCredentials(
   });
 }
 
-function awsSigV4Credentials(params: {
-  readonly accessKeyIdEnvVars: readonly string[];
-  readonly secretAccessKeyEnvVars: readonly string[];
-  readonly sessionTokenEnvVars: readonly string[];
-  readonly regionEnvVars: readonly string[];
-}): ProviderCredentialDefinition {
-  return Object.freeze({
-    kind: "aws-sigv4",
-    accessKeyId: credentialField(params.accessKeyIdEnvVars, true),
-    secretAccessKey: credentialField(params.secretAccessKeyEnvVars, true),
-    sessionToken: credentialField(params.sessionTokenEnvVars, false),
-    regionEnvVars: Object.freeze([...params.regionEnvVars]),
-  });
-}
-
-function regionalEndpointBaseURL(
-  endpoint: BuiltInProviderRegionalEndpointDefinition,
-  region: string,
-): string {
-  return endpoint.baseURLTemplate.replace("{region}", region);
-}
-
-const AMAZON_BEDROCK_REGIONAL_ENDPOINT = Object.freeze({
-  defaultRegion: "us-east-1",
-  baseURLTemplate: "https://bedrock-runtime.{region}.amazonaws.com",
-});
-
 function onboardingInfo(
   order: number,
   access: BuiltInProviderOnboardingAccess,
@@ -251,7 +148,6 @@ export interface BuiltInProviderDefinition {
   readonly baseURL: string;
   readonly credentials: ProviderCredentialDefinition;
   readonly baseURLEnvVars: readonly string[];
-  readonly regionalEndpoint?: BuiltInProviderRegionalEndpointDefinition;
   /** Factory can authenticate without receiving an API-key-shaped value. */
   readonly supportsApiKeylessAuth: boolean;
   readonly onboarding: BuiltInProviderOnboardingInfo;
@@ -457,7 +353,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   mistral: providerDefinition({
     name: "Mistral",
-    defaultModel: "mistral-medium-latest",
+    // Medium 3.5 ends on 2027-04-30; Mistral names Large 4 to take instead (read 2026-12-25).
+    defaultModel: "mistral-large-4-0",
     baseURL: "https://api.mistral.ai/v1",
     credentials: apiKeyCredentials(["MISTRAL_API_KEY"]),
     baseURLEnvVars: ["MISTRAL_BASE_URL"],
@@ -470,7 +367,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
     // ("Function ... Not found for account") on 2026-10-17. This model answered
     // 200 with plain text and with a tool call, and takes the 32,000 output
     // tokens AgenC requests (the hosted schema caps max_tokens at 32,768).
-    defaultModel: "nvidia/nemotron-3-super-120b-a12b",
+    // NVIDIA ended nvidia/nemotron-3-super-120b-a12b on 2026-10-03; this is its successor.
+    defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
     baseURL: "https://integrate.api.nvidia.com/v1",
     credentials: apiKeyCredentials(["NVIDIA_API_KEY"]),
     baseURLEnvVars: ["NVIDIA_BASE_URL"],
@@ -478,7 +376,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   minimax: providerDefinition({
     name: "MiniMax",
-    defaultModel: "MiniMax-M3",
+    // MiniMax lists M3 under its older models since M4 (read 2026-12-25).
+    defaultModel: "MiniMax-M4",
     baseURL: "https://api.minimax.io/v1",
     credentials: apiKeyCredentials(["MINIMAX_API_KEY"]),
     baseURLEnvVars: ["MINIMAX_BASE_URL"],
@@ -486,38 +385,12 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   github: providerDefinition({
     name: "GitHub Copilot",
-    defaultModel: "gpt-5.3-codex",
+    // The oldest model GitHub still lists was the default before; a plan may leave out others (read 2026-12-25).
+    defaultModel: "gpt-6.2-sol",
     baseURL: "https://api.githubcopilot.com",
     credentials: apiKeyCredentials(["GITHUB_TOKEN", "GH_TOKEN"]),
     baseURLEnvVars: ["GITHUB_BASE_URL"],
     onboarding: onboardingInfo(140, "api-key"),
-  }),
-  "amazon-bedrock": providerDefinition({
-    name: "Amazon Bedrock",
-    defaultModel: "amazon.nova-pro-v1:0",
-    baseURL: regionalEndpointBaseURL(
-      AMAZON_BEDROCK_REGIONAL_ENDPOINT,
-      AMAZON_BEDROCK_REGIONAL_ENDPOINT.defaultRegion,
-    ),
-    regionalEndpoint: AMAZON_BEDROCK_REGIONAL_ENDPOINT,
-    credentials: awsSigV4Credentials({
-      accessKeyIdEnvVars: ["AWS_BEDROCK_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"],
-      secretAccessKeyEnvVars: [
-        "AWS_BEDROCK_SECRET_ACCESS_KEY",
-        "AWS_SECRET_ACCESS_KEY",
-      ],
-      sessionTokenEnvVars: [
-        "AWS_BEDROCK_SESSION_TOKEN",
-        "AWS_SESSION_TOKEN",
-      ],
-      regionEnvVars: [
-        "AWS_BEDROCK_REGION",
-        "AWS_REGION",
-        "AWS_DEFAULT_REGION",
-      ],
-    }),
-    baseURLEnvVars: ["AWS_BEDROCK_BASE_URL"],
-    onboarding: onboardingInfo(150, "environment"),
   }),
 } as const);
 
@@ -616,7 +489,6 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   openrouter: mergeDerivedProviderModels("openrouter", { leadingExtras: [
     "x-ai/grok-4.5",
     "x-ai/grok-4.3",
-    "x-ai/grok-build-0.1",
     "x-ai/grok-4.20",
     "openai/gpt-5",
     "openai/gpt-4o-mini",
@@ -624,7 +496,6 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
     "openai/gpt-4.1-nano",
     "openai/gpt-oss-120b",
     "anthropic/claude-haiku-4.5",
-    "google/gemini-2.5-flash",
     "google/gemini-2.5-flash-lite",
     "deepseek/deepseek-v4-flash",
     "deepseek/deepseek-v3.2",
@@ -656,17 +527,12 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   gemini: mergeDerivedProviderModels("gemini"),
   mistral: mergeDerivedProviderModels("mistral"),
   "nvidia-nim": mergeDerivedProviderModels("nvidia-nim", {
-    leadingExtras: NVIDIA_PROVIDER_MODEL_IDS,
+    trailingExtras: NVIDIA_PROVIDER_MODEL_IDS,
   }),
   minimax: mergeDerivedProviderModels("minimax"),
   // Copilot proxies models owned by several providers. Keep those entries
   // qualified here so bare slugs such as gpt-5.4 retain one global owner.
   github: GITHUB_COPILOT_CATALOG_MODELS,
-  "amazon-bedrock": mergeDerivedProviderModels("amazon-bedrock", { leadingExtras: [
-    "amazon.nova-pro-v1:0",
-    "amazon.nova-lite-v1:0",
-    "amazon.nova-micro-v1:0",
-  ] }),
 });
 
 /**
@@ -737,23 +603,6 @@ export function resolveBuiltInProviderInfo(
   };
 }
 
-/** Resolve a registry-owned regional endpoint and its effective region. */
-export function resolveBuiltInProviderRegionalEndpoint(
-  provider: string | undefined,
-  region?: string,
-): ResolvedBuiltInProviderRegionalEndpoint | undefined {
-  const id = resolveBuiltInProviderSlug(provider);
-  if (id === undefined) return undefined;
-  const definition = BUILT_IN_PROVIDER_DEFINITIONS[id];
-  if (!("regionalEndpoint" in definition)) return undefined;
-  const endpoint = definition.regionalEndpoint;
-  const normalizedRegion = region?.trim() || endpoint.defaultRegion;
-  return Object.freeze({
-    region: normalizedRegion,
-    baseURL: regionalEndpointBaseURL(endpoint, normalizedRegion),
-  });
-}
-
 export function listBuiltInProviderInfo(): readonly BuiltInProviderInfo[] {
   return Object.freeze(
     builtInProviderIds().map((id) => resolveBuiltInProviderInfo(id)!),
@@ -782,13 +631,7 @@ export function providerCredentialEnvironmentLabel(
   if (credentials === undefined || credentials.kind === "none") {
     return undefined;
   }
-  if (credentials.kind === "api-key") {
-    return providerCredentialFieldEnvironmentLabel(credentials.apiKey);
-  }
-  return [credentials.accessKeyId, credentials.secretAccessKey]
-    .filter((field) => field.required)
-    .map(providerCredentialFieldEnvironmentLabel)
-    .join(" and ");
+  return providerCredentialFieldEnvironmentLabel(credentials.apiKey);
 }
 
 export function resolveBuiltInProviderSlug(

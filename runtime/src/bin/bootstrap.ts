@@ -152,6 +152,9 @@ import {
   type ProviderEnvironment,
 } from "../llm/provider-options.js";
 import { resolveProviderRuntimeRequest } from "../llm/provider-request.js";
+import { createRemovedProvider } from "../llm/removed-provider.js";
+import { RemovedProviderError, removedProviderSlug } from "../provider-identity.js";
+import { resolveProviderSlugOrThrow } from "../config/provider-model-authority.js";
 import { isGrokComposerModel } from "../llm/providers/grok/acp-adapter.js";
 import { runWithStartupProviderSelection } from "../utils/model/providers.js";
 import type { AgenCConfig } from "../config/schema.js";
@@ -165,6 +168,7 @@ import {
   resolvedStartupProfileName,
   startupConfigLayerOptions,
   type StartupCliFlags,
+  type StartupSelection,
 } from "./startup-selection.js";
 import {
   resolveStartupSandboxBypass,
@@ -207,9 +211,9 @@ function buildCodeSessionBaseUrl(baseUrl: string, sessionId: string): string {
 }
 
 interface ResolvedModelSelection {
-  readonly provider: ProviderName;
+  readonly provider: StartupSelection["provider"];
   readonly model: string;
-  readonly profileProvider: ProviderName;
+  readonly profileProvider: StartupSelection["provider"];
   readonly profileModel: string;
 }
 
@@ -225,7 +229,7 @@ function firstNonEmptyString(
 }
 
 function resolveModelSelection(params: {
-  readonly provider: ProviderName;
+  readonly provider: StartupSelection["provider"];
   readonly model: string;
 }): ResolvedModelSelection {
   return {
@@ -951,6 +955,13 @@ async function bootstrapLocalRuntimeSessionScoped(
     },
     ...(profileName !== undefined ? { profileName } : {}),
   });
+  // A new session needs a provider that can answer. One that ran on a
+  // provider AgenC no longer has opens again, to be read and moved.
+  const removedProvider = removedProviderSlug(startup.provider);
+  if (removedProvider !== undefined &&
+      (options.conversationId === undefined || options.resumeConversation === false)) {
+    throw new RemovedProviderError(removedProvider);
+  }
   const cli = options.cli;
   const runtimeOptions = options.runtimeOptions;
   const sessionMcpRequestEnvironment =
@@ -1266,6 +1277,8 @@ async function bootstrapLocalRuntimeSessionScoped(
     model: startup.model,
   });
   const resolvedProvider = modelSelection.provider;
+  // Undefined for a session that is still on a provider AgenC no longer has.
+  const builtInProvider = resolveBuiltInProviderSlug(resolvedProvider);
   const deferredSetup = options.deferAuxiliarySetupUntilRequest === true &&
     runtimeOptions.lightMode === true && runtimeOptions.nonInteractive === true &&
     !resumeConversation && options.resumeRolloutPath === undefined && resolvedProvider === "deepseek"
@@ -1279,21 +1292,15 @@ async function bootstrapLocalRuntimeSessionScoped(
   }, async () => {
   const profileProvider = modelSelection.profileProvider;
   const model = modelSelection.profileModel;
-  const initialTransportRequest = resolveProviderRuntimeRequest({
-    provider: resolvedProvider,
-    model: providerModel,
-    config: startup.config,
-    environment: providerEnvironment,
-    credentialHome: configStore.homeContext,
-    executionAdmissionRequired: true,
-  });
-  const providerSettings = profileProvider === resolvedProvider
-    ? initialTransportRequest.settings
+  const providerSettings = builtInProvider === undefined
+    ? undefined
     : resolveProviderRuntimeRequest({
-        provider: profileProvider,
-        model,
+        provider: builtInProvider,
+        model: providerModel,
         config: startup.config,
         environment: providerEnvironment,
+        credentialHome: configStore.homeContext,
+        executionAdmissionRequired: true,
       }).settings;
   const mcpManager = createSessionMcpManager([], {
     environment: sessionMcpRequestEnvironment,
@@ -1437,10 +1444,7 @@ async function bootstrapLocalRuntimeSessionScoped(
     readonly provider: string;
     readonly model: string;
   }) => {
-    const provider = resolveBuiltInProviderSlug(selection.provider);
-    if (provider === undefined) {
-      throw new Error(`unknown provider "${selection.provider}"`);
-    }
+    const provider = resolveProviderSlugOrThrow(selection.provider);
     const currentConfig = configStore.current();
     const settingsRequest = resolveProviderRuntimeRequest({
       provider,
@@ -1508,25 +1512,26 @@ async function bootstrapLocalRuntimeSessionScoped(
       },
     };
   };
-  const initialPreparation = await resolveProviderPreparationRequest({
-    provider: resolvedProvider,
-    model: providerModel,
-  });
-  const initialAuthority = await resolveProviderRuntimeAuthority(
-    resolvedProvider,
-    initialPreparation.requested,
-    providerEnvironment,
-    {
-      readSavedApiKey,
-      sessionId: conversationId,
-      ...initialPreparation.runtime,
-    },
-  );
-  requireProviderRuntimeCredential(resolvedProvider, initialAuthority);
-  const provider: LLMProvider = createProvider(
-    resolvedProvider,
-    initialAuthority.factoryOptions,
-  );
+  const createInitialProvider = async (): Promise<LLMProvider> => {
+    if (builtInProvider === undefined) return createRemovedProvider(removedProvider!, providerModel);
+    const initialPreparation = await resolveProviderPreparationRequest({
+      provider: builtInProvider,
+      model: providerModel,
+    });
+    const initialAuthority = await resolveProviderRuntimeAuthority(
+      builtInProvider,
+      initialPreparation.requested,
+      providerEnvironment,
+      {
+        readSavedApiKey,
+        sessionId: conversationId,
+        ...initialPreparation.runtime,
+      },
+    );
+    requireProviderRuntimeCredential(builtInProvider, initialAuthority);
+    return createProvider(builtInProvider, initialAuthority.factoryOptions);
+  };
+  const provider = await createInitialProvider();
   return withPrintProviderPreconnect({
     provider, conversationId, runtimeOptions, environment: env,
     ...(options.signal !== undefined ? { signal: options.signal } : {}),

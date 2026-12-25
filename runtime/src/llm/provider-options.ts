@@ -71,8 +71,7 @@ export type ProviderCredentialReadyMode =
   | "xai-oauth"
   | "openai-oauth"
   | "gemini-access-token"
-  | "gemini-adc"
-  | "aws-sigv4";
+  | "gemini-adc";
 
 export type ProviderCredentialSource =
   | "explicit"
@@ -97,7 +96,7 @@ export type ProviderCredentialState =
   | {
       readonly status: "missing";
       readonly mode: "none";
-      readonly reason: "absent" | "partial" | "mode-required";
+      readonly reason: "absent" | "mode-required";
       readonly label: string;
       readonly missingLabel: string;
       readonly provenance?: ProviderCredentialProvenance;
@@ -176,7 +175,7 @@ function missingCredential(
   label: string,
   missingLabel = label,
   provenance?: ProviderCredentialProvenance,
-  reason: "absent" | "partial" | "mode-required" = "absent",
+  reason: "absent" | "mode-required" = "absent",
 ): ProviderCredentialState {
   return Object.freeze({
     status: "missing",
@@ -186,14 +185,6 @@ function missingCredential(
     missingLabel,
     ...(provenance === undefined ? {} : { provenance }),
   });
-}
-
-function readExtraString(
-  extra: Readonly<Record<string, unknown>> | undefined,
-  key: string,
-): string | undefined {
-  const value = extra?.[key];
-  return typeof value === "string" ? nonEmpty(value) : undefined;
 }
 
 function projectGeminiCredentialState(
@@ -311,50 +302,6 @@ function projectProviderCredentialState(params: {
       Object.freeze({ kind: "oauth", provider: "grok" }),
     );
   }
-  if (info.credentials.kind === "aws-sigv4") {
-    const accessKeyId = readExtraString(
-      params.factoryOptions.extra,
-      "accessKeyId",
-    );
-    const secretAccessKey = readExtraString(
-      params.factoryOptions.extra,
-      "secretAccessKey",
-    );
-    if (accessKeyId !== undefined && secretAccessKey !== undefined) {
-      const explicit =
-        readExtraString(params.requested.extra, "accessKeyId") !== undefined ||
-        readExtraString(params.requested.extra, "secretAccessKey") !==
-          undefined;
-      const provenance =
-        explicit || params.credentialEnvironment === undefined
-          ? undefined
-          : providerCredentialEnvironmentProvenance(
-              params.credentialEnvironment,
-            );
-      return readyCredential(
-        "aws-sigv4",
-        explicit ? "explicit" : "environment",
-        explicit ? "explicit AWS SigV4 credentials" : "AWS SigV4 environment",
-        provenance,
-      );
-    }
-    const missingFields: string[] = [];
-    if (accessKeyId === undefined) {
-      missingFields.push(info.credentials.accessKeyId.envVars.join(" or "));
-    }
-    if (secretAccessKey === undefined) {
-      missingFields.push(info.credentials.secretAccessKey.envVars.join(" or "));
-    }
-    const missingLabel = missingFields.join(" and ");
-    return missingCredential(
-      `${missingLabel} missing`,
-      missingLabel,
-      params.credentialEnvironment === undefined
-        ? undefined
-        : providerCredentialEnvironmentProvenance(params.credentialEnvironment),
-      params.credentialEnvironment?.sources.length ? "partial" : "absent",
-    );
-  }
   if (info.credentials.kind === "none") {
     return Object.freeze({
       status: "not-required",
@@ -428,14 +375,6 @@ function resolveProviderCredentialAuthorityCore(
   env: ProviderEnvironment,
   candidates: ProviderCredentialCandidates = {},
 ): ResolvedProviderCredentialAuthority {
-  if (
-    provider === "amazon-bedrock" &&
-    nonEmpty(requested.apiKey) !== undefined
-  ) {
-    throw new Error(
-      "amazon-bedrock does not accept the generic apiKey factory option; pass accessKeyId in factory options extra",
-    );
-  }
   if (
     provider !== "anthropic" &&
     nonEmpty(requested.authToken) !== undefined
@@ -775,23 +714,6 @@ function resolveProviderCredentialAuthorityCore(
         ...stringRecord(requested.extra?.defaultHeaders),
       };
     }
-  }
-
-  if (provider === "amazon-bedrock") {
-    const bedrock =
-      credentialEnvironment?.kind === "aws-sigv4"
-        ? credentialEnvironment
-        : undefined;
-    const accessKeyId = bedrock?.accessKeyId?.value;
-    const secretAccessKey = bedrock?.secretAccessKey?.value;
-    const sessionToken = bedrock?.sessionToken?.value;
-    const region = bedrock?.region?.value;
-    if (accessKeyId !== undefined) resolvedExtra.accessKeyId = accessKeyId;
-    if (secretAccessKey !== undefined) {
-      resolvedExtra.secretAccessKey = secretAccessKey;
-    }
-    if (sessionToken !== undefined) resolvedExtra.sessionToken = sessionToken;
-    if (region !== undefined) resolvedExtra.region = region;
   }
 
   let extra = mergeExtra(requested.extra, resolvedExtra, forcedExtra);

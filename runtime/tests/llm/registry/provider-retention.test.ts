@@ -36,7 +36,6 @@ const EXPECTED_CLASSES = {
   "nvidia-nim": "retains",
   minimax: "retains",
   github: "account-level",
-  "amazon-bedrock": "account-level",
 } as const;
 
 describe("provider retention classification", () => {
