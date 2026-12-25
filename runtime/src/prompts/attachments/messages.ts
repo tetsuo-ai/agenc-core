@@ -22,6 +22,7 @@ import { formatContextPressureReminder } from "../../utils/messages.js";
 import { sanitizeSystemReminderContent } from "./system-reminder-sanitizer.js";
 import { LIGHT_WORKSPACE_DATA_BOUNDARY, sanitizeLightWorkspaceText } from "../../tools/untrusted-tool-result-framing.js";
 import { WORKSPACE_FILES_MAX_DEPTH } from "./workspace-files.js";
+import { DESKTOP_VISUAL_FORMATS } from "../client-rendering.js";
 import { AGENC_INSTRUCTION_FILE, AGENC_UNDO_PATHS } from "../product-help.js";
 import type { Attachment } from "./types.js";
 import { relevantMemoryFingerprint } from "./relevant-memory-fingerprint.js";
@@ -398,6 +399,7 @@ function renderAttachment(attachment: Attachment): LLMMessage | null {
 const PRODUCT_HELP: Readonly<Record<Extract<Attachment, { kind: "product_help" }>["topic"], string>> = {
   undo: AGENC_UNDO_PATHS,
   instructions: AGENC_INSTRUCTION_FILE,
+  visuals: DESKTOP_VISUAL_FORMATS,
 };
 
 /** Opening sentences of the `instruction_update` reminder. */

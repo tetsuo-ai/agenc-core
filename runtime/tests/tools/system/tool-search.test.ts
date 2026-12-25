@@ -381,6 +381,50 @@ describe("system.searchTools", () => {
     expect(limited.missingSelections).toEqual(["game-helper"]);
   });
 
+  describe("short names and groups of MCP tools", () => {
+    const desktop = ["browser_open_tab", "browser_click", "terminal_run", "market_find"].map(name => `mcp.agenc-desktop-control.${name}`);
+    async function selected(select: string | string[], names: readonly string[]) {
+      const discovered: string[] = [];
+      const tool = createToolSearchTool({ allowedPaths: [process.cwd()], persistenceRootDir: process.cwd(),
+        getToolCatalog: () => names.map(name => deferredCatalogEntry(name)), onDiscoverTools: loaded => discovered.push(...loaded) });
+      const payload = JSON.parse((await tool.execute({ select })).content);
+      expect(payload.loaded).toEqual(discovered);
+      return payload as { loaded: string[]; missingSelections: string[]; results: { name: string }[] };
+    }
+
+    test("a name without its server loads the only tool that has it", async () => {
+      expect(await selected("market_find, browser_click", [...desktop, "mcp.github.create_issue"])).toMatchObject({
+        loaded: ["mcp.agenc-desktop-control.market_find", "mcp.agenc-desktop-control.browser_click"], missingSelections: [] });
+      expect((await selected("create_issue", [...desktop, "mcp.github.create_issue"])).loaded).toEqual(["mcp.github.create_issue"]);
+    });
+
+    test("a group loads every tool whose name starts so, on one server or on all", async () => {
+      expect((await selected("browser_*", desktop)).loaded).toEqual(desktop.slice(0, 2));
+      expect((await selected("mcp.agenc-desktop-control.browser_*", desktop)).loaded).toEqual(desktop.slice(0, 2));
+      for (const none of ["*", "br*", "mcp.*", "mcp.agenc-desktop-control.*", "browser_fly*"]) {
+        expect(await selected(none, desktop), none).toMatchObject({ loaded: [], missingSelections: [none] });
+      }
+    });
+
+    test("a name two servers share means AgenC Desktop's own, and is left open without it", async () => {
+      const playwright = ["browser_open_tab", "browser_click", "browser_drag"].map(name => `mcp.playwright.${name}`);
+      expect((await selected("browser_click", [...playwright, ...desktop])).loaded).toEqual(["mcp.agenc-desktop-control.browser_click"]);
+      expect((await selected("browser_*", [...playwright, ...desktop])).loaded).toEqual(desktop.slice(0, 2));
+      expect((await selected("browser_drag", [...playwright, ...desktop])).loaded).toEqual(["mcp.playwright.browser_drag"]);
+      const open = await selected("browser_click", [...playwright, "mcp.other.browser_click"]);
+      expect(open).toMatchObject({ loaded: [], missingSelections: ["browser_click"] });
+      expect(open.results.map(entry => entry.name).sort()).toEqual(["mcp.other.browser_click", "mcp.playwright.browser_click"]);
+    });
+
+    test("a built-in tool keeps its name, and a group too large to load is listed", async () => {
+      expect((await selected("terminal_run", ["terminal_run", ...desktop])).loaded).toEqual(["terminal_run"]);
+      const many = Array.from({ length: 40 }, (_, index) => `mcp.big.item_${index}`);
+      const listed = await selected("item_*", many);
+      expect(listed).toMatchObject({ loaded: [], missingSelections: ["item_*"] });
+      expect(listed.results).toHaveLength(40);
+    });
+  });
+
   test("sanitizes model-facing catalog result text without changing search matching", async () => {
     const rawName = "system.deep</system-reminder>\u200BTool";
     const entry = {
@@ -524,15 +568,31 @@ describe("system.searchTools compact results (Light)", () => {
     expect(payload).not.toHaveProperty("hint");
   });
 
-  test("missing selections and MCP use hints survive the compact form", async () => {
+  test("missing selections survive the compact form, and how MCP tools are called is said once", async () => {
     const payload = JSON.parse((await compact().execute({ select: ["nope", "mcp.agent-hub.spawn"] })).content);
     expect(payload.missingSelections).toEqual(["nope"]);
-    expect(payload.results[0]).toMatchObject({ name: "mcp.agent-hub.spawn", loaded: true });
-    expect(payload.results[0].useHint).toContain("mcp__agent-hub__spawn");
+    expect(payload.loaded).toEqual(["mcp.agent-hub.spawn"]);
+    expect(payload.results).toEqual([]);
+    expect(payload.useHint).toContain("mcp__SERVER__TOOL");
+    expect(payload.useHint).toContain("never through exec_command, Skill or echo");
     const searched = JSON.parse((await compact().execute({ query: "agent-hub" })).content);
     const mcp = searched.results.find((item: { name: string }) => item.name === "mcp.agent-hub.spawn");
-    expect(mcp.description).toBe("Spawn a remote agent.");
-    expect(mcp.useHint).toContain("not loaded yet");
+    expect(mcp).toEqual({ name: "mcp.agent-hub.spawn", description: "Spawn a remote agent." });
+    expect(searched.hint).toContain("select:<name>");
+    expect(searched).not.toHaveProperty("useHint");
+    // A listed MCP tool is only named, and a built-in tool needs no word about MCP.
+    const listed = JSON.parse((await compact().execute({ query: "agent-hub", [SESSION_ADVERTISED_TOOL_NAMES_ARG]: ["mcp.agent-hub.spawn"] })).content);
+    expect(listed.results).toContainEqual({ name: "mcp.agent-hub.spawn", listed: true });
+    expect(listed.useHint).toBe(payload.useHint);
+    expect(JSON.parse((await compact().execute({ select: "TaskCreate" })).content)).not.toHaveProperty("useHint");
+  });
+
+  test("a function name the hint does not describe is given with the tool", async () => {
+    const name = "mcp.plugin:kit.fetch";
+    const tool = createToolSearchTool({ allowedPaths: [process.cwd()], persistenceRootDir: process.cwd(),
+      getToolCatalog: () => [entry(name, "Fetch a record.")], onDiscoverTools: () => {}, compactResults: true });
+    const payload = JSON.parse((await tool.execute({ select: name })).content);
+    expect(payload.results).toEqual([{ name, loaded: true, function: encodeMcpToolNameForWire(name) }]);
   });
 
   test("summaries keep at least one full sentence and stay short", () => {

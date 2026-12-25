@@ -93,8 +93,10 @@ export const deferredToolsDeltaProducer: AttachmentProducer = async (
     {
       kind: "deferred_tools_delta",
       addedNames: added,
+      // An MCP tool's description can be thousands of characters and is in the
+      // request's own tool list, so the notice names the tool only.
       addedLines: added.map((name) => {
-        const desc = descriptionFor(name, opts.loadedTools);
+        const desc = name.startsWith("mcp.") ? "" : descriptionFor(name, opts.loadedTools);
         return desc.length > 0 ? `${name}: ${desc}` : name;
       }),
       removedNames: removed,
