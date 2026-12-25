@@ -162,6 +162,51 @@ export function chatTurn(model: string, wire: ChatWire): (request: ServedRequest
   };
 }
 
+/** The same three replies as Responses API streams, reasoning as summary text. */
+export function responsesTurn(model: string, options: {
+  readonly encryptedReasoning?: boolean;
+  readonly refuses?: (body: Json, round: number) => string | undefined;
+} = {}): (request: ServedRequest, round: number) => ServedReply {
+  return ({ body }, round) => {
+    const refusal = options.refuses?.(body, round);
+    if (refusal !== undefined) return refuse(refusal);
+    if (body.model !== model) return refuse(`unknown model ${body.model}`);
+    const names = ((body.tools ?? []) as Json[]).map(tool => String(tool.name));
+    const wireName = (name: string) => names.find(entry => entry.endsWith(name)) ?? name;
+    const list = ([["city_time", "city_weather"], ["city_weather"]] as const)[round - 1] ?? [];
+    const thought = list.length === 0 ? "Both are known now." : `Round ${round}: look it up.`;
+    const text = list.length === 0 ? "Oslo 12:00, Bergen rain." : "Looking.";
+    const output: Json[] = [
+      { type: "reasoning", id: `rs_${round}`, summary: [{ type: "summary_text", text: thought }],
+        ...(options.encryptedReasoning === true ? { encrypted_content: `sealed-${round}` } : {}) },
+      { type: "message", id: `msg_${round}`, role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] },
+      ...list.map(name => ({ type: "function_call", id: `fc_${round}_${name}`, call_id: `call_${round}_${name}`, status: "completed",
+        name: wireName(name), arguments: TOOL_ARGUMENTS[name]!.join("") })),
+    ];
+    const events: Json[] = [
+      { type: "response.created", response: { id: `resp_${round}`, status: "in_progress", model, output: [] } },
+      ...output.flatMap((item, output_index): Json[] => {
+        const added = { type: "response.output_item.added", output_index,
+          item: item.type === "function_call" ? { ...item, arguments: "", status: "in_progress" }
+            : item.type === "message" ? { ...item, content: [] } : { ...item, summary: [] } };
+        const done = { type: "response.output_item.done", output_index, item };
+        if (item.type === "reasoning") {
+          return [added, { type: "response.reasoning_summary_text.delta", item_id: item.id, output_index, summary_index: 0, delta: thought }, done];
+        }
+        if (item.type === "message") return [added, { type: "response.output_text.delta", item_id: item.id, output_index, content_index: 0, delta: text }, done];
+        const pieces = TOOL_ARGUMENTS[list[output_index - 2]!]!;
+        return [added, ...pieces.map(delta => ({ type: "response.function_call_arguments.delta", item_id: item.id, output_index, delta })),
+          { type: "response.function_call_arguments.done", item_id: item.id, output_index, arguments: item.arguments }, done];
+      }),
+      { type: "response.completed", response: { id: `resp_${round}`, status: "completed", model, output, usage: {
+        input_tokens: USAGE.input, output_tokens: USAGE.output, total_tokens: USAGE.input + USAGE.output,
+        input_tokens_details: { cached_tokens: USAGE.cached }, output_tokens_details: { reasoning_tokens: 40 },
+      } } },
+    ];
+    return { body: events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("") };
+  };
+}
+
 function cityTool(name: string, answer: string, calls: Json[]): Tool {
   return {
     name,

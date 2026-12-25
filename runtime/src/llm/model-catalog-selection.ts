@@ -43,7 +43,8 @@ function acceptsLiveGeminiModel(model: string): boolean {
 
 /**
  * What to tell someone whose model the bundled catalog says the provider has
- * retired: the model, the date, and what to do. Undefined while the model is
+ * retired: the model, the date, and what to do (the replacement by name where
+ * the provider gives one). Undefined while the model is
  * not retired, and whenever the provider's live list in this process has it.
  * `now` is the clock the date is read against.
  */
@@ -55,7 +56,8 @@ export function retiredModelNotice(
   const retired = retiredBundledModel(provider, model, now);
   if (retired === undefined) return undefined;
   const name = BUILT_IN_PROVIDER_DEFINITIONS[provider].name;
-  return `${name} retired '${retired.model}' on ${retired.retiredOn}. Pick another model.`;
+  const instead = retired.replacedBy === undefined ? "another model" : `'${retired.replacedBy}' instead`;
+  return `${name} retired '${retired.model}' on ${retired.retiredOn}. Pick ${instead}.`;
 }
 
 /** Refuse a model the bundled catalog says the provider has retired. */

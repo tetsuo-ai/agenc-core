@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   buildProviderModelCatalog,
   mergeProviderModelLayer,
+  resolveProviderModelInput,
   resolveProviderModelLayer,
   resolveProviderSlugOrThrow,
   UnknownProviderError,
@@ -131,6 +132,21 @@ describe("provider/model configuration authority", () => {
       model_provider: "openai",
       model: "gpt-5.3-codex",
     });
+  });
+
+  test("a model Copilot retired stays with Copilot when Copilot was selected", () => {
+    // Anthropic still sells claude-opus-5 under the same id.
+    for (const model of ["claude-opus-5", "claude-fable-5", "gpt-5.5", "github:copilot:claude-opus-5"]) {
+      const local = model.replace("github:copilot:", "");
+      expect(resolveProviderModelLayer(defaultConfig(), { model_provider: "github", model }))
+        .toMatchObject({ model_provider: "github", model: local });
+      expect(resolveProviderModelInput(defaultConfig(), "github", model)).toEqual({ provider: "github", model: local });
+    }
+    // Alone, or on its own provider, the id is the native provider's.
+    expect(resolveProviderModelLayer(defaultConfig(), { model: "claude-opus-5" }))
+      .toMatchObject({ model_provider: "anthropic", model: "claude-opus-5" });
+    expect(resolveProviderModelInput(defaultConfig(), "anthropic", "claude-opus-5"))
+      .toEqual({ provider: "anthropic", model: "claude-opus-5" });
   });
 
   test("unknown bare models stay on the inherited provider", () => {

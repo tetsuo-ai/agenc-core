@@ -1250,9 +1250,35 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     ...copilotCostAliases("gpt-6-sol", [2, 10, 0.2, 2.5], [4, 15, 0.4, 5]),
     ...copilotCostAliases("gpt-6-luna", [0.1, 0.5, 0.01, 0.125], [0.2, 0.75, 0.02, 0.25]),
     ...copilotCostAliases("claude-opus-5.5", [4, 20, 0.2, 5]),
-    // Read 2026-10-17 from the same page. Rows without a cache-write price
-    // bill writes as input. Gemini 3.7 Flash is a promotional rate through
-    // 2026-12-31; Grok 4.6 bills above 200K input at its long-context rate.
+    // The other models of today's list, from models.dev (`github-copilot`,
+    // 2026-12-25). Rows without a cache-write price bill writes as input.
+    ...copilotCostAliases("gpt-5.3-codex", [1.75, 14, 0.175, 1.75]),
+    ...copilotCostAliases("gpt-5.4-nano", [0.2, 1.25, 0.02, 0.2]),
+    ...copilotCostAliases("gpt-5.6-luna", [0.2, 1.2, 0.02, 0.25], [0.4, 1.8, 0.04, 0.5], 200_000),
+    ...copilotCostAliases("gpt-5.6-sol", [4, 20, 0.4, 5], [8, 30, 0.8, 10]),
+    ...copilotCostAliases("gpt-6.1-sol", [2, 10, 0.1, 2.5], [4, 15, 0.2, 5]),
+    ...copilotCostAliases("gpt-6.1-terra", [1, 5, 0.05, 1.25], [2, 7.5, 0.1, 2.5]),
+    ...copilotCostAliases("gpt-6.2-astra", [8, 40, 0.4, 10], [16, 60, 0.8, 20]),
+    ...copilotCostAliases("gpt-6.2-sol", [2, 10, 0.1, 2.5], [4, 15, 0.2, 5]),
+    ...copilotCostAliases("gpt-6.3-astra", [8, 40, 0.4, 10], [16, 60, 0.8, 20]),
+    ...copilotCostAliases("claude-fable-5.1", [10, 50, 0.25, 12.5]),
+    ...copilotCostAliases("claude-fable-5.2", [8, 40, 0.2, 10]),
+    ...copilotCostAliases("claude-haiku-5.5", [0.1, 0.5, 0.01, 0.125], [0.5, 2.5, 0.05, 0.625], 100_000),
+    ...copilotCostAliases("claude-opus-5.6", [4, 20, 0.2, 5]),
+    ...copilotCostAliases("claude-sonnet-5", [2, 10, 0.2, 2.5]),
+    ...copilotCostAliases("claude-sonnet-5.5", [2, 10, 0.1, 2.5]),
+    ...copilotCostAliases("claude-sonnet-5.6", [2, 10, 0.1, 2.5]),
+    ...copilotCostAliases("gemini-4-carbon", [4, 20, 0.2, 4]),
+    ...copilotCostAliases("gemini-4-hydrogen", [1.5, 7.5, 0.075, 1.5]),
+    ...copilotCostAliases("gemini-4-neon", [3, 15, 0.15, 3]),
+    ...copilotCostAliases("gemini-helium", [1.5, 7.5, 0.075, 1.5]),
+    ...copilotCostAliases("mai-code-2", [1, 5, 0.05, 1]),
+    ...copilotCostAliases("mai-code-2-flash", [0.1, 0.5, 0.01, 0.1]),
+    ...copilotCostAliases("kimi-k3.1-pro", [2, 10, 0.2, 2]),
+    ...copilotCostAliases("grok-4.5", [2, 6, 0.5, 2], [4, 12, 1, 4], 200_000),
+    ...copilotCostAliases("grok-4.7", [2, 6, 0.5, 2], [4, 12, 1, 4], 200_000),
+    // Retired from Copilot, kept for the cost of older sessions (read
+    // 2026-10-17). Grok 4.6 bills above 200K input at its long-context rate.
     ...copilotCostAliases("claude-haiku-4.5", [1, 5, 0.1, 1.25]),
     ...copilotCostAliases("gemini-3.7-flash", [0.75, 3.75, 0.075, 0.75]),
     ...copilotCostAliases("mai-code-1.1-flash", [0.2, 1.2, 0.02, 0.2]),

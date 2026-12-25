@@ -18,31 +18,35 @@ import {
 import { isModelAllowed } from "../../src/utils/model/modelAllowlist.js";
 
 const GITHUB_CATALOG = [
-  "github:copilot:gpt-5-mini",
   "github:copilot:gpt-5.3-codex",
-  "github:copilot:gpt-5.4",
-  "github:copilot:gpt-5.4-mini",
   "github:copilot:gpt-5.4-nano",
-  "github:copilot:gpt-5.5",
   "github:copilot:gpt-5.6-luna",
   "github:copilot:gpt-5.6-sol",
-  "github:copilot:gpt-5.6-terra",
   "github:copilot:gpt-6-astra",
   "github:copilot:gpt-6-sol",
   "github:copilot:gpt-6-luna",
-  "github:copilot:claude-fable-5",
-  "github:copilot:claude-haiku-4.5",
-  "github:copilot:claude-opus-4.7",
-  "github:copilot:claude-opus-4.8",
-  "github:copilot:claude-opus-5",
+  "github:copilot:gpt-6.1-sol",
+  "github:copilot:gpt-6.1-terra",
+  "github:copilot:gpt-6.2-astra",
+  "github:copilot:gpt-6.2-sol",
+  "github:copilot:gpt-6.3-astra",
+  "github:copilot:claude-fable-5.1",
+  "github:copilot:claude-fable-5.2",
+  "github:copilot:claude-haiku-5.5",
   "github:copilot:claude-opus-5.5",
-  "github:copilot:claude-sonnet-4.6",
+  "github:copilot:claude-opus-5.6",
   "github:copilot:claude-sonnet-5",
-  "github:copilot:gemini-3.7-flash",
-  "github:copilot:mai-code-1.1-flash",
-  "github:copilot:kimi-k3",
+  "github:copilot:claude-sonnet-5.5",
+  "github:copilot:claude-sonnet-5.6",
+  "github:copilot:gemini-4-carbon",
+  "github:copilot:gemini-4-hydrogen",
+  "github:copilot:gemini-4-neon",
+  "github:copilot:gemini-helium",
+  "github:copilot:mai-code-2",
+  "github:copilot:mai-code-2-flash",
+  "github:copilot:kimi-k3.1-pro",
   "github:copilot:grok-4.5",
-  "github:copilot:grok-4.6",
+  "github:copilot:grok-4.7",
 ] as const;
 
 function providerConfig(provider: GitHubProvider): OpenAIProviderConfig {
@@ -60,9 +64,8 @@ function unavailableResponse(): Response {
 }
 
 describe("GitHub model authority", () => {
-  // GitHub deprecated Gemini 3.5 Flash, Gemini 3.6 Flash and Kimi K2.7 Code on 2026-10-02.
-  test("locks the supported Copilot wire-model catalog as of 2026-10-17", () => {
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).toHaveLength(25);
+  test("locks the supported Copilot wire-model catalog as of 2026-12-25", () => {
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).toHaveLength(29);
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).toEqual(GITHUB_CATALOG);
   });
 
@@ -143,13 +146,13 @@ describe("GitHub model authority", () => {
       create: (fetchImpl: typeof fetch) =>
         new GitHubProvider({
           apiKey: "github-test",
-          model: "github:copilot:gpt-5.4",
+          model: "github:copilot:gpt-6.2-sol",
           useResponsesApi: false,
           fetchImpl,
           maxRetries: 0,
         }),
       expectedUrl: "https://api.githubcopilot.com/responses",
-      expectedModel: "gpt-5.4",
+      expectedModel: "gpt-6.2-sol",
       expectedResponses: true,
     },
     {
@@ -157,11 +160,11 @@ describe("GitHub model authority", () => {
       create: (fetchImpl: typeof fetch) =>
         createProvider("github", {
           apiKey: "github-test",
-          model: "github:copilot:gpt-5.4",
+          model: "github:copilot:gpt-6.2-sol",
           extra: { fetchImpl, maxRetries: 0, useResponsesApi: false },
         }) as GitHubProvider,
       expectedUrl: "https://api.githubcopilot.com/responses",
-      expectedModel: "gpt-5.4",
+      expectedModel: "gpt-6.2-sol",
       expectedResponses: true,
     },
     {
