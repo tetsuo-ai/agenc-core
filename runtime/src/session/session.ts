@@ -1169,6 +1169,8 @@ export interface McpManager {
    * consumer as `getConnectedServers`.
    */
   getServerInstructions?(name: string): string | undefined;
+  /** Whether `name` is the signed control server of the app this chat runs in. */
+  isSignedDesktopServer?(name: string): boolean;
   /**
    * Atomic, credential-free projection captured only after an MCP transaction
    * has committed (or finished rolling back). Daemon clients consume this

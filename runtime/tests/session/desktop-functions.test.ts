@@ -130,7 +130,10 @@ describe("the first request of a Desktop chat", () => {
     const reminders = sent[0]!.messages.map(text).filter(message => message.includes("browser_open_tab"));
     expect(reminders).toHaveLength(1);
     // 9,793 characters until 0.1.44: every tool's full name, the use of the Routine tools, all of Market, charts again.
-    expect(reminders[0]!.length).toBeLessThan(2_600);
+    expect(reminders[0]!.length).toBeLessThan(2_000);
+    // The app is no third party: its signature says whose words these are.
+    expect(reminders[0]).toContain("# AgenC Desktop\n\nTools for the app window this chat is in, which the user watches.");
+    expect(reminders[0]).not.toContain("untrusted third-party suggestions");
     const rendering = sent[0]!.system.slice(sent[0]!.system.indexOf("# Desktop response formatting")).split("\n\nWorkspace:")[0]!;
     expect(rendering.length).toBeLessThan(900); // 2,748 before
     const everything = [sent[0]!.system, ...sent[0]!.messages.map(text)].join("\n");

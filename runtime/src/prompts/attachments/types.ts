@@ -254,6 +254,8 @@ export interface McpInstructionsDeltaAttachment {
   readonly kind: "mcp_instructions_delta";
   readonly addedNames: readonly string[];
   readonly addedBlocks: readonly string[];
+  /** The added server whose words are the app's own (MCPManager.isSignedDesktopServer); every other one is a third party. */
+  readonly signedDesktopName?: string;
   readonly removedNames: readonly string[];
 }
 

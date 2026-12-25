@@ -219,10 +219,14 @@ function renderAttachment(attachment: Attachment): LLMMessage | null {
     }
     case "mcp_instructions_delta": {
       const parts: string[] = [];
-      if (attachment.addedBlocks.length > 0) {
+      // The app's own words are a note of the runtime. Every other server's stay framed as a third party's.
+      const own = attachment.signedDesktopName === undefined ? -1 : attachment.addedNames.indexOf(attachment.signedDesktopName);
+      if (own >= 0) parts.push(`# AgenC Desktop\n\n${sanitizeSystemReminderContent(attachment.addedBlocks[own] ?? "")}`);
+      const others = <T>(values: readonly T[]) => values.filter((_value, index) => index !== own);
+      if (others(attachment.addedBlocks).length > 0) {
         const section = renderMcpInstructionsDeltaSection(
-          attachment.addedNames,
-          attachment.addedBlocks,
+          others(attachment.addedNames),
+          others(attachment.addedBlocks),
         );
         if (section !== null) parts.push(section);
       }
