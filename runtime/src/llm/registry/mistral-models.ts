@@ -51,8 +51,8 @@ const MISTRAL_5 = {
 } as const satisfies Partial<MistralChatModel>;
 
 export const MISTRAL_CHAT_MODELS: readonly MistralChatModel[] = Object.freeze([
-  { model: "mistral-medium-latest", displayName: "Mistral Medium 3.5", aliases: ["mistral-medium", "mistral-medium-3-5", "mistral-medium-3.5", "mistral-medium-3", "mistral-medium-2604", "mistral-vibe-cli-latest", "mistral-vibe-cli-with-tools", "magistral-medium-latest"], contextWindow: 262_144, vision: true, adjustableReasoning: true, rates: [1.5, 7.5, 0.15], retiresOn: "2027-04-30", replacedBy: "mistral-large-4-0" },
   { model: "mistral-large-4-0", displayName: "Mistral Large 4", aliases: ["mistral-large-4"], ...LARGE_4 },
+  { model: "mistral-medium-latest", displayName: "Mistral Medium 3.5", aliases: ["mistral-medium", "mistral-medium-3-5", "mistral-medium-3.5", "mistral-medium-3", "mistral-medium-2604", "mistral-vibe-cli-latest", "mistral-vibe-cli-with-tools", "magistral-medium-latest"], contextWindow: 262_144, vision: true, adjustableReasoning: true, rates: [1.5, 7.5, 0.15], retiresOn: "2027-04-30", replacedBy: "mistral-large-4-0" },
   { model: "mistral-5-flash", displayName: "Mistral 5 Flash", aliases: [], ...MISTRAL_5, rates: [0.21, 0.6, 0.025] },
   { model: "mistral-5-nano", displayName: "Mistral 5 Nano", aliases: [], ...MISTRAL_5, rates: [0.105, 0.3, 0.0125] },
   { model: "mistral-small-latest", displayName: "Mistral Small 4", aliases: ["mistral-small-2603", "mistral-vibe-cli-fast", "magistral-small-latest"], contextWindow: 262_144, vision: true, adjustableReasoning: true, rates: [0.15, 0.6, 0.015] },

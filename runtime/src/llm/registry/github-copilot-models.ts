@@ -8,6 +8,7 @@
 import type { RegisteredModelCatalogEntry } from "./model-catalog.js";
 
 export const GITHUB_COPILOT_MODEL_IDS = Object.freeze([
+  "gpt-6.2-sol",
   "gpt-5.3-codex",
   "gpt-5.4-nano",
   "gpt-5.6-luna",
@@ -18,7 +19,6 @@ export const GITHUB_COPILOT_MODEL_IDS = Object.freeze([
   "gpt-6.1-sol",
   "gpt-6.1-terra",
   "gpt-6.2-astra",
-  "gpt-6.2-sol",
   "gpt-6.3-astra",
   "claude-fable-5.1",
   "claude-fable-5.2",

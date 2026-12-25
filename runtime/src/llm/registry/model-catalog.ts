@@ -372,15 +372,6 @@ const MINIMAX_MAX_OUTPUT_TOKENS = 131_072;
  */
 const MINIMAX_CHAT_MODELS: readonly MinimaxChatModelSpec[] = Object.freeze([
   {
-    model: "MiniMax-M3",
-    displayName: "MiniMax M3",
-    contextWindow: 1_000_000,
-    vision: true,
-    thinkingSwitch: true,
-    maxOutputTokensUpperLimit: 524_288,
-    priority: 0,
-  },
-  {
     model: "MiniMax-M4",
     displayName: "MiniMax M4",
     contextWindow: 1_000_000,
@@ -389,6 +380,15 @@ const MINIMAX_CHAT_MODELS: readonly MinimaxChatModelSpec[] = Object.freeze([
     maxOutputTokensUpperLimit: 262_144,
     reasoningLevels: MINIMAX_ALWAYS_THINKING_LEVELS,
     priority: 1,
+  },
+  {
+    model: "MiniMax-M3",
+    displayName: "MiniMax M3",
+    contextWindow: 1_000_000,
+    vision: true,
+    thinkingSwitch: true,
+    maxOutputTokensUpperLimit: 524_288,
+    priority: 0,
   },
   {
     model: "MiniMax-M4-Highspeed",

@@ -154,7 +154,7 @@ describe("retired models remain historical metadata, not live choices", () => {
       "mixtral-8x7b-32768",
     );
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.mistral).toEqual([
-      "mistral-medium-latest", "mistral-large-4-0", "mistral-5-flash", "mistral-5-nano",
+      "mistral-large-4-0", "mistral-medium-latest", "mistral-5-flash", "mistral-5-nano",
       "mistral-small-latest", "codestral-latest",
       "ministral-14b-latest", "ministral-8b-latest", "ministral-3b-latest",
       "voxtral-small-latest", "labs-leanstral-1-5",
