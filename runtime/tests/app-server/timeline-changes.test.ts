@@ -1,6 +1,6 @@
 import { TurnDiffCache, turnDiffCache } from "../../src/session/turn-diff-cache.js";
 import { AgenCDaemonAgentManager } from "../../src/app-server/agent-lifecycle.js";
-import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, stat, symlink, utimes } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,18 +52,84 @@ describe("C3 read-only workspace checkpoints", () => {
       expect(await readFile(join(root, "a.txt"), "utf8")).toBe("after\n");
     } finally { await rm(root, { recursive: true, force: true }); }
   });
-  it("skips oversized workspaces with a note and bounds diff output", async () => {
+  it("skips workspaces with too many entries with a note and bounds diff output", async () => {
     const root = await mkdtemp(join(tmpdir(), "timeline-limits-"));
     try {
       await writeFile(join(root, "a"), "a".repeat(80000));
       turnDiffCache.put("diff-limits", "skipped", [{ path: "a", diff: "previous" }]);
-      const small = await beginWorkspaceChanges(root, true, { bytes: 1 });
-      expect(await small.finish("skipped", "diff-limits")).toMatchObject({ skipped: true, files: [], note: "workspace size limit" });
+      const small = await beginWorkspaceChanges(root, true, { entries: 0 });
+      expect(await small.finish("skipped", "diff-limits")).toMatchObject({ skipped: true, files: [], note: "workspace scan limit" });
       expect(turnDiffCache.read("diff-limits", "skipped", "a").unavailable).toBe(true);
       const checkpoint = await beginWorkspaceChanges(root, true);
       await writeFile(join(root, "a"), "b".repeat(80000));
       expect(await checkpoint.finish("large", "diff-limits")).toMatchObject({ diffTruncated: true, diff: "", files: [{ path: "a", added: 1, removed: 1 }] });
       expect(turnDiffCache.read("diff-limits", "large", "a")).toMatchObject({ unavailable: true, diffTruncated: true });
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  it("names changed files it had no room to hold, without their lines", async () => {
+    const root = await mkdtemp(join(tmpdir(), "timeline-large-"));
+    try {
+      const lock = join(root, "package-lock.json"), picture = join(root, "picture.png");
+      await writeFile(join(root, "a.txt"), "before\n");
+      await writeFile(lock, "a".repeat(300 * 1024));
+      await writeFile(picture, Buffer.alloc(300 * 1024));
+      const checkpoint = await beginWorkspaceChanges(root, true);
+      await writeFile(join(root, "a.txt"), "after\n");
+      await writeFile(lock, "b".repeat(300 * 1024 + 1));
+      await writeFile(join(root, "model.bin"), Buffer.alloc(300 * 1024));
+      const result = await checkpoint.finish("t", "large");
+      expect(result.skipped).toBeUndefined();
+      expect(result.files).toEqual([
+        { path: "a.txt", op: "modified", added: 1, removed: 1 },
+        { path: "model.bin", op: "created", added: 0, removed: 0 },
+        { path: "package-lock.json", op: "modified", added: 0, removed: 0 },
+      ]);
+      expect(result.diff).toContain("after");
+      expect(result.diff).not.toContain("package-lock.json");
+      expect(turnDiffCache.read("large", "t", "package-lock.json")).toEqual({ path: "package-lock.json", unavailable: true, note: "file too large to compare" });
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  it.each([["files", { files: 1 }], ["bytes", { bytes: 7 }]])("goes on past the %s it may hold", async (_what, limits) => {
+    const root = await mkdtemp(join(tmpdir(), "timeline-room-"));
+    try {
+      for (const name of ["a.txt", "b.txt", "c.txt"]) await writeFile(join(root, name), "before\n");
+      const checkpoint = await beginWorkspaceChanges(root, true, limits);
+      for (const name of ["a.txt", "b.txt"]) await writeFile(join(root, name), "after it\n");
+      const result = await checkpoint.finish("t");
+      // Which file is held depends on the folder's own order.
+      expect(result.files.map(file => file.path)).toEqual(["a.txt", "b.txt"]);
+      expect(result.files.filter(file => file.added === 1).length).toBeLessThanOrEqual(1);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  it("reads a file again whose size and time stayed the same, and names none that says what it said", async () => {
+    const root = await mkdtemp(join(tmpdir(), "timeline-again-"));
+    try {
+      const same = join(root, "same.txt"), hidden = join(root, "hidden.txt");
+      await writeFile(same, "words\n");
+      await writeFile(hidden, "aaaa\n");
+      const { atime, mtime } = await stat(hidden);
+      const checkpoint = await beginWorkspaceChanges(root, true);
+      await writeFile(same, "words\n");
+      await utimes(same, new Date(), new Date(Date.now() + 60_000));
+      await writeFile(hidden, "bbbb\n");
+      await utimes(hidden, atime, mtime);
+      expect((await checkpoint.finish("t")).files).toEqual([{ path: "hidden.txt", op: "modified", added: 1, removed: 1 }]);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  it("finds what changed among files written long before the turn, which it does not read twice", async () => {
+    const root = await mkdtemp(join(tmpdir(), "timeline-old-"));
+    try {
+      const hidden = join(root, "hidden.txt");
+      for (const name of ["kept.txt", "hidden.txt", "changed.txt"]) await writeFile(join(root, name), "aaaa\n");
+      const { atime, mtime } = await stat(hidden);
+      await new Promise(resolve => setTimeout(resolve, 2_100));
+      const checkpoint = await beginWorkspaceChanges(root, true);
+      await writeFile(join(root, "changed.txt"), "cccc\n");
+      await writeFile(hidden, "bbbb\n");
+      await utimes(hidden, atime, mtime);
+      const result = await checkpoint.finish("t");
+      expect(result.files.map(file => [file.path, file.added, file.removed])).toEqual([["changed.txt", 1, 1], ["hidden.txt", 1, 1]]);
+      expect(result.diff).toContain("+bbbb");
     } finally { await rm(root, { recursive: true, force: true }); }
   });
   it("marks binary files and preserves a missing final newline", async () => {

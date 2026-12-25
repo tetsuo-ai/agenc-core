@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 export interface TurnChanges {
   readonly turnId: string;
   readonly from: "checkpoint";
+  /** A file too large to compare is named without line counts: added and removed are both 0. */
   readonly files: readonly { readonly path: string; readonly op: "created" | "modified" | "deleted"; readonly added: number; readonly removed: number; readonly binary?: boolean }[];
   readonly diff?: string;
   readonly diffTruncated?: boolean;
@@ -17,14 +18,17 @@ const { parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const excluded = new Set(['.git', '.agenc', '.ssh', '.codex', '.claude', 'node_modules', '.venv', 'vendor', 'dist', 'build']);
+const excluded = new Set(['.git', '.agenc', '.ssh', '.codex', '.claude', 'node_modules', '.venv', 'venv', 'vendor', 'dist', 'build', 'target', 'coverage',
+  'Pods', 'DerivedData', '.next', '.nuxt', '.turbo', '.cache', '.gradle', '.tox', '__pycache__', '.pytest_cache', '.mypy_cache']);
 const note = 'Read-only workspace comparison. Excludes dependency/build directories, agent state, secret files and symlinks. Concurrent external edits may be included.';
 const limits = workerData.limits;
 let root;
-function snapshot() {
+// Every file with its size and times, and its content while there is room: a file above fileBytes, or one past the
+// files and bytes held or half of the time, is still told as changed, without its lines.
+function snapshot(earlier) {
   const files = new Map();
-  let bytes = 0, entries = 0;
-  const deadline = Date.now() + limits.timeMs;
+  let bytes = 0, held = 0, entries = 0;
+  const started = Date.now(), deadline = started + limits.timeMs;
   function walk(dir, depth) {
     if (depth > 32) throw Error('workspace depth limit');
     const handle = fs.opendirSync(dir);
@@ -37,33 +41,48 @@ function snapshot() {
         const full = path.join(dir, name);
         const stat = fs.lstatSync(full);
         if (stat.isSymbolicLink()) continue;
-        const real = fs.realpathSync(full);
+        const real = fs.realpathSync.native(full);
         if (!real.startsWith(root + path.sep)) throw Error('workspace path changed');
         if (stat.isDirectory()) { walk(real, depth + 1); continue; }
         if (!stat.isFile()) continue;
-        if (files.size >= limits.files || stat.size > limits.fileBytes || bytes + stat.size > limits.bytes) throw Error('workspace size limit');
-        const fd = fs.openSync(real, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
-        try {
-          const opened = fs.fstatSync(fd);
-          if (!opened.isFile() || opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size) throw Error('workspace changed during scan');
-          const content = Buffer.alloc(opened.size);
-          let offset = 0;
-          while (offset < content.length) {
-            if (Date.now() > deadline) throw Error('workspace scan limit');
-            const n = fs.readSync(fd, content, offset, content.length - offset, offset);
-            if (!n) throw Error('workspace changed during scan');
-            offset += n;
-          }
-          const after = fs.fstatSync(fd);
-          if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs) throw Error('workspace changed during scan');
-          bytes += content.length;
-          files.set(path.relative(root, real).split(path.sep).join('/'), content);
-        } finally { fs.closeSync(fd); }
+        const shown = path.relative(root, real).split(path.sep).join('/');
+        const old = earlier && earlier.get(shown);
+        // Last written well before the first look: not read twice.
+        if (old && old.ino === stat.ino && old.size === stat.size && old.mtimeMs === stat.mtimeMs && old.ctimeMs === stat.ctimeMs &&
+          stat.ctimeMs < old.at - 2000) { files.set(shown, old); continue; }
+        const file = { at: started, ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs };
+        if (held < limits.files && stat.size <= limits.fileBytes && bytes + stat.size <= limits.bytes && Date.now() < started + limits.timeMs / 2) {
+          file.content = read(real, stat, deadline);
+          held++; bytes += stat.size;
+        }
+        files.set(shown, file);
       }
     } finally { handle.closeSync(); }
   }
   walk(root, 0);
   return files;
+}
+function read(real, stat, deadline) {
+  const fd = fs.openSync(real, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.ino !== stat.ino || opened.dev !== stat.dev || opened.size !== stat.size) throw Error('workspace changed during scan');
+    const content = Buffer.alloc(opened.size);
+    let offset = 0;
+    while (offset < content.length) {
+      if (Date.now() > deadline) throw Error('workspace scan limit');
+      const n = fs.readSync(fd, content, offset, content.length - offset, offset);
+      if (!n) throw Error('workspace changed during scan');
+      offset += n;
+    }
+    const after = fs.fstatSync(fd);
+    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs) throw Error('workspace changed during scan');
+    return content;
+  } finally { fs.closeSync(fd); }
+}
+function same(old, next) {
+  if (old === next) return true;
+  return old.content && next.content ? old.content.equals(next.content) : old.size === next.size && old.mtimeMs === next.mtimeMs;
 }
 function lines(buffer) {
   if (!buffer.length) return [];
@@ -76,11 +95,16 @@ function compare(before, after) {
   const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
   for (const name of paths) {
     const old = before.get(name), next = after.get(name);
-    if (old && next && old.equals(next)) continue;
+    if (old && next && same(old, next)) continue;
     if (files.length >= 256) throw Error('changed file limit');
-    const a = lines(old || Buffer.alloc(0)), b = lines(next || Buffer.alloc(0));
     if (name.length > 512) throw Error('changed path length limit');
     const op = !old ? 'created' : !next ? 'deleted' : 'modified';
+    if ((old && !old.content) || (next && !next.content)) {
+      files.push({ path: name, op, added: 0, removed: 0 });
+      fileDiffs.push({ path: name, unavailable: true, note: 'file too large to compare' });
+      continue;
+    }
+    const a = lines(old ? old.content : Buffer.alloc(0)), b = lines(next ? next.content : Buffer.alloc(0));
     if (a === null || b === null) { files.push({ path: name, op, added: 0, removed: 0, binary: true }); fileDiffs.push({ path: name, binary: true }); continue; }
     let start = 0, end = 0;
     while (start < a.length && start < b.length && a[start] === b[start]) start++;
@@ -113,7 +137,7 @@ try {
   const before = snapshot();
   parentPort.postMessage({ ready: true });
   parentPort.once('message', () => {
-    try { parentPort.postMessage(compare(before, snapshot())); }
+    try { parentPort.postMessage(compare(before, snapshot(before))); }
     catch (error) { parentPort.postMessage({ files: [], skipped: true, note: error.message }); }
   });
 } catch (error) { parentPort.postMessage({ files: [], skipped: true, note: error.message }); }
