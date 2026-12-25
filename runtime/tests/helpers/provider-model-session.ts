@@ -40,6 +40,7 @@ export interface ServedRequest {
 export interface ServedReply {
   readonly status?: number;
   readonly contentType?: string;
+  readonly headers?: Readonly<Record<string, string>>;
   readonly body: string;
 }
 
@@ -67,7 +68,7 @@ export async function serveProvider(answer: (request: ServedRequest, round: numb
     const request = { url, headers: req.headers, body: JSON.parse(raw) as Json };
     requests.push(request);
     const reply = answer(request, requests.length);
-    res.writeHead(reply.status ?? 200, { "content-type": reply.contentType ?? "text/event-stream" });
+    res.writeHead(reply.status ?? 200, { "content-type": reply.contentType ?? "text/event-stream", ...reply.headers });
     // In two parts, so no frame boundary is a network boundary.
     const half = Math.floor(reply.body.length / 2);
     res.write(reply.body.slice(0, half));

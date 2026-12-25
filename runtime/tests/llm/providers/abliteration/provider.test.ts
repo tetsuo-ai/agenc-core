@@ -504,6 +504,59 @@ describe("abliteration.ai built-in provider", () => {
     expect(limited.retryAfterMs).toBe(7_000);
   });
 
+  test("a turn waits as long as a busy server says and then goes on with the same request", async () => {
+    const answer = chatTurn(FLASH_V2, { reasoningField: "reasoning" });
+    // https://docs.abliteration.ai/api/errors lists 429 and 503; both may carry Retry-After.
+    const busy = [
+      { status: 503, code: "service_unavailable", type: "provider_error" },
+      { status: 429, code: "rate_limit_exceeded", type: "rate_limit_error" },
+    ];
+    const at: number[] = [];
+    let round = 0;
+    const turn = await runModelTurn({ provider, model: FLASH_V2, answer: request => {
+      at.push(performance.now());
+      const refusal = round === 0 ? busy.shift() : undefined;
+      if (refusal === undefined) return answer(request, ++round);
+      return { status: refusal.status, contentType: "application/json", headers: { "retry-after": "1" },
+        body: JSON.stringify({ error: { type: refusal.type, code: refusal.code, message: "Busy.", request_id: "req_1" } }) };
+    } });
+    // What the person reads while it waits.
+    expect(turn.errors.filter(line => line.includes("retrying"))).toEqual([
+      expect.stringMatching(/^provider error \(HTTP 503\), retrying in 1 s/u),
+      expect.stringMatching(/^rate limited, retrying in 1 s/u),
+    ]);
+    expect(turn.answer).toBe("Oslo 12:00, Bergen rain.");
+    expect(turn.requests).toHaveLength(5);
+    expect(turn.requests[1]!.body).toEqual(turn.requests[0]!.body);
+    expect(turn.requests[2]!.body).toEqual(turn.requests[0]!.body);
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(990);
+    expect(at[2]! - at[1]!).toBeGreaterThanOrEqual(990);
+    expect(at[2]! - at[0]!).toBeLessThan(6_000);
+  });
+
+  test("a tool form with references, choices and nested lists reaches the model as it is", async () => {
+    const parameters = {
+      type: "object",
+      $defs: { place: { type: "object", properties: { city: { type: "string" }, country: { enum: ["NO", "SE"] } }, required: ["city"] } },
+      properties: {
+        from: { $ref: "#/$defs/place" },
+        stops: { type: "array", items: { $ref: "#/$defs/place" }, maxItems: 3 },
+        when: { oneOf: [{ type: "string", format: "date" }, { type: "object", properties: { days: { type: "integer", minimum: 1 } }, required: ["days"] }] },
+        by: { anyOf: [{ const: "train" }, { const: "ferry" }, { type: "null" }] },
+      },
+      required: ["from"],
+      additionalProperties: false,
+    };
+    for (const model of [V2, LARGE, BASE, FLASH, FLASH_V2, ARLEN]) {
+      const http = chatFetch(reply());
+      const client = createProvider(provider, { apiKey: key, model, tools: [{ type: "function", function: { name: "plan_trip", description: "Plan a trip", parameters } }],
+        extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
+      await client.chat([{ role: "user", content: "Oslo to Bergen" }]);
+      expect(http.body(0).tools).toEqual([{ type: "function", function: { name: "plan_trip", description: "Plan a trip", parameters } }]);
+      expectDocumentedRequest(http.body(0));
+    }
+  });
+
   const schema: LLMChatOptions["structuredOutput"] = { schema: { type: "json_schema", name: "capital", strict: true,
     schema: { type: "object", properties: { city: { type: "string" } }, required: ["city"], additionalProperties: false } } };
 

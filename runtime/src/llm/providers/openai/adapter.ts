@@ -839,7 +839,11 @@ function mapOpenAIHttpFailureToError(args: {
     );
   }
   if (failure.category === "provider_unavailable") {
-    return new LLMServerError(args.providerName, args.status, message);
+    const error = new LLMServerError(args.providerName, args.status, message);
+    // The turn waits as long as a busy abliteration.ai says, as after a 429.
+    const retryAfterMs = args.providerName === "abliteration"
+      ? args.retryAfterMs ?? readRetryAfterMs(args.body) : undefined;
+    return retryAfterMs === undefined ? error : Object.assign(error, { retryAfterMs });
   }
   if (failure.category === "context_overflow") {
     return new LLMContextWindowExceededError(args.providerName, message);
