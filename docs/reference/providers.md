@@ -1833,7 +1833,10 @@ for the hardest tasks.
 
 The reasoning trace is shown as thinking and never as the answer. Large and
 Large v2 send it as `reasoning_content`, the other models as `reasoning`, and
-AgenC reads either. It is not sent back on later requests.
+AgenC reads either. Later requests of the chat carry it back as
+`reasoning_content`, so the model goes on from what it has worked out. The
+provider counts it as input, from the cache at a tenth of the price. Thinking
+of another model is left out after a model switch.
 
 ### Prompt caching
 

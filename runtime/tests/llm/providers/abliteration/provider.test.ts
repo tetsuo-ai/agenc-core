@@ -343,29 +343,27 @@ describe("abliteration.ai built-in provider", () => {
     expect(new Headers(http.chat.mock.calls[0]?.[1]?.headers).has("x-abliteration-session-id")).toBe(false);
   });
 
-  test("reads the reasoning trace as thinking, keeps it out of the answer, and does not replay it", async () => {
-    const http = chatFetch(
-      // The live API sends `reasoning` (2026-10-22).
-      reply({ content: "Paris.", reasoning: "The capital of France." }),
-      // The docs name it `reasoning_content`.
-      reply({ content: "Lyon.", reasoning_content: "Another city." }),
-      reply(),
-    );
-    const client = createProvider(provider, { apiKey: key, model: V2, extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
+  test.each([
+    // The field each model's reasoning came in on 2026-12-25.
+    [FLASH_V2, "reasoning"], [ARLEN, "reasoning"], [V2, "reasoning_content"], [LARGE, "reasoning_content"],
+  ] as const)("%s: reads the trace as thinking, keeps it out of the answer, and sends it back to the same model", async (model, field) => {
+    const http = chatFetch(reply({ content: "Paris.", [field]: "The capital of France." }), reply(), reply());
+    const client = createProvider(provider, { apiKey: key, model, extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
     const first = await client.chat([{ role: "user", content: "Capital?" }]);
     expect(first.content).toBe("Paris.");
     expect(first.thinking?.map(block => block.text).join("")).toBe("The capital of France.");
-    const second = await client.chat([{ role: "user", content: "Another?" }]);
-    expect(second.content).toBe("Lyon.");
-    expect(second.thinking?.map(block => block.text).join("")).toBe("Another city.");
-    await client.chat([
-      { role: "user", content: "Capital?" },
-      { role: "assistant", content: first.content, providerReasoningContent: first.providerReasoningContent, providerReasoningProvenance: first.providerReasoningProvenance },
-      { role: "user", content: "Thanks" },
-    ]);
-    const assistant = (http.body(2).messages as Array<Record<string, unknown>>).find(message => message.role === "assistant")!;
-    expect(assistant).not.toHaveProperty("reasoning");
-    expect(assistant).not.toHaveProperty("reasoning_content");
+    const history = [
+      { role: "user" as const, content: "Capital?" },
+      { role: "assistant" as const, content: first.content, providerReasoningContent: first.providerReasoningContent, providerReasoningProvenance: first.providerReasoningProvenance },
+      { role: "user" as const, content: "Thanks" },
+    ];
+    await client.chat(history);
+    expectDocumentedRequest(http.body(1));
+    expect(http.body(1).messages[1]).toEqual({ role: "assistant", content: "Paris.", reasoning_content: "The capital of France." });
+    // Another model's thinking is not this model's.
+    const other = createProvider(provider, { apiKey: key, model: model === ARLEN ? FLASH_V2 : ARLEN, extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
+    await other.chat(history);
+    expect(http.body(2).messages[1]).toEqual({ role: "assistant", content: "Paris." });
   });
 
   test("prices cached input at a tenth of the input rate", () => {
@@ -538,11 +536,12 @@ describe("abliteration.ai built-in provider", () => {
 
   test.each([
     // 600 fresh, 400 cached and 100 out in each of three calls.
-    [ARLEN, 3 * (600 * 3 + 400 * 0.3 + 100 * 10) / 1e6, "$0.0088"],
-    [FLASH_V2, 3 * (600 * 1 + 400 * 0.1 + 100 * 2) / 1e6, "$0.0025"],
-  ] as const)("runs a whole session turn on %s", async (model, costUsd, shown) => {
-    const turn = await runModelTurn({ provider, model, picture: true, answer: chatTurn(model, {
-      reasoningField: "reasoning",
+    [ARLEN, "reasoning", 3 * (600 * 3 + 400 * 0.3 + 100 * 10) / 1e6, "$0.0088"],
+    [FLASH_V2, "reasoning", 3 * (600 * 1 + 400 * 0.1 + 100 * 2) / 1e6, "$0.0025"],
+    [V2, "reasoning_content", 3 * (600 * 3 + 400 * 0.3 + 100 * 5) / 1e6, "$0.0073"],
+  ] as const)("runs a whole session turn on %s", async (model, reasoningField, costUsd, shown) => {
+    const turn = await runModelTurn({ provider, model, picture: model !== V2, answer: chatTurn(model, {
+      reasoningField,
       refuses: body => {
         const unknown = Object.keys(body).filter(field => !DOCUMENTED_REQUEST_FIELDS.has(field));
         return unknown.length > 0 ? `unknown fields ${unknown.join(", ")}` : undefined;
@@ -552,7 +551,7 @@ describe("abliteration.ai built-in provider", () => {
     expect(turn.requests).toHaveLength(3);
     const first = turn.requests[0]!.body;
     expect(first.messages[0]).toMatchObject({ role: "system", content: expect.stringContaining("You are AgenC") });
-    expect(JSON.stringify(first.messages[1])).toContain(PNG);
+    expect(JSON.stringify(first.messages[1]).includes(PNG)).toBe(model !== V2);
     expect(first).toMatchObject({ stream: true, reasoning_effort: "high", parallel_tool_calls: true });
     // Two calls in one reply, their arguments in mixed pieces, then one call alone.
     expect(turn.calls).toEqual([
@@ -561,6 +560,9 @@ describe("abliteration.ai built-in provider", () => {
     const last = turn.requests[2]!.body.messages as Array<Record<string, any>>;
     expect(last.map(message => message.role)).toEqual(["system", "user", "assistant", "tool", "tool", "assistant", "tool"]);
     expect(last[2]!.tool_calls.map((call: Record<string, any>) => call.function.arguments)).toEqual(['{"city":"Oslo"}', '{"city":"Bergen"}']);
+    // What the model had worked out comes back with its calls, and an earlier request stays a prefix of the next.
+    expect([last[2]!.reasoning_content, last[5]!.reasoning_content]).toEqual(["Round 1: look it up.", "Round 2: look it up."]);
+    expect(last.slice(0, 5)).toEqual(turn.requests[1]!.body.messages);
     expect(turn.thinking).toBe("Round 1: look it up.Round 2: look it up.Both are known now.");
     expect(turn.answer).toBe("Oslo 12:00, Bergen rain.");
     expect(turn.cost.totalCostUsd).toBeCloseTo(costUsd, 10);
@@ -646,7 +648,7 @@ describe("abliteration.ai built-in provider", () => {
     expect(followUp!.body).not.toHaveProperty("tool_choice");
     expect(followUp!.body.messages.map((message: Record<string, unknown>) => message.role)).toEqual(["user", "assistant", "tool"]);
     expect(followUp!.body.messages[1]).toMatchObject({ tool_calls: [{ id: "call_read", type: "function", function: { name: "mcp__fixture__read", arguments: '{"path":"a.txt"}' } }] });
-    expect(followUp!.body.messages[1]).not.toHaveProperty("reasoning_content");
+    expect(followUp!.body.messages[1]).toMatchObject({ reasoning_content: "Read the fixture first." });
     expect(followUp!.body.messages[1]).not.toHaveProperty("reasoning");
     expectDocumentedRequest(followUp!.body);
     expect(JSON.stringify({ first, second })).not.toContain(key);
