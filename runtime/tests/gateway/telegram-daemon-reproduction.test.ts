@@ -80,9 +80,12 @@ it("reproduces Telegram session creation through an isolated real daemon and fak
     expect(fixture.responses[1].result.sessionId).toEqual(expect.any(String));
     await expect.poll(() => fixture.replies.length).toBe(2);
     expect(fixture.replies[1]).toContain("New workspace session ready");
-    // Session creation needs neither live discovery nor inference. Check outside
-    // the mock because provider health checks deliberately catch fetch errors.
-    expect(providerFetch).not.toHaveBeenCalled();
+    // Session creation needs no inference. While the new session waits it may
+    // open its connection by reading the model list, and nothing else. Check
+    // outside the mock because health checks deliberately catch fetch errors.
+    const asked = providerFetch.mock.calls.map(([input]) => input instanceof Request ? input.url : String(input));
+    expect(asked.filter(url => url !== "https://api.deepseek.com/v1/models")).toEqual([]);
+    expect(asked.length).toBeLessThanOrEqual(1);
     const scan = (directory: string): void => {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         const path = join(directory, entry.name);
