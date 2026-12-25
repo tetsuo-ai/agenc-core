@@ -1,6 +1,7 @@
 import type { z } from 'zod/v4'
 import { getOriginalCwd } from '../../bootstrap/state.js'
 import {
+  commandSplitIsFaithful,
   extractOutputRedirections,
   splitCommand_DEPRECATED,
 } from '../../utils/bash/commands.js'
@@ -1149,6 +1150,19 @@ const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
   ...DOCKER_READ_ONLY_COMMANDS,
 }
 
+/**
+ * Every command name this check can call read-only by list: the simple
+ * commands and the flag-checked ones (multi-word entries such as `git diff`
+ * included). The unattended path gate (pathValidation.ts) must know how each
+ * one opens files; its tests walk this list so that a command added here
+ * cannot slip past that gate unclassified.
+ */
+export function readOnlyCommandNames(): string[] {
+  return [
+    ...new Set([...READONLY_COMMANDS, ...Object.keys(getCommandAllowlist())]),
+  ]
+}
+
 function getCommandAllowlist(): Record<string, CommandConfig> {
   let allowlist: Record<string, CommandConfig> = COMMAND_ALLOWLIST
   if (getPlatform() === 'macos') {
@@ -1852,6 +1866,19 @@ export function checkReadOnlyConstraints(
     return {
       behavior: 'passthrough',
       message: 'Command cannot be parsed, requires further permission checks',
+    }
+  }
+
+  // SECURITY: everything below reads the command as the subcommand texts
+  // splitCommand_DEPRECATED hands back, parsed a second time. When that second
+  // parse would not yield the words the shell runs, a flag or a path between
+  // two quoted words is never examined, so nothing here may call the command
+  // read-only.
+  if (!commandSplitIsFaithful(command)) {
+    return {
+      behavior: 'passthrough',
+      message:
+        'Command could not be split into the words the shell will run, requires further permission checks',
     }
   }
 
