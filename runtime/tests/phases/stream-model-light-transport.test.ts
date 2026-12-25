@@ -64,13 +64,18 @@ describe("Light sessions on the openai provider are marked for its WebSocket tra
     ]);
   });
 
-  test("a session that waits for its first submit starts only the openai provider's hook", () => {
+  test("a session that waits for its first submit starts the openai provider's hook and reads two model lists", () => {
     const starts: LLMProviderStartupPrewarmParams[] = [];
+    const lists: string[] = [];
     preconnectProviderWhileSessionWaits(sessionFor("openai", { lightMode: true }, starts) as never);
     preconnectProviderWhileSessionWaits(sessionFor("openai", { lightMode: false }, starts) as never);
-    for (const provider of ["deepseek", "grok", "openrouter", "anthropic", "meta"]) {
-      preconnectProviderWhileSessionWaits(sessionFor(provider, { lightMode: true }, starts) as never);
+    for (const provider of ["deepseek", "abliteration", "grok", "openrouter", "anthropic", "meta"]) {
+      const session = sessionFor(provider, { lightMode: true }, starts);
+      Object.assign(session.services.provider, { healthCheck: () => { lists.push(provider); return Promise.reject(new Error("offline")); } });
+      preconnectProviderWhileSessionWaits(session as never);
     }
+    // The connection of these two stays open for the first message.
+    expect(lists).toEqual(["deepseek", "abliteration"]);
     expect(starts).toEqual([
       { conversationId: "light-transport", threadId: "light-transport", lightSession: true },
       // The provider opens a socket here only when the websocket transport is configured.

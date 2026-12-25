@@ -217,26 +217,32 @@ function ensureStartupPrewarmStore(
  * model call: the call then waits for the connect (0.24 s measured on the
  * platform API, 0.68 s with ChatGPT sign-in). So the socket alone is opened
  * when the session is created, while it waits for the user. Nothing is sent
- * on it, no other provider is called, and the provider decides whether it
- * opens one at all (see `OpenAIProvider.prewarmStartup`). The deferred
- * prewarm still runs at the submit and finds the socket open.
+ * on it, and the provider decides whether it opens one at all (see
+ * `OpenAIProvider.prewarmStartup`). The deferred prewarm still runs at the
+ * submit and finds the socket open.
+ *
+ * DeepSeek and abliteration.ai answer over HTTP and keep an idle connection
+ * open (providers/concurrent-chat-fetch.ts). Reading their model list opens it,
+ * so the first message of a chat does not wait for TCP and TLS. No other
+ * provider is called.
  */
 export function preconnectProviderWhileSessionWaits(session: {
   readonly conversationId: string;
   readonly services: Pick<Session["services"], "provider" | "runtimeOptions">;
 }): void {
   const provider = session.services.provider;
-  if (provider.name !== "openai") return;
-  const prewarmStartup = provider.prewarmStartup;
-  if (prewarmStartup === undefined) return;
   try {
-    const started = prewarmStartup({
-      conversationId: session.conversationId,
-      threadId: session.conversationId,
-      ...(lightSessionUsesOpenAiSocket(session, provider.name) ? { lightSession: true as const } : {}),
-    });
+    const opened = provider.name === "deepseek" || provider.name === "abliteration"
+      ? provider.healthCheck()
+      : provider.name === "openai"
+        ? provider.prewarmStartup?.({
+            conversationId: session.conversationId,
+            threadId: session.conversationId,
+            ...(lightSessionUsesOpenAiSocket(session, provider.name) ? { lightSession: true as const } : {}),
+          })
+        : undefined;
     // Best-effort: the first call connects by itself.
-    void Promise.resolve(started).catch(() => undefined);
+    void Promise.resolve(opened).catch(() => undefined);
   } catch {
     /* best-effort */
   }

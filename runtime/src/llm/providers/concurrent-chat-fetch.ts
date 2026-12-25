@@ -2,17 +2,20 @@ import type { Dispatcher } from "undici";
 import { getUndiciGlobalDispatcher, loadUndiciAgent } from "../undici-dispatcher.js";
 
 /**
- * How long an idle DeepSeek chat connection stays open for the next request.
+ * How long an idle chat connection to DeepSeek or abliteration.ai stays open
+ * for the next request.
  *
  * Undici closes an idle connection after 4 s unless the server names a
  * keep-alive time, and DeepSeek names none. A person rarely sends the next
  * message within 4 s, so nearly every turn in the TUI or Desktop first opened a
  * new TCP and TLS connection to api.deepseek.com: 0.5 to 1 s more before the
  * first token (measured from this Mac on 2026-11-19). In the same measurement
- * DeepSeek closed an idle HTTP/1.1 connection itself after about 240 s; a
- * minute covers an ordinary pause between messages and stays well under that.
+ * DeepSeek closed an idle HTTP/1.1 connection itself after about 240 s. Three
+ * minutes cover reading an answer and writing the next message, and stay a
+ * minute under that. A connection a server closes earlier leaves the pool, and
+ * the next request opens a new one.
  */
-export const DEEPSEEK_IDLE_CONNECTION_MS = 60_000;
+export const CHAT_IDLE_CONNECTION_MS = 180_000;
 
 const keepAliveDispatchers = new WeakMap<object, Dispatcher>();
 
@@ -46,10 +49,10 @@ export function concurrentChatFetch(): typeof fetch {
   let dispatcher: Dispatcher;
   if (isDefaultAgent(global)) {
     // The same default policy, with HTTP/1.1 and a longer idle time. One per
-    // global dispatcher, so every DeepSeek session shares the warm connection.
+    // global dispatcher, so every session of a provider shares the warm connection.
     dispatcher = keepAliveDispatchers.get(global) ?? new (loadUndiciAgent())({
       allowH2: false,
-      keepAliveTimeout: DEEPSEEK_IDLE_CONNECTION_MS,
+      keepAliveTimeout: CHAT_IDLE_CONNECTION_MS,
     });
     keepAliveDispatchers.set(global, dispatcher);
   } else {

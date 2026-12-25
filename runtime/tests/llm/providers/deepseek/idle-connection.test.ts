@@ -2,7 +2,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Agent, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { expect, test } from "vitest";
 
-import { concurrentChatFetch, DEEPSEEK_IDLE_CONNECTION_MS } from "../../../../src/llm/providers/concurrent-chat-fetch.js";
+import { concurrentChatFetch, CHAT_IDLE_CONNECTION_MS } from "../../../../src/llm/providers/concurrent-chat-fetch.js";
 
 /**
  * A loopback HTTP/1.1 server that answers like api.deepseek.com: it keeps an
@@ -56,7 +56,7 @@ test("a DeepSeek request after a pause longer than undici's 4 s idle default reu
     setGlobalDispatcher(previous);
     await global.destroy();
   }
-  expect(DEEPSEEK_IDLE_CONNECTION_MS).toBeGreaterThan(4_500);
+  expect(CHAT_IDLE_CONNECTION_MS).toBeGreaterThan(4_500);
 }, 15_000);
 
 test("a configured global dispatcher keeps its own policy for DeepSeek requests", async () => {

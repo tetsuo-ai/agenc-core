@@ -3,6 +3,7 @@ import { LLMCapabilityError } from "../../errors.js";
 import { ModelMetadataResolver } from "../../model-metadata.js";
 import { OpenAIProvider } from "../openai/adapter.js";
 import type { OpenAIProviderConfig } from "../openai/types.js";
+import { concurrentChatFetch } from "../concurrent-chat-fetch.js";
 import type { LLMChatOptions, LLMMessage, StreamProgressCallback } from "../../types.js";
 import type { AgenCConfig } from "../../../config/schema.js";
 
@@ -22,7 +23,12 @@ export class AbliterationProvider extends OpenAIProvider {
       ...config,
       providerName: "abliteration",
       useResponsesApi: false,
+      // The connection stays open between turns; an explicit transport and Bun keep their own.
+      ...(config.fetchImpl || typeof Bun !== "undefined"
+        ? {}
+        : { fetchImpl: concurrentChatFetch() }),
     });
+    // The global fetch, so every session shares one model list.
     const fetchImpl = config.fetchImpl ?? fetch;
     this.#model = config.model;
     this.#catalogConfig = { providers: { abliteration: { base_url: config.baseURL } } };
