@@ -406,7 +406,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   mistral: providerDefinition({
     name: "Mistral",
-    defaultModel: "mistral-medium-latest",
+    // Medium 3.5 ends on 2027-04-30; Mistral names Large 4 to take instead (read 2026-12-25).
+    defaultModel: "mistral-large-4-0",
     baseURL: "https://api.mistral.ai/v1",
     credentials: apiKeyCredentials(["MISTRAL_API_KEY"]),
     baseURLEnvVars: ["MISTRAL_BASE_URL"],
@@ -427,7 +428,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   minimax: providerDefinition({
     name: "MiniMax",
-    defaultModel: "MiniMax-M3",
+    // MiniMax lists M3 under its older models since M4 (read 2026-12-25).
+    defaultModel: "MiniMax-M4",
     baseURL: "https://api.minimax.io/v1",
     credentials: apiKeyCredentials(["MINIMAX_API_KEY"]),
     baseURLEnvVars: ["MINIMAX_BASE_URL"],
@@ -435,7 +437,8 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
   }),
   github: providerDefinition({
     name: "GitHub Copilot",
-    defaultModel: "gpt-5.3-codex",
+    // The oldest model GitHub still lists was the default before; a plan may leave out others (read 2026-12-25).
+    defaultModel: "gpt-6.2-sol",
     baseURL: "https://api.githubcopilot.com",
     credentials: apiKeyCredentials(["GITHUB_TOKEN", "GH_TOKEN"]),
     baseURLEnvVars: ["GITHUB_BASE_URL"],

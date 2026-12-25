@@ -735,7 +735,7 @@ describe("createProvider", () => {
 
     expect(
       (bare as unknown as { config: OpenAIProviderConfig }).config.model,
-    ).toBe("gpt-5.3-codex");
+    ).toBe("gpt-6.2-sol");
     expect(
       (compound as unknown as { config: OpenAIProviderConfig }).config.model,
     ).toBe("gpt-5.4");
@@ -1176,7 +1176,7 @@ describe("createProvider", () => {
       apiKey: "mistral-test",
       model: undefined,
       expectedBaseURL: "https://api.mistral.ai/v1",
-      expectedModel: "mistral-medium-latest",
+      expectedModel: "mistral-large-4-0",
       expectedUseResponsesApi: false,
       expectedInstance: MistralProvider,
       assertApiKey: true,
