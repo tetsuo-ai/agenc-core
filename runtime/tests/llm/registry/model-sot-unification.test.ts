@@ -241,8 +241,8 @@ describe("canonical provider catalogs preserve supported selection rows", () => 
     // The lineup MiniMax documents for its OpenAI-compatible route
     // (platform.minimax.io, 2026-09-11 and 2026-12-25): the default, then newest first.
     expect(models).toEqual([
-      "MiniMax-M3",
       "MiniMax-M4",
+      "MiniMax-M3",
       "MiniMax-M4-Highspeed",
       "MiniMax-M3.1-Flash",
       "MiniMax-M2.7",

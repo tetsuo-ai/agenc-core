@@ -50,10 +50,15 @@ beforeEach(async () => {
   writeFileSync(join(home, "config.toml"),
     `config_version = 2\n[providers.openai-compatible]\nbase_url = "http://127.0.0.1:${(server.address() as AddressInfo).port}/v1"\n`);
   vi.spyOn(Session.prototype, "startMcpManager").mockResolvedValue(undefined);
+  // Only this server answers. The public lists of models are empty here.
+  const own = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) =>
+    new URL(input instanceof Request ? input.url : input).hostname === "127.0.0.1" ? own(input, init) : Promise.resolve(Response.json({})));
 });
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   takeTuiStartupNotices();
   await new Promise((resolve) => server.close(resolve));
   for (const path of [home, workspace]) rmSync(path, { recursive: true, force: true });

@@ -222,13 +222,12 @@ describe("NVIDIA NIM picker after NVIDIA retired models (2026-12-25)", () => {
     expect(RETIRED.filter((model) => offered.has(model))).toEqual([]);
   });
 
-  it("does not offer the ended built-in default and names its date instead of asking NVIDIA", () => {
-    // The built-in default of this line is still the model NVIDIA ended on 2026-10-03.
-    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS["nvidia-nim"]).toBe(OLD_DEFAULT);
-    expect(RETIRED).toContain(OLD_DEFAULT);
-    expect(nimCatalog()).not.toContain(OLD_DEFAULT);
+  it("keeps the NIM default among the listed ids and names the day the old one ended", () => {
+    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS["nvidia-nim"]).toBe(NEW_DEFAULT);
     expect(LISTED).toContain(NEW_DEFAULT);
     expect(nimCatalog()).toContain(NEW_DEFAULT);
+    expect(RETIRED).toContain(OLD_DEFAULT);
+    expect(nimCatalog()).not.toContain(OLD_DEFAULT);
     expect(retiredModelNotice("nvidia-nim", OLD_DEFAULT))
       .toBe(`NVIDIA NIM retired '${OLD_DEFAULT}' on 2026-10-03. Pick another model.`);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { runAdmittedModelCall } from "../../../budget/admitted-model-call.js";
 import { createAllowAdmissionHarness } from "../../../budget/admission-test-harness.js";
@@ -260,6 +260,9 @@ describe("Gemini thinking usage consumers", () => {
     const boundary = new BudgetTracker();
     expect(boundary.resolveBoundaryTokens(usage.completionTokens)).toBe(3);
 
+    // The sidecar prices a call at the current time, so it runs on that day too.
+    vi.setSystemTime(pricedAtMs);
+    onTestFinished(() => { vi.useRealTimers(); });
     const tracker = new BudgetTracker();
     const sidecar = new CostSidecar({
       defaultProvider: "gemini",
