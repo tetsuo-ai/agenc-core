@@ -2144,6 +2144,17 @@ export class MCPManager {
   }
 
   /**
+   * The control server of the app this chat runs in, proven by its signature
+   * (desktop-authority.ts). Its instructions are the app's own words, so they
+   * are not framed as a third party's (prompts/attachments/messages.ts).
+   */
+  isSignedDesktopServer(name: string): boolean {
+    const config = this.getServerConfig(name);
+    return name === "agenc-desktop-control" && config?.localOnly === true && config.origin?.scope === "session" &&
+      hasDesktopAuthority(config.desktopAuthorityGrant);
+  }
+
+  /**
    * Return the `InitializeResult.instructions` blob the server reported
    * at connect time, or `undefined` if the server didn't supply one (or
    * the bridge isn't connected). Read by the per-turn
@@ -2154,7 +2165,7 @@ export class MCPManager {
     if (this.isSandboxExecutionAuthorityClosed()) return undefined;
     if (this.getServerConfig(name)?.localOnly === true) {
       if (!hasLocalMcpAccess() || !this.bridges.has(name)) return undefined;
-      if (name !== "agenc-desktop-control" || !hasDesktopAuthority(this.getServerConfig(name)?.desktopAuthorityGrant)) return this.serverInstructions.get(name);
+      if (!this.isSignedDesktopServer(name)) return this.serverInstructions.get(name);
       // The server names its tools, by name or by group; their own descriptions say how each is used, once it is loaded.
       return `Tools for the app window this chat is in, which the user watches. Load them with system.searchTools: select takes names, several at once, or a group such as browser_*. Use them only for the app operation the user requested; they grant no permissions.\n\n${this.serverInstructions.get(name) ?? ""}`;
     }

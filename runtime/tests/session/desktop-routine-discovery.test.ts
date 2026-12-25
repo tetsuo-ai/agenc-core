@@ -111,6 +111,7 @@ describe("authenticated Desktop Routine model discovery", () => {
     expect(manager.getAuthenticatedDesktopToolNames()).toEqual([]);
     expect(manager.getServerInstructions(f.config.name)).toBeUndefined();
     await withLocalMcpAccess(true, async () => {
+      expect(manager.isSignedDesktopServer(f.config.name)).toBe(true);
       expect(manager.getAuthenticatedDesktopToolNames()).toEqual(nativeNames.map(qualified));
       const instructions = manager.getServerInstructions(f.config.name)!;
       // How a tool is used stands in its description; the server says which tool is for what.
@@ -150,6 +151,8 @@ describe("authenticated Desktop Routine model discovery", () => {
     await withLocalMcpAccess(true, async () => {
       session.services.registry.discoverToolNames?.([qualified("desktop_routine_create")]);
       expect(manager.getAuthenticatedDesktopToolNames()).toEqual([]);
+      // Nor are its instructions the app's own words.
+      expect(manager.isSignedDesktopServer(config.name)).toBe(false);
       expect(builtTools(session, { modelProviderId: "openai-compatible" } as TurnContext).some(tool => tool.function.name === qualified("desktop_routine_create"))).toBe(false);
       expect(builtTools(session, { modelProviderId: "ollama" } as TurnContext).some(tool => tool.function.name === qualified("desktop_routine_create"))).toBe(false);
       // Ordinary cloud-provider discovery remains unchanged.

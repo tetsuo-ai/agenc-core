@@ -2076,6 +2076,10 @@ export function createSessionMcpService(
       typeof manager.getConnectedServers === "function"
         ? manager.getConnectedServers.bind(manager)
         : undefined,
+    isSignedDesktopServer:
+      typeof manager.isSignedDesktopServer === "function"
+        ? manager.isSignedDesktopServer.bind(manager)
+        : undefined,
     getServerInstructions:
       typeof (manager as { getServerInstructions?: unknown })
         .getServerInstructions === "function"
