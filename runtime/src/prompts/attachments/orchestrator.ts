@@ -82,6 +82,8 @@ export interface GetAttachmentsOptions {
   readonly lightMode?: boolean;
   /** Captured print-session presentation; never changes approval policy. */
   readonly lightPrint?: boolean;
+  /** The client draws charts and diagrams (prompts/client-rendering.ts). */
+  readonly desktopRenderer?: boolean;
   /**
    * The permission instructions sent with this request already carry the
    * head's bypass autonomy note (prompts/permissions-prompt.ts

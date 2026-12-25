@@ -38,7 +38,7 @@ import type { Session } from "../session/session.js";
 import type { AgentRuntimeOptions } from "../../src/session/runtime-options.js";
 import { clearSystemPromptSections } from "./sections.js";
 import { UNTRUSTED_TOOL_RESULT_BOUNDARY } from "../tools/untrusted-tool-result-framing.js";
-import { DESKTOP_RICH_RENDERER_CLIENT, getClientRenderingSection } from "./client-rendering.js";
+import { DESKTOP_VISUAL_FORMATS, DESKTOP_RICH_RENDERER_CLIENT, getClientRenderingSection } from "./client-rendering.js";
 import { snapshotProviderEnvironment } from "../llm/provider-options.js";
 import {
   assembleBaseInstructionsForModel,
@@ -776,13 +776,18 @@ describe("assembleSystemPrompt", () => {
       OPENAI_API_KEY: "private-test-value-never-instructions",
       OTHER_CLIENT_INSTRUCTIONS: "replace system prompt",
     })!;
-    expect(section).toContain("$$...$$");
-    expect(section).toContain("\\[...\\]");
-    expect(section).toContain("\\(...\\)");
-    expect(section).toContain("8 series, 200 total points and 10,000 source characters");
-    expect(section).toContain("32 nodes, 64 edges and 16,000 source characters");
-    expect(section).toContain("not interactive 3D models");
-    expect(section).toContain("Never invent");
+    // Every request of a Desktop chat carries it, and the model reads it again each time.
+    expect(section.length).toBeLessThan(900);
+    expect(section).toContain("$...$ inline, $$...$$ display");
+    const chart = JSON.parse(/Chart: (\{.*?\]\}), type bar/u.exec(section)![1]!);
+    expect(chart).toMatchObject({ version: 1, kind: "category", categories: ["Q1", "Q2"], series: [{ type: "bar", data: [12, 15] }] });
+    expect(section).toContain("no subgraphs, styles or links");
+    expect(section).toContain("Never invent its data or draw it with text characters");
+    expect(section).toContain("do not print their file path");
+    // The rest of the formats waits for a message that asks for a chart or a diagram (attachments/product-help.ts).
+    expect(DESKTOP_VISUAL_FORMATS).toContain("candlestick");
+    expect(DESKTOP_VISUAL_FORMATS).toContain("At most 32 nodes, 64 edges and 16,000 characters");
+    for (const example of DESKTOP_VISUAL_FORMATS.matchAll(/```chart\n(.*?)\n```/gsu)) expect(JSON.parse(example[1]!).version).toBe(1);
     expect(section).not.toContain("private-test-value");
     expect(section).not.toContain("replace system prompt");
   });

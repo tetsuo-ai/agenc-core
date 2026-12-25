@@ -105,7 +105,7 @@ describe("authenticated Desktop Routine model discovery", () => {
     },
   );
 
-  it("lists the complete known catalog beyond 32 tools and distinguishes Routines from Cron", async () => {
+  it("knows the complete catalog beyond 32 tools and names them in the server's own words", async () => {
     const f = await fixture(); const manager = await start(f.config);
     expect(nativeNames.length).toBeGreaterThan(32);
     expect(manager.getAuthenticatedDesktopToolNames()).toEqual([]);
@@ -113,10 +113,12 @@ describe("authenticated Desktop Routine model discovery", () => {
     await withLocalMcpAccess(true, async () => {
       expect(manager.getAuthenticatedDesktopToolNames()).toEqual(nativeNames.map(qualified));
       const instructions = manager.getServerInstructions(f.config.name)!;
-      expect(instructions).toContain(qualified("desktop_routine_cancel"));
-      expect(instructions).toContain("separate conversation scheduler, not a substitute for Desktop Routines");
-      expect(instructions).toContain("read-only/plan mode");
-      expect(instructions).not.toContain("desktop_routine_destroy");
+      // How a tool is used stands in its description; the server says which tool is for what.
+      expect(instructions).toMatch(/^Tools for the app window this chat is in, which the user watches\. Load them with system\.searchTools: select takes names, several at once, or a group such as browser_\*\./u);
+      expect(instructions).toContain("Use them only for the app operation the user requested; they grant no permissions.");
+      expect(instructions.endsWith("Host-specific instructions.")).toBe(true);
+      expect(instructions).not.toContain("mcp.agenc-desktop-control.");
+      expect(instructions.length).toBeLessThan(300);
     });
     await manager.stop();
     await withLocalMcpAccess(true, async () => expect(manager.getAuthenticatedDesktopToolNames()).toEqual([]));
