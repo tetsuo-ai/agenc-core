@@ -12,7 +12,7 @@
  */
 
 import { readBeforeWriteMessage } from "../system/read-before-write.js";
-import { mayProvePrintedRead, provePrintedRead } from "../system/printed-read-proof.js";
+import { mayProvePrintedRead, provePrintedRead, provePrintedLines } from "../system/printed-read-proof.js";
 import { mayProveOwnShellWrite, proveOwnShellWrite } from "../system/own-shell-changes.js";
 import { open, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
@@ -620,10 +620,15 @@ async function assertReadBeforeWriteGate(
   sessionId: string | undefined,
   pathAbs: string,
   currentContents: string,
+  /** What this one update can rest on when the file was not read: see {@link provePrintedLines}. */
+  proveShown?: (sessionId: string) => Promise<SessionReadSnapshot | undefined>,
 ): Promise<void> {
   if (sessionId === undefined) return;
 
-  const recordedSnapshot = getSessionReadSnapshot(sessionId, pathAbs);
+  let recordedSnapshot = getSessionReadSnapshot(sessionId, pathAbs);
+  if (!isAuthorizingSessionRead(recordedSnapshot)) {
+    recordedSnapshot = await proveShown?.(sessionId) ?? recordedSnapshot;
+  }
   if (!isAuthorizingSessionRead(recordedSnapshot)) {
     throw new ApplyPatchRuntimeError(readBeforeWriteMessage([pathAbs]));
   }
@@ -651,6 +656,11 @@ async function assertReadBeforeWriteGate(
   if (!isFullContentMatch) {
     throw new ApplyPatchRuntimeError(FILE_UNEXPECTEDLY_MODIFIED_ERROR);
   }
+}
+
+/** The lines a chunk replaces or, when it only adds, the context line it is placed by. */
+function replacedLines(chunk: UpdateFileChunk): string {
+  return chunk.oldLines.length > 0 ? chunk.oldLines.join("\n") : chunk.changeContext ?? "";
 }
 
 /**
@@ -1052,7 +1062,8 @@ async function applyHunksToFilesInner(
     }
 
     const currentContents = await planRead(pathAbs);
-    await assertReadBeforeWriteGate(opts.sessionId, pathAbs, currentContents);
+    await assertReadBeforeWriteGate(opts.sessionId, pathAbs, currentContents, (sessionId) =>
+      provePrintedLines(sessionId, pathAbs, hunk.chunks.map(replacedLines), opts.allowedPaths, opts.rawArgs ?? {}));
     assertApplyPatchActive(control, "read-before-write validation");
     const applied = await deriveNewContentsFromChunks(
       pathAbs,
