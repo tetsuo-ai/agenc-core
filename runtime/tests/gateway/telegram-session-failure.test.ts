@@ -35,7 +35,6 @@ it.each([
   ["anthropic", {}],
   ["gemini", { GEMINI_AUTH_MODE: "api-key" }],
   ["gemini", { GEMINI_AUTH_MODE: "access-token", GEMINI_BASE_URL: "https://example.invalid" }],
-  ["amazon-bedrock", { AWS_ACCESS_KEY_ID: "fixture-access-id" }],
 ] as const)("classifies actual %s credential-authority exceptions", (provider, env) => {
   const authority = resolveProviderCredentialAuthority(provider, {}, env);
   let error: unknown;
@@ -47,7 +46,6 @@ it.each([
   expect(result.reply).toContain(provider);
   expect(result.reply).toContain("Settings");
   expect(result.diagnostic).toContain(provider);
-  expect(JSON.stringify(result)).not.toContain("fixture-access-id");
 });
 it("never copies even a trusted credential exception's arbitrary secret-bearing message", () => {
   const result = telegramSessionFailure(new LLMMissingCredentialsError("anthropic", "Bearer private-secret"));

@@ -85,10 +85,7 @@ function mergeDerivedProviderModels(
   return Object.freeze(merged);
 }
 
-export type BuiltInProviderOnboardingAccess =
-  | "api-key"
-  | "environment"
-  | "local";
+export type BuiltInProviderOnboardingAccess = "api-key" | "local";
 
 export interface BuiltInProviderOnboardingInfo {
   /** Stable provider-picker rank. Lower values appear first. */
@@ -104,30 +101,11 @@ export interface ProviderCredentialFieldDefinition {
   readonly required: boolean;
 }
 
-export interface BuiltInProviderRegionalEndpointDefinition {
-  /** Region used when neither explicit nor environment ingress supplies one. */
-  readonly defaultRegion: string;
-  /** URL template containing exactly one `{region}` placeholder. */
-  readonly baseURLTemplate: string;
-}
-
-export interface ResolvedBuiltInProviderRegionalEndpoint {
-  readonly region: string;
-  readonly baseURL: string;
-}
-
 export type ProviderCredentialDefinition =
   | { readonly kind: "none" }
   | {
       readonly kind: "api-key";
       readonly apiKey: ProviderCredentialFieldDefinition;
-    }
-  | {
-      readonly kind: "aws-sigv4";
-      readonly accessKeyId: ProviderCredentialFieldDefinition;
-      readonly secretAccessKey: ProviderCredentialFieldDefinition;
-      readonly sessionToken: ProviderCredentialFieldDefinition;
-      readonly regionEnvVars: readonly string[];
     };
 
 function credentialField(
@@ -154,33 +132,6 @@ function apiKeyCredentials(
   });
 }
 
-function awsSigV4Credentials(params: {
-  readonly accessKeyIdEnvVars: readonly string[];
-  readonly secretAccessKeyEnvVars: readonly string[];
-  readonly sessionTokenEnvVars: readonly string[];
-  readonly regionEnvVars: readonly string[];
-}): ProviderCredentialDefinition {
-  return Object.freeze({
-    kind: "aws-sigv4",
-    accessKeyId: credentialField(params.accessKeyIdEnvVars, true),
-    secretAccessKey: credentialField(params.secretAccessKeyEnvVars, true),
-    sessionToken: credentialField(params.sessionTokenEnvVars, false),
-    regionEnvVars: Object.freeze([...params.regionEnvVars]),
-  });
-}
-
-function regionalEndpointBaseURL(
-  endpoint: BuiltInProviderRegionalEndpointDefinition,
-  region: string,
-): string {
-  return endpoint.baseURLTemplate.replace("{region}", region);
-}
-
-const AMAZON_BEDROCK_REGIONAL_ENDPOINT = Object.freeze({
-  defaultRegion: "us-east-1",
-  baseURLTemplate: "https://bedrock-runtime.{region}.amazonaws.com",
-});
-
 function onboardingInfo(
   order: number,
   access: BuiltInProviderOnboardingAccess,
@@ -197,7 +148,6 @@ export interface BuiltInProviderDefinition {
   readonly baseURL: string;
   readonly credentials: ProviderCredentialDefinition;
   readonly baseURLEnvVars: readonly string[];
-  readonly regionalEndpoint?: BuiltInProviderRegionalEndpointDefinition;
   /** Factory can authenticate without receiving an API-key-shaped value. */
   readonly supportsApiKeylessAuth: boolean;
   readonly onboarding: BuiltInProviderOnboardingInfo;
@@ -442,33 +392,6 @@ export const BUILT_IN_PROVIDER_DEFINITIONS = Object.freeze({
     baseURLEnvVars: ["GITHUB_BASE_URL"],
     onboarding: onboardingInfo(140, "api-key"),
   }),
-  "amazon-bedrock": providerDefinition({
-    name: "Amazon Bedrock",
-    defaultModel: "amazon.nova-pro-v1:0",
-    baseURL: regionalEndpointBaseURL(
-      AMAZON_BEDROCK_REGIONAL_ENDPOINT,
-      AMAZON_BEDROCK_REGIONAL_ENDPOINT.defaultRegion,
-    ),
-    regionalEndpoint: AMAZON_BEDROCK_REGIONAL_ENDPOINT,
-    credentials: awsSigV4Credentials({
-      accessKeyIdEnvVars: ["AWS_BEDROCK_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"],
-      secretAccessKeyEnvVars: [
-        "AWS_BEDROCK_SECRET_ACCESS_KEY",
-        "AWS_SECRET_ACCESS_KEY",
-      ],
-      sessionTokenEnvVars: [
-        "AWS_BEDROCK_SESSION_TOKEN",
-        "AWS_SESSION_TOKEN",
-      ],
-      regionEnvVars: [
-        "AWS_BEDROCK_REGION",
-        "AWS_REGION",
-        "AWS_DEFAULT_REGION",
-      ],
-    }),
-    baseURLEnvVars: ["AWS_BEDROCK_BASE_URL"],
-    onboarding: onboardingInfo(150, "environment"),
-  }),
 } as const);
 
 export type BuiltInProviderSlug = keyof typeof BUILT_IN_PROVIDER_DEFINITIONS;
@@ -610,11 +533,6 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
   // Copilot proxies models owned by several providers. Keep those entries
   // qualified here so bare slugs such as gpt-5.4 retain one global owner.
   github: GITHUB_COPILOT_CATALOG_MODELS,
-  "amazon-bedrock": mergeDerivedProviderModels("amazon-bedrock", { leadingExtras: [
-    "amazon.nova-pro-v1:0",
-    "amazon.nova-lite-v1:0",
-    "amazon.nova-micro-v1:0",
-  ] }),
 });
 
 /**
@@ -685,23 +603,6 @@ export function resolveBuiltInProviderInfo(
   };
 }
 
-/** Resolve a registry-owned regional endpoint and its effective region. */
-export function resolveBuiltInProviderRegionalEndpoint(
-  provider: string | undefined,
-  region?: string,
-): ResolvedBuiltInProviderRegionalEndpoint | undefined {
-  const id = resolveBuiltInProviderSlug(provider);
-  if (id === undefined) return undefined;
-  const definition = BUILT_IN_PROVIDER_DEFINITIONS[id];
-  if (!("regionalEndpoint" in definition)) return undefined;
-  const endpoint = definition.regionalEndpoint;
-  const normalizedRegion = region?.trim() || endpoint.defaultRegion;
-  return Object.freeze({
-    region: normalizedRegion,
-    baseURL: regionalEndpointBaseURL(endpoint, normalizedRegion),
-  });
-}
-
 export function listBuiltInProviderInfo(): readonly BuiltInProviderInfo[] {
   return Object.freeze(
     builtInProviderIds().map((id) => resolveBuiltInProviderInfo(id)!),
@@ -730,13 +631,7 @@ export function providerCredentialEnvironmentLabel(
   if (credentials === undefined || credentials.kind === "none") {
     return undefined;
   }
-  if (credentials.kind === "api-key") {
-    return providerCredentialFieldEnvironmentLabel(credentials.apiKey);
-  }
-  return [credentials.accessKeyId, credentials.secretAccessKey]
-    .filter((field) => field.required)
-    .map(providerCredentialFieldEnvironmentLabel)
-    .join(" and ");
+  return providerCredentialFieldEnvironmentLabel(credentials.apiKey);
 }
 
 export function resolveBuiltInProviderSlug(

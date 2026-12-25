@@ -231,32 +231,6 @@ describe("checkModelHistoryCompat", () => {
   });
 });
 
-describe("Bedrock profile switch compatibility", () => {
-  it("checks a configured application profile as the Claude model it serves", () => {
-    const profile =
-      "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/a1b2c3d4e5f6";
-    const session = (config: unknown) => stubSession({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
-      reasoningEffort: "max",
-      configStore: commandConfigStore(TEST_HOME, config),
-    });
-    expect(
-      checkModelHistoryCompat(
-        session({ modelOverrides: { "claude-opus-5-5": profile } }),
-        profile,
-        "amazon-bedrock",
-      ),
-    ).toEqual({ compatible: true, missingCapabilities: [] });
-    // Unmapped, the profile cannot take the effort; the switch drops it
-    // instead of refusing (tests/session/reasoning-effort-for-model.test.ts).
-    expect(checkModelHistoryCompat(session({}), profile, "amazon-bedrock")).toEqual({
-      compatible: true,
-      missingCapabilities: [],
-    });
-  });
-});
-
 describe("Gemini effort switch compatibility", () => {
   it.each([
     ["grok", "grok-4.6", "xhigh", "gemini", "gemini-3.1-pro-preview"],
@@ -1101,94 +1075,36 @@ describe("modelCommand", () => {
     }
   });
 
-  it.each([
-    {
-      name: "access only",
-      environment: { AWS_ACCESS_KEY_ID: "access" },
-      missing: "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-    },
-    {
-      name: "secret only",
-      environment: { AWS_SECRET_ACCESS_KEY: "secret" },
-      missing: "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID",
-    },
-  ])(
-    "blocks a direct Bedrock model switch with $name",
-    async ({ environment, missing }) => {
-      const configStore = commandConfigStore(TEST_HOME, {
+  it("blocks a direct model switch with incomplete credentials", async () => {
+    const session = stubSession({
+      provider: "grok",
+      model: "grok-4.3",
+      configStore: commandConfigStore(TEST_HOME, {
         auth: { managedKeys: { enabled: true } },
-      });
-      const session = stubSession({
-        provider: "grok",
-        model: "grok-4.3",
-        configStore,
-        environment: Object.freeze({ ...TEST_ENVIRONMENT, ...environment }),
-      });
+      }),
+      environment: Object.freeze({
+        ...TEST_ENVIRONMENT,
+        GEMINI_AUTH_MODE: "access-token",
+        GEMINI_PROJECT_ID: "project-1",
+        GEMINI_VERTEX_LOCATION: "us-central1",
+      }),
+    });
 
-      const result = await modelCommand.execute(
-        mkctx(session, "amazon-bedrock:amazon.nova-pro-v1:0"),
-      );
+    const result = await modelCommand.execute(
+      mkctx(session, "gemini:gemini-3.1-pro-preview"),
+    );
 
-      expect(result).toEqual({
-        kind: "text",
-        text: expect.stringContaining(`set ${missing}`),
-      });
-      expect(
-        (session as unknown as { pendingProviderSwitch: unknown })
-          .pendingProviderSwitch,
-      ).toBeNull();
-    },
-  );
+    expect(result).toEqual({
+      kind: "text",
+      text: expect.stringContaining("set GEMINI_ACCESS_TOKEN"),
+    });
+    expect(
+      (session as unknown as { pendingProviderSwitch: unknown })
+        .pendingProviderSwitch,
+    ).toBeNull();
+  });
 
-  it.each([
-    {
-      name: "primary aliases",
-      environment: {
-        AWS_BEDROCK_ACCESS_KEY_ID: "access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "secret",
-      },
-    },
-    {
-      name: "mixed aliases",
-      environment: {
-        AWS_ACCESS_KEY_ID: "access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "secret",
-      },
-    },
-  ])(
-    "allows a direct Bedrock model switch with complete $name",
-    async ({ environment }) => {
-      const configStore = commandConfigStore(TEST_HOME, {
-        auth: { managedKeys: { enabled: true } },
-      });
-      const session = stubSession({
-        provider: "grok",
-        model: "grok-4.3",
-        configStore,
-        environment: Object.freeze({ ...TEST_ENVIRONMENT, ...environment }),
-      });
-
-      const result = await modelCommand.execute(
-        mkctx(session, "amazon-bedrock:amazon.nova-pro-v1:0"),
-      );
-
-      expect(result).toEqual({
-        kind: "text",
-        text: expect.stringContaining(
-          'Model switched to "amazon.nova-pro-v1:0"',
-        ),
-      });
-      expect(
-        (session as unknown as { pendingProviderSwitch: unknown })
-          .pendingProviderSwitch,
-      ).toMatchObject({
-        provider: "amazon-bedrock",
-        model: "amazon.nova-pro-v1:0",
-      });
-    },
-  );
-
-  it("preserves a bare Bedrock model id that contains a colon", async () => {
+  it("preserves a bare model id that contains a colon", async () => {
     const configStore = commandConfigStore(TEST_HOME, {
       auth: { managedKeys: { enabled: true } },
     });
@@ -1198,27 +1114,26 @@ describe("modelCommand", () => {
       configStore,
       environment: Object.freeze({
         ...TEST_ENVIRONMENT,
-        AWS_BEDROCK_ACCESS_KEY_ID: "access",
-        AWS_BEDROCK_SECRET_ACCESS_KEY: "secret",
+        OLLAMA_API_KEY: "test-key",
       }),
     });
 
     const result = await modelCommand.execute(
-      mkctx(session, "amazon.nova-pro-v1:0"),
+      mkctx(session, "deepseek-v4-pro:0813"),
     );
 
     expect(result).toEqual({
       kind: "text",
       text: expect.stringContaining(
-        'Model switched to "amazon.nova-pro-v1:0"',
+        'Model switched to "deepseek-v4-pro:0813"',
       ),
     });
     expect(
       (session as unknown as { pendingProviderSwitch: unknown })
         .pendingProviderSwitch,
     ).toEqual({
-      provider: "amazon-bedrock",
-      model: "amazon.nova-pro-v1:0",
+      provider: "ollama-cloud",
+      model: "deepseek-v4-pro:0813",
     });
   });
 });

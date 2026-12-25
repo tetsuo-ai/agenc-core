@@ -15,6 +15,11 @@ import { readSessionCachedLiveModelList } from "./cached-live-model-list.js";
 import type { Session } from "./session.js";
 import { asRecord } from "../utils/record.js";
 import {
+  RemovedProviderError,
+  removedProviderSlug,
+  type RemovedProviderSlug,
+} from "../provider-identity.js";
+import {
   isModelAllowed,
   ModelNotAllowedError,
 } from "../utils/model/modelAllowlist.js";
@@ -25,7 +30,8 @@ export interface SessionSelection {
 }
 
 export interface BuiltInSessionSelection extends SessionSelection {
-  readonly provider: ProviderSlug;
+  /** A provider AgenC no longer has while the session is still on it. */
+  readonly provider: ProviderSlug | RemovedProviderSlug;
   /** Non-empty when an invalid live provider pair was rejected. */
   readonly rejectedProvider?: string;
 }
@@ -62,7 +68,8 @@ export function resolveProviderModelSelection(
   options: CatalogValidationOptions = {},
 ): ResolvedSessionSelection {
   const configuredBase = mergeProviderModelLayer(defaultConfig(), config ?? {});
-  const currentProvider = resolveBuiltInProviderSlug(current.provider);
+  const currentProvider = resolveBuiltInProviderSlug(current.provider) ??
+    removedProviderSlug(current.provider);
   const base =
     currentProvider === undefined || current.model === "unknown"
       ? configuredBase
@@ -77,11 +84,20 @@ export function resolveProviderModelSelection(
     ? configuredBase
     : base;
   const resolved = mergeProviderModelLayer(resolutionBase, layer);
-  const provider = resolveProviderSlugOrThrow(resolved.model_provider ?? "");
   const model = nonEmptyString(resolved.model);
   if (model === undefined) {
     throw new Error("model selection values must be non-empty");
   }
+  const removed = removedProviderSlug(resolved.model_provider);
+  if (removed !== undefined) {
+    // A session that ran on it opens again on the same pair, to be read. A
+    // new choice of it is refused.
+    if (options.validateCatalog !== false || removed !== currentProvider) {
+      throw new RemovedProviderError(removed);
+    }
+    return Object.freeze({ provider: removed, model, providerChanged: false });
+  }
+  const provider = resolveProviderSlugOrThrow(resolved.model_provider ?? "");
   // A saved OpenRouter selection may name a private route or outlive the
   // public catalog. Validate newly typed IDs while preserving that saved pair.
   const savedOpenRouterModel = provider === "openrouter" &&
@@ -225,7 +241,8 @@ export function readSessionSelection(
 
 function canonicalConfigSelection(config?: AgenCConfig): BuiltInSessionSelection {
   const canonical = mergeProviderModelLayer(defaultConfig(), config ?? {});
-  const provider = resolveProviderSlugOrThrow(canonical.model_provider ?? "");
+  const provider = removedProviderSlug(canonical.model_provider) ??
+    resolveProviderSlugOrThrow(canonical.model_provider ?? "");
   const model = nonEmptyString(canonical.model);
   if (model === undefined) {
     throw new Error("model selection values must be non-empty");
@@ -243,7 +260,8 @@ export function readBuiltInSessionSelection(
   options: ReadSessionSelectionOptions = {},
 ): BuiltInSessionSelection {
   const current = readSessionSelection(session, options);
-  const provider = resolveBuiltInProviderSlug(current.provider);
+  const provider = resolveBuiltInProviderSlug(current.provider) ??
+    removedProviderSlug(current.provider);
   if (provider !== undefined && current.model !== "unknown") {
     return Object.freeze({ provider, model: current.model });
   }

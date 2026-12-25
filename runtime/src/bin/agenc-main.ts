@@ -74,7 +74,8 @@ import { formatAgenCStateCliHelpText, parseAgenCStateCliArgs, runAgenCStateCli }
 import { createRecoveryMutationAdapter } from "../state/recovery-mutations.js";
 import { formatAgenCTrajectoriesCliHelpText, parseAgenCTrajectoriesCliArgs } from "./trajectories-cli-args.js";
 import { prepareUserPromptForTurn } from "../hooks/user-prompt-ingress.js";
-import { readStartupCliFlags, resolveCanonicalStartupSelection, resolvedStartupProfileName, startupConfigLayerOptions, type StartupCliFlags } from "./startup-selection.js";
+import { readStartupCliFlags, resolveCanonicalStartupSelection, resolvedStartupProfileName, startupConfigLayerOptions, type StartupCliFlags, type StartupSelection } from "./startup-selection.js";
+import { isRemovedProviderNotice, removedProviderSlug } from "../provider-identity.js";
 import {
   resolveStartupSandboxBypass,
   writeStartupSandboxBypassNotice,
@@ -1969,6 +1970,8 @@ async function createDeferredDaemonPromptTuiSession(params: {
             : {}),
           metadata: { mode: "tui" },
         }).catch((error: unknown) => {
+          // Restarting the daemon would not help: a provider has to be chosen.
+          if (error instanceof Error && isRemovedProviderNotice(error.message)) throw error;
           const reason = withoutTrailingPeriod(error instanceof Error ? error.message : String(error));
           throw new Error(
             `Cannot start daemon session: ${reason}. Fix the cause, run agenc daemon start in another shell, then press Enter to retry.`,
@@ -3502,6 +3505,35 @@ async function prewarmDeferredTuiSession(
   }
 }
 
+/** The config and provider/model pair a start with a prompt begins on. */
+async function resolvePromptedStartup(params: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly cwd: string;
+  readonly cli: StartupCliFlags;
+  readonly layers: ReturnType<typeof startupConfigLayerOptions>;
+}): Promise<{ readonly config: AgenCConfig; readonly startup: StartupSelection }> {
+  const configStore = new ConfigStore({
+    home: resolveAgencHome(params.env),
+    env: params.env,
+    cwd: params.cwd,
+    ...params.layers,
+    onWarn: (message) => process.stderr.write(`${message}\n`),
+  });
+  const config = await configStore.reload();
+  const profileName = resolvedStartupProfileName(params.cli, params.env);
+  const startup = resolveCanonicalStartupSelection({
+    config,
+    env: params.env,
+    metadata: {
+      catalogHome: configStore.homeContext.path,
+      readSavedApiKey: provider => readLocalByokCredential(configStore.homeContext, provider)?.apiKey,
+    },
+    ...(params.cli.model !== undefined ? { explicitModel: params.cli.model } : {}),
+    ...(profileName !== undefined ? { profileName } : {}),
+  });
+  return { config, startup };
+}
+
 /** Boot the TUI, preserving argv prompts and any pre-Ink typed draft text. */
 export async function bootTUIEntry(
   args: BootTUIEntryArgs,
@@ -3599,10 +3631,25 @@ export async function bootTUIEntry(
         cwd: daemonCwd,
       });
       const startupImages = args.startupImages ?? [];
-      if (
+      const prompted =
         (initialPrompt === undefined || initialPrompt.length === 0) &&
         startupImages.length === 0
+          ? undefined
+          : await resolvePromptedStartup({
+              env: sessionEnv,
+              cwd: daemonCwd,
+              cli: startupCliFlags,
+              layers: startupLayers,
+            });
+      // No provider can answer a prompt that starts on one AgenC no longer
+      // has: AgenC opens without sending it, and it waits in the composer.
+      if (
+        prompted === undefined ||
+        removedProviderSlug(prompted.startup.provider) !== undefined
       ) {
+        const composerText = [initialPrompt, capturedEarlyInput]
+          .filter((text) => text !== undefined && text.length > 0)
+          .join(" ");
         const deps = daemonCliDeps();
         const idlePermissionMode = startupPermissionMode(startupCliFlags);
         const {
@@ -3702,8 +3749,8 @@ export async function bootTUIEntry(
             model,
             stdinMode:
               runtimeOptions.stdinDataMode === true ? "data" : "readable",
-            ...(capturedEarlyInput.length > 0
-              ? { initialComposerText: capturedEarlyInput }
+            ...(composerText.length > 0
+              ? { initialComposerText: composerText }
               : {}),
           });
           activeInkUnmount = handle.unmount;
@@ -3721,33 +3768,11 @@ export async function bootTUIEntry(
         initialPrompt !== undefined && initialPrompt.length > 0
           ? initialPrompt
           : "Multimodal AgenC startup";
-      const agencHome = resolveAgencHome(sessionEnv);
-      const configStore = new ConfigStore({
-        home: agencHome,
-        env: sessionEnv,
-        cwd: daemonCwd,
-        ...startupLayers,
-        onWarn: (message) => process.stderr.write(`${message}\n`),
-      });
-      const config = await configStore.reload();
+      const { config, startup } = prompted;
       const sessionRuntimeOptions = withDefaultLightMode(
         runtimeOptions,
         config.light_mode,
       );
-      const profileName = resolvedStartupProfileName(
-        startupCliFlags,
-        sessionEnv,
-      );
-      const startup = resolveCanonicalStartupSelection({
-        config,
-        env: sessionEnv,
-        metadata: {
-          catalogHome: configStore.homeContext.path,
-          readSavedApiKey: provider => readLocalByokCredential(configStore.homeContext, provider)?.apiKey,
-        },
-        ...(startupCliFlags.model !== undefined ? { explicitModel: startupCliFlags.model } : {}),
-        ...(profileName !== undefined ? { profileName } : {}),
-      });
       const initialContent = startupContentFromInputs(
         objective,
         startupImages,

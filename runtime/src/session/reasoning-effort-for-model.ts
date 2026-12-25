@@ -16,7 +16,6 @@ import { readProviderConfig } from "../config/resolve-provider.js";
 import { resolveProviderModelCapabilities } from "../llm/capabilities.js";
 import { resolveReasoningEffort } from "../llm/reasoning-effort.js";
 import { anthropicSupportsBetweenToolsThinking } from "../utils/model/anthropicThinkingControl.js";
-import { resolveBedrockModelIdentity } from "../utils/model/claudeModelId.js";
 import type { ReasoningEffort, SessionConfiguration } from "./turn-context.js";
 
 export interface ReasoningEffortForModel {
@@ -28,10 +27,9 @@ export interface ReasoningEffortForModel {
 
 /**
  * Whether `model` accepts `reasoningEffort`. Configured capability overrides
- * apply, and a Bedrock profile id is judged as the Claude model a configured
- * override maps it to, as the Converse adapter reads it. When Core registers
- * the model's levels, only those count. A model that takes effort but whose
- * levels Core does not know keeps the level the user set.
+ * apply. When Core registers the model's levels, only those count. A model
+ * that takes effort but whose levels Core does not know keeps the level the
+ * user set.
  */
 export function reasoningEffortAcceptedByModel(input: {
   readonly provider: string;
@@ -39,10 +37,7 @@ export function reasoningEffortAcceptedByModel(input: {
   readonly reasoningEffort: string;
   readonly config?: AgenCConfig;
 }): boolean {
-  const model =
-    input.provider.trim().toLowerCase() === "amazon-bedrock"
-      ? resolveBedrockModelIdentity(input.model, input.config?.modelOverrides)
-      : input.model;
+  const { model } = input;
   const overrides =
     input.config === undefined
       ? undefined

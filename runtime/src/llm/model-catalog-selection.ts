@@ -10,7 +10,13 @@ import {
 } from "./registry/provider-info.js";
 import { listRegisteredModelCatalogEntries } from "./registry/model-catalog.js";
 import { retiredBundledModel } from "./registry/model-retirement.js";
-import { hasDynamicProviderModelCatalog } from "./model-metadata.js";
+import { hasCustomProviderBaseUrl, hasDynamicProviderModelCatalog } from "./model-metadata.js";
+import { resolveProviderSettings } from "../config/resolve-provider.js";
+import {
+  RemovedProviderError,
+  removedProviderOfModel,
+  type RemovedProviderSlug,
+} from "../provider-identity.js";
 
 function editDistance(input: string, candidate: string): number {
   let previous = Array.from({ length: candidate.length + 1 }, (_, i) => i);
@@ -83,6 +89,23 @@ export function providerRetirementApplies(
   return !(provider === "nvidia-nim" && hasDynamicProviderModelCatalog(config, provider, env));
 }
 
+/**
+ * The provider AgenC no longer has that `model` means although `provider` is
+ * beside it: the id is one only that provider used. A server of the person's
+ * own (a local one, or a custom base URL) may know such an id, so there it
+ * means what it says.
+ */
+export function removedProviderOfChoice(
+  config: AgenCConfig,
+  provider: BuiltInProviderSlug,
+  model: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): RemovedProviderSlug | undefined {
+  if (BUILT_IN_PROVIDER_DEFINITIONS[provider].onboarding.access === "local" ||
+      hasCustomProviderBaseUrl(provider, resolveProviderSettings(provider, config, env)?.baseURL)) return undefined;
+  return removedProviderOfModel(model);
+}
+
 /** Validate resolved intent before an interactive switch or startup mutates state. */
 export function assertModelCatalogSelection(
   config: AgenCConfig,
@@ -91,6 +114,8 @@ export function assertModelCatalogSelection(
   env: Readonly<Record<string, string | undefined>> = process.env,
   now: Date = new Date(),
 ): void {
+  const removed = removedProviderOfChoice(config, provider, model, env);
+  if (removed !== undefined) throw new RemovedProviderError(removed);
   // Before any rule below accepts an id: a provider with its own list, an
   // operator mapping, or OpenRouter's vendor/model shape would otherwise let
   // a retired bundled model through unverified.
@@ -104,8 +129,8 @@ export function assertModelCatalogSelection(
     throw new Error(`Invalid OpenRouter model id '${model}'. Use a vendor/model id.`);
   }
   if (hasDynamicProviderModelCatalog(config, provider, env)) return;
-  // Explicit operator mappings can name private deployments and Bedrock
-  // inference profiles. They are user-defined routes, not spelling guesses.
+  // Explicit operator mappings can name private deployments. They are
+  // user-defined routes, not spelling guesses.
   if (Object.values(config.modelOverrides ?? {}).includes(model)) return;
   const models = BUILT_IN_PROVIDER_MODEL_CATALOG[provider].map(
     (entry) => providerLocalModelIdFromCatalog(provider, entry),

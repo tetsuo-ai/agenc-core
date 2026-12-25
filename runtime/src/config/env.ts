@@ -147,16 +147,6 @@ export interface EnvSnapshot {
   readonly GOOGLE_CLOUD_QUOTA_PROJECT?: string;
   readonly GOOGLE_APPLICATION_CREDENTIALS?: string;
   readonly APPDATA?: string;
-  readonly AWS_ACCESS_KEY_ID?: string;
-  readonly AWS_SECRET_ACCESS_KEY?: string;
-  readonly AWS_BEDROCK_ACCESS_KEY_ID?: string;
-  readonly AWS_BEDROCK_SECRET_ACCESS_KEY?: string;
-  readonly AWS_BEDROCK_BASE_URL?: string;
-  readonly AWS_BEDROCK_REGION?: string;
-  readonly AWS_REGION?: string;
-  readonly AWS_DEFAULT_REGION?: string;
-  readonly AWS_BEDROCK_SESSION_TOKEN?: string;
-  readonly AWS_SESSION_TOKEN?: string;
   readonly HOME?: string;
   readonly [k: string]: string | undefined;
 }

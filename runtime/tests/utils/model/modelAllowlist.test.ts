@@ -51,10 +51,10 @@ describe("managed model allowlist", () => {
 
   test("matches configured override values through their canonical IDs", () => {
     expect(
-      isModelAllowed("amazon-bedrock", "arn:aws:bedrock:example:opus", {
+      isModelAllowed("anthropic", "my-gateway-opus", {
         availableModels: ["claude-opus-4-7"],
         modelOverrides: {
-          "claude-opus-4-7": "arn:aws:bedrock:example:opus",
+          "claude-opus-4-7": "my-gateway-opus",
         },
       }),
     ).toBe(true);

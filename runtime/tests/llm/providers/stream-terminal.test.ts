@@ -2,19 +2,11 @@ import { describe, expect, test, vi } from "vitest";
 
 import { BUILT_IN_PROVIDER_DEFAULT_MODELS } from "../registry/provider-info.js";
 import { ECHO_TOOL } from "./openai-compatible-test-helpers.js";
-import { BedrockProvider } from "./bedrock/index.js";
 import { createGeminiEndpointPlan } from "./gemini/endpoint-plan.js";
 import { GeminiProvider } from "./gemini/index.js";
 import { OpenAICompatibleProvider } from "./openai-compatible/index.js";
 import {
-  abortableEventStreamResponse,
-  bedrockTextDelta,
   describeSseStreamTerminalEvents,
-  describeStreamTerminalEvents,
-  eventStreamFetch,
-  eventStreamFetchAfterFrame,
-  eventStreamFrame,
-  eventStreamFrameFromBytes,
   HELLO_SUCCESS_CHUNKS,
   PARTIAL_TEXT_CHUNK,
   sseFetch,
@@ -45,15 +37,6 @@ function geminiProvider(fetchImpl: typeof fetch): StreamTerminalAdapter {
 function openaiCompatible(fetchImpl: typeof fetch): StreamTerminalAdapter {
   return new OpenAICompatibleProvider({
     model: BUILT_IN_PROVIDER_DEFAULT_MODELS["openai-compatible"],
-    fetchImpl,
-  });
-}
-
-function bedrockProvider(fetchImpl: typeof fetch): StreamTerminalAdapter {
-  return new BedrockProvider({
-    accessKeyId: "AKIDEXAMPLE",
-    secretAccessKey: "secret",
-    model: "amazon.nova-pro-v1:0",
     fetchImpl,
   });
 }
@@ -296,66 +279,4 @@ describe("Gemini [DONE] while the proxy holds the socket", () => {
     });
     expect(chunks).toEqual(HELLO_SUCCESS_CHUNKS);
   });
-});
-
-describeStreamTerminalEvents({
-  title: "Bedrock",
-  createProvider: bedrockProvider,
-  missingTerminalLabel: "messageStop",
-  missingTerminal: {
-    fetchImpl: eventStreamFetch([bedrockTextDelta("partial")]),
-    errorPattern: /messageStop/i,
-  },
-  midFrame: {
-    fetchImpl: eventStreamFetchAfterFrame(
-      eventStreamFrame(bedrockTextDelta("Hi")),
-      new Uint8Array([0, 0, 0, 80, 0, 0]),
-    ),
-    errorPattern: /partial event frame/i,
-  },
-  successfulTerminalLabel: "messageStop",
-  successfulTerminal: {
-    fetchImpl: eventStreamFetch([
-      bedrockTextDelta("Hello"),
-      { messageStop: { stopReason: "end_turn" } },
-      {
-        metadata: {
-          usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 },
-        },
-      },
-    ]),
-  },
-  malformedJson: {
-    fetchImpl: eventStreamFetchAfterFrame(
-      eventStreamFrame(bedrockTextDelta("Hi")),
-      eventStreamFrameFromBytes(new TextEncoder().encode("{not-json")),
-    ),
-    errorPattern: /Malformed JSON/i,
-  },
-  cancelAfterPartial: {
-    fetchImpl: abortableEventStreamResponse([bedrockTextDelta("partial")]),
-  },
-  extraErrors: [
-    {
-      name: "an open tool block at messageStop is a typed provider error",
-      fetchImpl: eventStreamFetch([
-        {
-          contentBlockStart: {
-            contentBlockIndex: 0,
-            start: { toolUse: { toolUseId: "toolu-1", name: "lookup" } },
-          },
-        },
-        {
-          contentBlockDelta: {
-            contentBlockIndex: 0,
-            delta: { toolUse: { input: '{"query":"status"}' } },
-          },
-        },
-        { messageStop: { stopReason: "tool_use" } },
-      ]),
-      kind: "invalid",
-      errorPattern: /open content or tool block/i,
-      expectNoDone: true,
-    },
-  ],
 });

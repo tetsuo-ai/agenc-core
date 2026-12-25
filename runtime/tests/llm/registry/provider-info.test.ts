@@ -7,8 +7,6 @@ import {
   listBuiltInProviderInfo,
   providerApiKeyEnvironmentLabel,
   providerCredentialEnvironmentLabel,
-  resolveBuiltInProviderInfo,
-  resolveBuiltInProviderRegionalEndpoint,
 } from "./provider-info.js";
 
 describe("built-in provider info", () => {
@@ -40,7 +38,6 @@ describe("built-in provider info", () => {
       ["nvidia-nim", "NVIDIA NIM", "nvidia/nemotron-3.5-super-vl-120b-a12b", "https://integrate.api.nvidia.com/v1", "api-key", ["NVIDIA_API_KEY"], ["NVIDIA_BASE_URL"], 120, "api-key", false],
       ["minimax", "MiniMax", "MiniMax-M4", "https://api.minimax.io/v1", "api-key", ["MINIMAX_API_KEY"], ["MINIMAX_BASE_URL"], 130, "api-key", false],
       ["github", "GitHub Copilot", "gpt-6.2-sol", "https://api.githubcopilot.com", "api-key", ["GITHUB_TOKEN", "GH_TOKEN"], ["GITHUB_BASE_URL"], 140, "api-key", false],
-      ["amazon-bedrock", "Amazon Bedrock", "amazon.nova-pro-v1:0", "https://bedrock-runtime.us-east-1.amazonaws.com", "aws-sigv4", [], ["AWS_BEDROCK_BASE_URL"], 150, "environment", false],
     ] as const;
 
     expect(
@@ -69,20 +66,6 @@ describe("built-in provider info", () => {
         expect(new Set(provider.credentials.apiKey.envVars).size).toBe(
           provider.credentials.apiKey.envVars.length,
         );
-      } else if (provider.credentials.kind === "aws-sigv4") {
-        for (const field of [
-          provider.credentials.accessKeyId,
-          provider.credentials.secretAccessKey,
-          provider.credentials.sessionToken,
-        ]) {
-          expect(Object.isFrozen(field)).toBe(true);
-          expect(Object.isFrozen(field.envVars)).toBe(true);
-          expect(new Set(field.envVars).size).toBe(field.envVars.length);
-        }
-        expect(Object.isFrozen(provider.credentials.regionEnvVars)).toBe(true);
-        expect(new Set(provider.credentials.regionEnvVars).size).toBe(
-          provider.credentials.regionEnvVars.length,
-        );
       }
       expect(provider.supportsApiKeylessAuth).toBe(
         provider.id === "openai" || provider.id === "gemini",
@@ -103,7 +86,7 @@ describe("built-in provider info", () => {
 
     const documented = [
       ...section!.groups!.body!.matchAll(
-        /^\| `([^`]+)` \|.*\| `(api-key|environment|local|managed)` \|$/gmu,
+        /^\| `([^`]+)` \|.*\| `(api-key|local)` \|$/gmu,
       ),
     ].map((match) => [match[1], match[2]]);
     const registered = listBuiltInProviderInfo().map((provider) => [
@@ -115,69 +98,6 @@ describe("built-in provider info", () => {
     expect(documented).toEqual(registered);
   });
 
-  it("registers Amazon Bedrock as a SigV4-backed runtime provider", () => {
-    expect(resolveBuiltInProviderInfo("amazon-bedrock")).toMatchObject({
-      id: "amazon-bedrock",
-      name: "Amazon Bedrock",
-      defaultModel: "amazon.nova-pro-v1:0",
-      baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com",
-      credentials: {
-        kind: "aws-sigv4",
-        accessKeyId: {
-          envVars: ["AWS_BEDROCK_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"],
-          required: true,
-        },
-        secretAccessKey: {
-          envVars: [
-            "AWS_BEDROCK_SECRET_ACCESS_KEY",
-            "AWS_SECRET_ACCESS_KEY",
-          ],
-          required: true,
-        },
-        sessionToken: {
-          envVars: ["AWS_BEDROCK_SESSION_TOKEN", "AWS_SESSION_TOKEN"],
-          required: false,
-        },
-        regionEnvVars: [
-          "AWS_BEDROCK_REGION",
-          "AWS_REGION",
-          "AWS_DEFAULT_REGION",
-        ],
-      },
-      onboarding: { access: "environment" },
-    });
-    const defaultEndpoint = resolveBuiltInProviderRegionalEndpoint(
-      "amazon-bedrock",
-    );
-    expect(defaultEndpoint).toEqual({
-      region: "us-east-1",
-      baseURL: "https://bedrock-runtime.us-east-1.amazonaws.com",
-    });
-    expect(Object.isFrozen(defaultEndpoint)).toBe(true);
-    expect(
-      resolveBuiltInProviderRegionalEndpoint(
-        "amazon-bedrock",
-        " ca-central-1 ",
-      ),
-    ).toEqual({
-      region: "ca-central-1",
-      baseURL: "https://bedrock-runtime.ca-central-1.amazonaws.com",
-    });
-    expect(
-      resolveBuiltInProviderRegionalEndpoint("amazon-bedrock", "   "),
-    ).toEqual(defaultEndpoint);
-    expect(resolveBuiltInProviderRegionalEndpoint("openai")).toBeUndefined();
-    expect(resolveBuiltInProviderRegionalEndpoint("unknown")).toBeUndefined();
-    expect(
-      Object.isFrozen(
-        BUILT_IN_PROVIDER_DEFINITIONS["amazon-bedrock"].regionalEndpoint,
-      ),
-    ).toBe(true);
-    expect(defaultEndpoint?.baseURL).toBe(
-      BUILT_IN_PROVIDER_DEFINITIONS["amazon-bedrock"].baseURL,
-    );
-  });
-
   it("formats API-key guidance from the ordered registry aliases", () => {
     expect(providerApiKeyEnvironmentLabel("grok")).toBe(
       "XAI_API_KEY or GROK_API_KEY",
@@ -185,13 +105,11 @@ describe("built-in provider info", () => {
     expect(providerApiKeyEnvironmentLabel("github")).toBe(
       "GITHUB_TOKEN or GH_TOKEN",
     );
-    expect(
-      providerApiKeyEnvironmentLabel("amazon-bedrock"),
-    ).toBeUndefined();
+    expect(providerApiKeyEnvironmentLabel("ollama")).toBeUndefined();
     expect(providerApiKeyEnvironmentLabel("agenc")).toBeUndefined();
-    expect(providerCredentialEnvironmentLabel("amazon-bedrock")).toBe(
-      "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID and " +
-        "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
+    expect(providerCredentialEnvironmentLabel("github")).toBe(
+      "GITHUB_TOKEN or GH_TOKEN",
     );
+    expect(providerCredentialEnvironmentLabel("ollama")).toBeUndefined();
   });
 });

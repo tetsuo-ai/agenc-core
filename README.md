@@ -107,7 +107,7 @@ Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
   ([docs](docs/reference/mcp.md#sse-bearer-token-and-origins)).
 - **Layered safety** — permission modes, opt-in OS sandbox (bubblewrap/Landlock
   on Linux, Seatbelt on macOS), `agenc security audit [--fix]`.
-- **17 built-in providers** — default provider **grok**; fresh-config session
+- **24 built-in providers** — default provider **grok**; fresh-config session
   model **grok-4.6** (fresh config and direct-provider map). **Grok 4.6** has a
   500k context window, low/medium/high/xhigh reasoning (catalog
   `defaultReasoningLevel` is high; `defaultConfig().reasoning_effort` is
@@ -116,7 +116,7 @@ Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
   selectable in the catalog; also
   openai, anthropic, ollama, lmstudio, openai-compatible, openrouter, groq, venice,
   abliteration, deepseek, meta, gemini, mistral, nvidia-nim, minimax, github,
-  amazon-bedrock, agenc.
+  agenc.
   See [`docs/reference/providers.md`](docs/reference/providers.md).
 - **Grok OAuth:** sign in with X during onboarding, via `/grok-login`, or `agenc grok-login` for
   subscription Grok access without an API key

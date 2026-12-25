@@ -1,5 +1,6 @@
 import { defaultModelForProvider } from "../config/resolve-model.js";
-import { assertModelCatalogSelection, openRouterSelectionNotice, providerRetirementApplies, retiredModelNotice } from "../llm/model-catalog-selection.js";
+import { assertModelCatalogSelection, openRouterSelectionNotice, providerRetirementApplies, removedProviderOfChoice, retiredModelNotice } from "../llm/model-catalog-selection.js";
+import { removedProviderNotice, removedProviderSlug, type RemovedProviderSlug } from "../provider-identity.js";
 import { resolve as resolvePath } from "node:path";
 
 import { ModelMetadataResolver, type ModelMetadataResolverOptions } from "../llm/model-metadata.js";
@@ -52,7 +53,8 @@ export function readRunDeadlineFlags(
 export interface StartupSelection {
   readonly config: AgenCConfig;
   readonly profileName?: string;
-  readonly provider: ProviderName;
+  /** A provider AgenC no longer has when that is what was saved or asked for. */
+  readonly provider: ProviderName | RemovedProviderSlug;
   readonly model: string;
 }
 
@@ -160,15 +162,29 @@ export function resolveCanonicalStartupSelection(params: {
     model_provider: configuredProvider,
     model,
   });
-  const provider: ProviderName = resolveProviderSlugOrThrow(
-    canonicalPair.model_provider ?? "",
-  );
   const canonicalModel = canonicalPair.model?.trim();
   if (!canonicalModel) {
     throw new Error(
       "canonical startup config must contain a provider/model pair",
     );
   }
+  const removed = removedProviderSlug(canonicalPair.model_provider) ??
+    removedProviderOfChoice(config, resolveProviderSlugOrThrow(canonicalPair.model_provider ?? ""), canonicalModel, params.env);
+  if (removed !== undefined) {
+    // It still starts: refusing it here would leave its owner unable to open
+    // AgenC and choose. Nothing is chosen for them, and nothing is sent. The
+    // TUI shows the notice; a run without a screen ends with it.
+    queueTuiStartupNotice({ key: `removed-provider:${removed}`, text: removedProviderNotice(removed) });
+    return {
+      config: Object.freeze({ ...config, model_provider: removed, model: canonicalModel }),
+      ...(params.profileName !== undefined ? { profileName: params.profileName } : {}),
+      provider: removed,
+      model: canonicalModel,
+    };
+  }
+  const provider: ProviderName = resolveProviderSlugOrThrow(
+    canonicalPair.model_provider ?? "",
+  );
   if (provider === "openrouter" && params.metadata !== undefined) {
     new ModelMetadataResolver({ ...params.metadata, env: params.env }).readOpenRouterCatalog();
   }

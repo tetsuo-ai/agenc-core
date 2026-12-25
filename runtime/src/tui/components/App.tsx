@@ -103,6 +103,7 @@ import { StatusEffortContext, StatusContextUsageContext, StatusTurnBusyContext, 
 import { resolveZeroDataRetentionStatus } from "../../llm/zero-data-retention.js";
 import { readVeniceMenuModels } from "../../commands/venice-menu-models.js";
 import { readSessionSelection } from "../../session/provider-model-selection.js";
+import { resolveProviderSlugOrThrow } from "../../config/provider-model-authority.js";
 import { terminalTitle } from "../terminal-title.js";
 import { offPeakScheduleFor } from "../../session/off-peak-pricing.js";
 import {
@@ -3017,7 +3018,7 @@ function AgenCTuiShell(props: AgenCTuiShellProps): React.ReactElement {
         { fallbackConfig: configStore.current() },
       );
       const selection = {
-        provider: admittedSelection.provider,
+        provider: resolveProviderSlugOrThrow(admittedSelection.provider),
         model: admittedSelection.model,
       };
       await persistOnboardingSelection(props, agencHome, {

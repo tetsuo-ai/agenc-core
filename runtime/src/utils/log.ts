@@ -259,7 +259,6 @@ export function logError(error: unknown): void {
     const selectedProvider = getSelectedProviderName()
     if (
       // Cloud providers always disable error reporting.
-      selectedProvider === 'amazon-bedrock' ||
       selectedProvider === 'vertex' ||
       selectedProvider === 'foundry' ||
       process.env.DISABLE_ERROR_REPORTING ||

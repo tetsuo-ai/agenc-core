@@ -855,15 +855,13 @@ export function is1PApiCustomer(home: HomeContext): boolean {
   // 1P API customers are users who are NOT:
   // 1. AgenC.ai subscribers (Max, Pro, Enterprise, Team)
   // 2. Vertex AI users
-  // 3. AWS Bedrock users
-  // 4. Foundry users
+  // 3. Foundry users
 
   // Exclude cloud-adapter customers. Vertex and Foundry are rejected at
   // canonical config ingress, but keep the classification fail-closed for
   // callers that inspect an unvalidated embedding environment.
   const selectedProvider = getSelectedProviderName()
   if (
-    selectedProvider === 'amazon-bedrock' ||
     selectedProvider === 'vertex' ||
     selectedProvider === 'foundry'
   ) {

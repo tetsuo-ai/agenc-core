@@ -236,9 +236,10 @@ export class LLMModelUnavailableError extends LLMProviderError {
 }
 
 /**
- * The provider has retired this model by the bundled catalog's date, so the
- * request was refused before anything was sent (llm/retired-model-guard.ts).
- * The message is the notice selection gives, nothing added.
+ * The provider has retired this model by the bundled catalog's date
+ * (llm/retired-model-guard.ts), or AgenC no longer has the provider
+ * (llm/removed-provider.ts), so the request was refused before anything was
+ * sent. The message is the notice selection gives, nothing added.
  */
 export class LLMModelRetiredError extends LLMProviderError {
   constructor(providerName: string, readonly model: string, notice: string) {

@@ -11,7 +11,6 @@ import { buildOpenAIResponsesRequest } from "../../src/llm/wire/responses-openai
 import { buildXaiResponsesRequest } from "../../src/llm/wire/responses-xai.js";
 import { GeminiProvider } from "../../src/llm/providers/gemini/index.js";
 import { createGeminiEndpointPlan } from "../../src/llm/providers/gemini/endpoint-plan.js";
-import { BedrockProvider } from "../../src/llm/providers/bedrock/index.js";
 import { OllamaProvider } from "../../src/llm/providers/ollama/adapter.js";
 import { responseItemToLlmMessage } from "../../src/session/message-history-conversion.js";
 import { reconstructFromRollout } from "../../src/session/rollout-reconstruction.js";
@@ -33,13 +32,6 @@ async function assertWireBoundaries(messages: LLMMessage[]) {
     buildOpenAIResponsesRequest(input).input,
     buildXaiResponsesRequest(input).input,
   ];
-  const bedrockFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
-    output: { message: { role: "assistant", content: [{ text: "both done" }] } }, stopReason: "end_turn",
-  }));
-  await new BedrockProvider({ model: "amazon.nova-pro-v1:0", region: "us-east-1",
-    accessKeyId: "test-only", secretAccessKey: "test-only", fetchImpl: bedrockFetch }).chat(messages);
-  requests.push(JSON.parse(String(bedrockFetch.mock.calls[0]?.[1]?.body)).messages);
-
   const ollama = new OllamaProvider({ model: "qwen2.5-coder:7b" });
   Object.assign(ollama, { client: {
     show: async () => ({ capabilities: ["completion", "tools"] }),

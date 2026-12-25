@@ -99,3 +99,74 @@ export function isRetiredProviderSelector(
   return normalized !== undefined &&
     Object.hasOwn(RETIRED_PROVIDER_SELECTOR_REPLACEMENTS, normalized);
 }
+
+/**
+ * Providers AgenC no longer has, by the name old settings and sessions use.
+ *
+ * Such a name still loads wherever it was saved. It is never offered, nothing
+ * is sent for it, and no other provider takes its place: a person reads the
+ * notice and chooses. `modelIds` are the ids only that provider used, so a
+ * saved model without a provider name is recognized too.
+ */
+const REMOVED_PROVIDERS = Object.freeze({
+  "amazon-bedrock": {
+    name: "Amazon Bedrock",
+    modelIds:
+      /^(?:arn:aws[a-z-]*:bedrock:|(?:[a-z]{2,6}(?:-[a-z]+)?\.)?(?:amazon|anthropic|deepseek|google|meta|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|writer|xai|zai)\.[a-z])/iu,
+  },
+});
+
+export type RemovedProviderSlug = keyof typeof REMOVED_PROVIDERS;
+
+/** The model name of a saved choice of a removed provider that named no model. */
+export const REMOVED_PROVIDER_MODEL = "none";
+
+export function removedProviderSlug(
+  provider: string | undefined,
+): RemovedProviderSlug | undefined {
+  const normalized = normalizedProviderText(provider);
+  return normalized !== undefined && Object.hasOwn(REMOVED_PROVIDERS, normalized)
+    ? normalized as RemovedProviderSlug
+    : undefined;
+}
+
+/** The parts of `<removed provider>:<model>` (or `/`), undefined for any other value. */
+export function removedProviderQualifiedModel(
+  model: string | undefined,
+): { readonly provider: RemovedProviderSlug; readonly model: string } | undefined {
+  const [, prefix, rest] = /^([^:/]+)[:/](.*)$/su.exec(model?.trim() ?? "") ?? [];
+  const provider = removedProviderSlug(prefix);
+  return provider === undefined
+    ? undefined
+    : { provider, model: rest?.trim() || REMOVED_PROVIDER_MODEL };
+}
+
+/** The removed provider whose own id this is, or that the value names. */
+export function removedProviderOfModel(
+  model: string | undefined,
+): RemovedProviderSlug | undefined {
+  const value = model?.trim() ?? "";
+  return removedProviderQualifiedModel(value)?.provider ??
+    (Object.keys(REMOVED_PROVIDERS) as RemovedProviderSlug[]).find(
+      (slug) => REMOVED_PROVIDERS[slug].modelIds.test(value),
+    );
+}
+
+/** What a person reads where a removed provider was saved or asked for. */
+export function removedProviderNotice(provider: RemovedProviderSlug): string {
+  return `AgenC no longer supports ${REMOVED_PROVIDERS[provider].name}. Choose another provider with /providers.`;
+}
+
+/** Whether a message that came from the daemon is that notice, and not a fault of the daemon. */
+export function isRemovedProviderNotice(message: string): boolean {
+  return (Object.keys(REMOVED_PROVIDERS) as RemovedProviderSlug[]).some(
+    (slug) => message.trim() === removedProviderNotice(slug),
+  );
+}
+
+export class RemovedProviderError extends Error {
+  constructor(readonly provider: RemovedProviderSlug) {
+    super(removedProviderNotice(provider));
+    this.name = "RemovedProviderError";
+  }
+}

@@ -38,10 +38,6 @@ import {
   readGeminiRuntimeOptions,
   type GeminiRuntimeOptions,
 } from "./providers/gemini/runtime-options.js";
-import {
-  BedrockProvider,
-  type BedrockProviderConfig,
-} from "./providers/bedrock/index.js";
 import { LMStudioProvider } from "./providers/lmstudio/index.js";
 import { OpenRouterProvider } from "./providers/openrouter/index.js";
 import { VeniceProvider } from "./providers/venice/index.js";
@@ -73,7 +69,6 @@ import { OpenAICompatibleProvider } from "./providers/openai-compatible/index.js
 import type { ProviderFallbackLadderOptions } from "./api/fallback-ladder.js";
 import {
   builtInProviderIds,
-  resolveBuiltInProviderRegionalEndpoint,
   resolveBuiltInProviderSlug,
   resolveBuiltInProviderInfo,
   type BuiltInProviderInfo,
@@ -170,12 +165,6 @@ export type ProviderRuntimeExtra = Partial<
    */
   readonly authFetchImpl?: typeof fetch;
   readonly canonicalEndpointRequired?: boolean;
-  readonly accessKeyId?: string;
-  readonly secretAccessKey?: string;
-  readonly sessionToken?: string;
-  readonly region?: string;
-  /** Amazon Bedrock: the config's `modelOverrides`, for model identity. */
-  readonly modelOverrides?: Readonly<Record<string, string>>;
   readonly anthropicVersion?: string;
   readonly betaHeaders?: readonly string[];
   readonly contextManagement?: Record<string, unknown>;
@@ -227,11 +216,6 @@ const PROVIDER_RUNTIME_EXTRA_KEYS = [
   "fetchImpl",
   "authFetchImpl",
   "canonicalEndpointRequired",
-  "accessKeyId",
-  "secretAccessKey",
-  "sessionToken",
-  "region",
-  "modelOverrides",
   "anthropicVersion",
   "betaHeaders",
   "contextManagement",
@@ -739,21 +723,6 @@ function readRuntimeExtra(
     ...(readBoolean(extra, "canonicalEndpointRequired") === true
       ? { canonicalEndpointRequired: true }
       : {}),
-    ...(readString(extra, "accessKeyId") !== undefined
-      ? { accessKeyId: readString(extra, "accessKeyId") }
-      : {}),
-    ...(readString(extra, "secretAccessKey") !== undefined
-      ? { secretAccessKey: readString(extra, "secretAccessKey") }
-      : {}),
-    ...(readString(extra, "sessionToken") !== undefined
-      ? { sessionToken: readString(extra, "sessionToken") }
-      : {}),
-    ...(readString(extra, "region") !== undefined
-      ? { region: readString(extra, "region") }
-      : {}),
-    ...(readStringRecord(extra, "modelOverrides") !== undefined
-      ? { modelOverrides: readStringRecord(extra, "modelOverrides") }
-      : {}),
     ...(readString(extra, "anthropicVersion") !== undefined
       ? { anthropicVersion: readString(extra, "anthropicVersion") }
       : {}),
@@ -991,11 +960,6 @@ export function createProvider(
   // Keep the runtime boundary fail-closed even when JavaScript or an unsafe
   // cast bypasses the canonical ProviderName type.
   normalizeProviderIdentity(String(name), "provider factory");
-  if (name === "amazon-bedrock" && firstNonEmpty(opts.apiKey) !== undefined) {
-    throw new Error(
-      "amazon-bedrock does not accept the generic apiKey factory option; pass accessKeyId in factory options extra",
-    );
-  }
   if (name !== "anthropic" && firstNonEmpty(opts.authToken) !== undefined) {
     throw new Error(
       `${name} provider does not accept the authToken factory option`,
@@ -1576,66 +1540,6 @@ export function createProvider(
           model,
           ...(cfg.timeoutMs !== undefined ? { timeoutMs: cfg.timeoutMs } : {}),
           ...(storedExtra !== undefined ? { extra: storedExtra } : {}),
-        },
-      });
-    }
-    case "amazon-bedrock": {
-      const endpoint = resolveBuiltInProviderRegionalEndpoint(
-        "amazon-bedrock",
-        firstNonEmpty(extra.region),
-      );
-      if (endpoint === undefined) {
-        throw new Error(
-          "amazon-bedrock registry metadata is missing a regional endpoint",
-        );
-      }
-      const region = endpoint.region;
-      const accessKeyId = firstNonEmpty(extra.accessKeyId);
-      if (accessKeyId === undefined) {
-        throw new Error(
-          "amazon-bedrock provider requires accessKeyId in factory options extra",
-        );
-      }
-      const secretAccessKey = firstNonEmpty(extra.secretAccessKey);
-      if (secretAccessKey === undefined) {
-        throw new Error(
-          "amazon-bedrock provider requires secretAccessKey in factory options extra",
-        );
-      }
-      const sessionToken = firstNonEmpty(extra.sessionToken);
-      const model = requireModel(
-        "amazon-bedrock",
-        opts.model,
-        defaultModelFor("amazon-bedrock"),
-      );
-      const cfg: BedrockProviderConfig = {
-        ...buildCommonConfig(extra),
-        accessKeyId,
-        secretAccessKey,
-        ...(sessionToken !== undefined ? { sessionToken } : {}),
-        region,
-        ...(extra.modelOverrides !== undefined
-          ? { modelOverrides: extra.modelOverrides }
-          : {}),
-        model,
-        tools: opts.tools ? [...opts.tools] : undefined,
-        baseURL: normalizeBaseURL(opts.baseURL) ?? endpoint.baseURL,
-        ...(extra.fetchImpl ? { fetchImpl: extra.fetchImpl } : {}),
-        ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
-      };
-      const factoryExtra = readProviderRuntimeExtra(
-        cfg as unknown as Record<string, unknown>,
-      );
-      return markFactoryProvider(new BedrockProvider(cfg), {
-        provider: "amazon-bedrock",
-        options: {
-          ...(opts.credentialHome !== undefined
-            ? { credentialHome: opts.credentialHome }
-            : {}),
-          baseURL: cfg.baseURL,
-          model,
-          ...(cfg.timeoutMs !== undefined ? { timeoutMs: cfg.timeoutMs } : {}),
-          ...(factoryExtra ? { extra: factoryExtra } : {}),
         },
       });
     }

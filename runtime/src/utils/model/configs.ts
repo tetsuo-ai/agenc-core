@@ -32,7 +32,6 @@ export const GEMINI_MODEL_DEFAULTS = {
 
 export const AGENC_3_7_SONNET_CONFIG = {
   firstParty: 'claude-3-7-sonnet-20250219',
-  bedrock: 'us.anthropic.claude-3-7-sonnet-20250219-v1:0',
   vertex: 'claude-3-7-sonnet@20250219',
   foundry: 'claude-3-7-sonnet',
   openai: 'gpt-4o-mini',
@@ -45,7 +44,6 @@ export const AGENC_3_7_SONNET_CONFIG = {
 
 export const AGENC_3_5_V2_SONNET_CONFIG = {
   firstParty: 'claude-3-5-sonnet-20241022',
-  bedrock: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
   vertex: 'claude-3-5-sonnet-v2@20241022',
   foundry: 'claude-3-5-sonnet',
   openai: 'gpt-4o-mini',
@@ -58,7 +56,6 @@ export const AGENC_3_5_V2_SONNET_CONFIG = {
 
 export const AGENC_3_5_HAIKU_CONFIG = {
   firstParty: 'claude-3-5-haiku-20241022',
-  bedrock: 'us.anthropic.claude-3-5-haiku-20241022-v1:0',
   vertex: 'claude-3-5-haiku@20241022',
   foundry: 'claude-3-5-haiku',
   openai: 'gpt-4o-mini',
@@ -71,7 +68,6 @@ export const AGENC_3_5_HAIKU_CONFIG = {
 
 export const AGENC_HAIKU_4_5_CONFIG = {
   firstParty: 'claude-haiku-4-5-20251001',
-  bedrock: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
   vertex: 'claude-haiku-4-5@20251001',
   foundry: 'claude-haiku-4-5',
   openai: 'gpt-4o-mini',
@@ -84,7 +80,6 @@ export const AGENC_HAIKU_4_5_CONFIG = {
 
 export const AGENC_SONNET_4_CONFIG = {
   firstParty: 'claude-sonnet-4-20250514',
-  bedrock: 'us.anthropic.claude-sonnet-4-20250514-v1:0',
   vertex: 'claude-sonnet-4@20250514',
   foundry: 'claude-sonnet-4',
   openai: 'gpt-4o-mini',
@@ -97,7 +92,6 @@ export const AGENC_SONNET_4_CONFIG = {
 
 export const AGENC_SONNET_4_5_CONFIG = {
   firstParty: 'claude-sonnet-4-5-20250929',
-  bedrock: 'us.anthropic.claude-sonnet-4-5-20250929-v1:0',
   vertex: 'claude-sonnet-4-5@20250929',
   foundry: 'claude-sonnet-4-5',
   openai: 'gpt-4o',
@@ -110,7 +104,6 @@ export const AGENC_SONNET_4_5_CONFIG = {
 
 export const AGENC_OPUS_4_CONFIG = {
   firstParty: 'claude-opus-4-20250514',
-  bedrock: 'us.anthropic.claude-opus-4-20250514-v1:0',
   vertex: 'claude-opus-4@20250514',
   foundry: 'claude-opus-4',
   openai: 'gpt-4o',
@@ -123,7 +116,6 @@ export const AGENC_OPUS_4_CONFIG = {
 
 export const AGENC_OPUS_4_1_CONFIG = {
   firstParty: 'claude-opus-4-1-20250805',
-  bedrock: 'us.anthropic.claude-opus-4-1-20250805-v1:0',
   vertex: 'claude-opus-4-1@20250805',
   foundry: 'claude-opus-4-1',
   openai: 'gpt-4o',
@@ -136,7 +128,6 @@ export const AGENC_OPUS_4_1_CONFIG = {
 
 export const AGENC_OPUS_4_5_CONFIG = {
   firstParty: 'claude-opus-4-5-20251101',
-  bedrock: 'us.anthropic.claude-opus-4-5-20251101-v1:0',
   vertex: 'claude-opus-4-5@20251101',
   foundry: 'claude-opus-4-5',
   openai: 'gpt-4o',
@@ -149,7 +140,6 @@ export const AGENC_OPUS_4_5_CONFIG = {
 
 export const AGENC_OPUS_4_6_CONFIG = {
   firstParty: 'claude-opus-4-6',
-  bedrock: 'us.anthropic.claude-opus-4-6-v1',
   vertex: 'claude-opus-4-6',
   foundry: 'claude-opus-4-6',
   openai: 'gpt-4o',
@@ -164,7 +154,6 @@ export const AGENC_OPUS_4_6_CONFIG = {
 
 export const AGENC_OPUS_4_7_CONFIG = {
   firstParty: 'claude-opus-4-7',
-  bedrock: 'us.anthropic.claude-opus-4-7-v1',
   vertex: 'claude-opus-4-7',
   foundry: 'claude-opus-4-7',
   openai: 'gpt-4o',
@@ -177,7 +166,6 @@ export const AGENC_OPUS_4_7_CONFIG = {
 
 export const AGENC_OPUS_4_8_CONFIG = {
   firstParty: 'claude-opus-4-8',
-  bedrock: 'us.anthropic.claude-opus-4-8-v1',
   vertex: 'claude-opus-4-8',
   foundry: 'claude-opus-4-8',
   openai: 'gpt-4o',
@@ -190,13 +178,12 @@ export const AGENC_OPUS_4_8_CONFIG = {
 
 // Claude Fable 5: most capable widely released model (GA, $10/$50 per MTok,
 // 1M context default, 128K max output; verified against provider docs
-// 2026-07-08). Bedrock/Vertex/Foundry ids follow the family convention (the
+// 2026-07-08). Vertex/Foundry ids follow the family convention (the
 // migration docs confirm the family is served on those platforms, but the
 // exact provider id strings are not published — mirror of the opus48
 // convention).
 export const AGENC_FABLE_5_CONFIG = {
   firstParty: 'claude-fable-5',
-  bedrock: 'us.anthropic.claude-fable-5-v1',
   vertex: 'claude-fable-5',
   foundry: 'claude-fable-5',
   openai: 'gpt-4o',
@@ -209,7 +196,6 @@ export const AGENC_FABLE_5_CONFIG = {
 
 export const AGENC_SONNET_4_6_CONFIG = {
   firstParty: 'claude-sonnet-4-6',
-  bedrock: 'us.anthropic.claude-sonnet-4-6',
   vertex: 'claude-sonnet-4-6',
   foundry: 'claude-sonnet-4-6',
   openai: 'gpt-4o',
@@ -220,12 +206,10 @@ export const AGENC_SONNET_4_6_CONFIG = {
   minimax: 'MiniMax-M2.5',
 } as const satisfies ModelConfig
 
-// The current lineup on platform.claude.com (2026-09-11). Provider ids on
-// Bedrock/Vertex/Foundry follow the documented spellings on the models
-// overview (Bedrock `anthropic.claude-<model>`, the others the API id).
+// The current lineup on platform.claude.com (2026-09-11). Vertex and Foundry
+// take the API id (models overview).
 export const AGENC_FABLE_5_1_CONFIG = {
   firstParty: 'claude-fable-5-1',
-  bedrock: 'us.anthropic.claude-fable-5-1-v1',
   vertex: 'claude-fable-5-1',
   foundry: 'claude-fable-5-1',
   openai: 'gpt-4o',
@@ -239,11 +223,9 @@ export const AGENC_FABLE_5_1_CONFIG = {
 // Claude Opus 5.5 (released 2026-09-22): $4/$20 per MTok, 1M context, 128K
 // max output, always-on adaptive thinking with effort defaulting to medium.
 // The API, Google Cloud, Foundry and Claude Platform on AWS all use the API
-// id; the documented Bedrock id is `anthropic.claude-opus-5-5`, which the
-// bedrock value below spells in this file's inference-profile convention.
+// id.
 export const AGENC_OPUS_5_5_CONFIG = {
   firstParty: 'claude-opus-5-5',
-  bedrock: 'us.anthropic.claude-opus-5-5-v1',
   vertex: 'claude-opus-5-5',
   foundry: 'claude-opus-5-5',
   openai: 'gpt-4o',
@@ -256,7 +238,6 @@ export const AGENC_OPUS_5_5_CONFIG = {
 
 export const AGENC_OPUS_5_CONFIG = {
   firstParty: 'claude-opus-5',
-  bedrock: 'us.anthropic.claude-opus-5-v1',
   vertex: 'claude-opus-5',
   foundry: 'claude-opus-5',
   openai: 'gpt-4o',
@@ -269,7 +250,6 @@ export const AGENC_OPUS_5_CONFIG = {
 
 export const AGENC_SONNET_5_CONFIG = {
   firstParty: 'claude-sonnet-5',
-  bedrock: 'us.anthropic.claude-sonnet-5-v1',
   vertex: 'claude-sonnet-5',
   foundry: 'claude-sonnet-5',
   openai: 'gpt-4o',
@@ -285,7 +265,6 @@ export const AGENC_SONNET_5_CONFIG = {
 export const AGENC_SONNET_5_5_CONFIG = {
   ...AGENC_SONNET_5_CONFIG,
   firstParty: 'claude-sonnet-5-5',
-  bedrock: 'anthropic.claude-sonnet-5-5',
   vertex: 'claude-sonnet-5-5',
   foundry: 'claude-sonnet-5-5',
 } as const satisfies ModelConfig
@@ -326,8 +305,6 @@ export function modelConfigIdForProvider(
         return 'xai'
       case 'anthropic':
         return 'firstParty'
-      case 'amazon-bedrock':
-        return 'bedrock'
       case 'ollama':
       case 'lmstudio':
       case 'openai-compatible':

@@ -272,7 +272,6 @@ describe("SessionProviderService", () => {
   });
 
   test.each([
-    { provider: "amazon-bedrock", environment: { AWS_REGION: "eu-west-1" }, source: "AWS_REGION" },
     { provider: "gemini", environment: { GEMINI_AUTH_MODE: "access-token" }, source: "GEMINI_AUTH_MODE" },
   ])("rejects $provider alternate endpoint routing before credentials", async ({ provider, environment, source }) => {
     const readSavedApiKey = vi.fn(async () => "secret");

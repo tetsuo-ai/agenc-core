@@ -104,7 +104,7 @@ export const HERMETIC_PROVIDER_CREDENTIAL_ENV_VARS = Object.freeze([
   // github provider aliases
   'GITHUB_TOKEN',
   'GH_TOKEN',
-  // amazon-bedrock aliases + session credentials
+  // AWS credentials, which people keep in their environment
   'AWS_ACCESS_KEY_ID',
   'AWS_SECRET_ACCESS_KEY',
   'AWS_SESSION_TOKEN',

@@ -1,5 +1,3 @@
-// @aws-sdk/credential-provider-node and @smithy/node-http-handler are imported
-// dynamically in getAWSClientProxyConfig() to defer ~929KB of AWS SDK.
 // undici is lazy-required inside the request-scoped agent factories to defer
 // ~1.5MB when no HTTPS_PROXY/mTLS env vars are set (the common case).
 import type { LookupOptions } from 'dns'
@@ -331,43 +329,6 @@ function getDirectAgent(environment: EnvLike): undici.Dispatcher {
   const agent = new (loadUndiciAgent())({ pipelining: 1 })
   directAgentsByEnvironment.set(environment, agent)
   return agent
-}
-
-/**
- * Get AWS SDK client configuration with proxy support
- * Returns configuration object that can be spread into AWS service client constructors
- */
-export async function getAWSClientProxyConfig(
-  environment: EnvLike,
-): Promise<object> {
-  const proxyUrl = getProxyUrl(environment)
-
-  if (!proxyUrl) {
-    return {}
-  }
-
-  const [{ NodeHttpHandler }, credentialProviderNode] = await Promise.all([
-    import('@smithy/node-http-handler'),
-    import('@aws-sdk/credential-provider-node'),
-  ])
-  const { defaultProvider } = credentialProviderNode as {
-    defaultProvider: (init?: {
-      readonly clientConfig?: { readonly requestHandler?: unknown }
-    }) => unknown
-  }
-
-  const agent = createHttpsProxyAgent(proxyUrl, {}, environment)
-  const requestHandler = new NodeHttpHandler({
-    httpAgent: agent,
-    httpsAgent: agent,
-  })
-
-  return {
-    requestHandler,
-    credentials: defaultProvider({
-      clientConfig: { requestHandler },
-    }),
-  }
 }
 
 /**

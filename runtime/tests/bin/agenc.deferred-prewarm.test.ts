@@ -218,6 +218,21 @@ describe("speculative TUI session provisioning", () => {
     expect(messageStreams(h)[0]!.params).toMatchObject({ content: "early prompt" });
   });
 
+  it("tells a prompt on a provider AgenC no longer has to choose another one, and nothing about the daemon", async () => {
+    const h = harness();
+    const notice = "AgenC no longer supports Amazon Bedrock. Choose another provider with /providers.";
+    h.startPromptAgent.mockRejectedValueOnce(new Error(notice));
+    const { session } = await deferredSession(h);
+
+    await expect(session.submit("first prompt")).rejects.toThrow(expect.objectContaining({ message: notice }));
+
+    session.setPendingProviderSwitch({ provider: "deepseek", model: "deepseek-flash" });
+    await session.submit("first prompt");
+    expect(h.startPromptAgent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: "deepseek", model: "deepseek-flash", initialContent: "first prompt" }),
+    );
+  });
+
   it("keeps a failed provisioning invisible and creates the session on the first prompt", async () => {
     const h = harness();
     h.startPromptAgent.mockRejectedValueOnce(new Error("provider not ready"));
