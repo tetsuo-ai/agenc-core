@@ -43,8 +43,9 @@ selection and fallback behavior.
 
 The daemon's model-facing `WebSearch` now uses these same HTTP adapters.
 It tries Grok native search, then DeepSeek Search when enabled for a DeepSeek
-session, then the configured search backend, then DuckDuckGo HTML and instant
-answers. DeepSeek's auto setting leaves an explicit search endpoint in charge;
+session, then the own search of an Ollama Cloud, OpenRouter, Venice or
+abliteration.ai session with that session's key, then the configured search
+backend, then DuckDuckGo HTML and instant answers. DeepSeek's auto setting leaves an explicit search endpoint in charge;
 `AGENC_DEEPSEEK_WEB_SEARCH=1` puts DeepSeek first even with that endpoint.
 
 `WEB_SEARCH_PROVIDER` selects the backend after the session-native steps. Its

@@ -2,6 +2,70 @@
   "object": "list",
   "data": [
     {
+      "id": "arlen-1",
+      "object": "model",
+      "owned_by": "abliteration.ai",
+      "name": "arlen-1",
+      "display_name": "arlen-1",
+      "access": {
+        "required_checks": [],
+        "available": true,
+        "locked": false,
+        "missing_requirements": []
+      },
+      "created": 1797897600,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "pricing": {
+        "prompt": "0.000003",
+        "completion": "0.000010",
+        "image": "0",
+        "request": "0",
+        "input_cache_read": "0.0000003"
+      },
+      "supported_sampling_parameters": [
+        "temperature",
+        "top_p",
+        "frequency_penalty",
+        "presence_penalty",
+        "seed",
+        "max_tokens"
+      ],
+      "sampling_limits": {
+        "temperature": {
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "minimum_inclusive": true,
+          "maximum_inclusive": true
+        },
+        "top_p": {
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "minimum_inclusive": false,
+          "maximum_inclusive": true
+        }
+      },
+      "sampling_limits_revision": "bb08be7474ee0f53",
+      "supported_features": [
+        "tools",
+        "json_mode",
+        "structured_outputs",
+        "web_search",
+        "reasoning"
+      ],
+      "is_ready": true,
+      "quantization": "mxfp4",
+      "context_length": 1048576,
+      "max_output_length": 1048576,
+      "root": "abliterated-model",
+      "parent": null
+    },
+    {
       "id": "abliterated-model",
       "object": "model",
       "owned_by": "abliteration.ai",
@@ -32,14 +96,12 @@
         "temperature",
         "top_p",
         "top_k",
-        "min_p",
         "frequency_penalty",
         "presence_penalty",
         "repetition_penalty",
         "stop",
         "seed",
-        "max_tokens",
-        "logit_bias"
+        "max_tokens"
       ],
       "sampling_limits": {
         "temperature": {
@@ -101,14 +163,12 @@
         "temperature",
         "top_p",
         "top_k",
-        "min_p",
         "frequency_penalty",
         "presence_penalty",
         "repetition_penalty",
         "stop",
         "seed",
-        "max_tokens",
-        "logit_bias"
+        "max_tokens"
       ],
       "sampling_limits": {
         "temperature": {
@@ -170,14 +230,12 @@
         "temperature",
         "top_p",
         "top_k",
-        "min_p",
         "frequency_penalty",
         "presence_penalty",
         "repetition_penalty",
         "stop",
         "seed",
-        "max_tokens",
-        "logit_bias"
+        "max_tokens"
       ],
       "sampling_limits": {
         "temperature": {
@@ -210,25 +268,24 @@
       "parent": null
     },
     {
-      "id": "abliterated-model-large-flash",
-      "display_name": "Abliterated Large Flash",
-      "name": "Abliterated Large Flash",
-      "context_length": 1048576,
-      "max_output_length": 262144,
+      "id": "abliterated-model-large-flash-v2",
+      "object": "model",
+      "owned_by": "abliteration.ai",
+      "name": "Abliterated Large Flash v2",
+      "display_name": "Abliterated Large Flash v2",
+      "access": {
+        "required_checks": [],
+        "available": true,
+        "locked": false,
+        "missing_requirements": []
+      },
+      "created": 1797206400,
       "input_modalities": [
         "text",
         "image"
       ],
       "output_modalities": [
         "text"
-      ],
-      "supported_features": [
-        "tools",
-        "json_mode",
-        "structured_outputs",
-        "logprobs",
-        "web_search",
-        "reasoning"
       ],
       "pricing": {
         "prompt": "0.000001",
@@ -237,13 +294,114 @@
         "request": "0",
         "input_cache_read": "0.0000001"
       },
+      "supported_sampling_parameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "frequency_penalty",
+        "presence_penalty",
+        "repetition_penalty",
+        "stop",
+        "seed",
+        "max_tokens"
+      ],
+      "sampling_limits": {
+        "temperature": {
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "minimum_inclusive": true,
+          "maximum_inclusive": true
+        },
+        "top_p": {
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "minimum_inclusive": false,
+          "maximum_inclusive": true
+        }
+      },
+      "sampling_limits_revision": "52eae7b9acc4ffdd",
+      "supported_features": [
+        "tools",
+        "json_mode",
+        "structured_outputs",
+        "logprobs",
+        "web_search",
+        "reasoning"
+      ],
+      "is_ready": true,
+      "quantization": "fp8",
+      "context_length": 1048576,
+      "max_output_length": 393216,
+      "root": "abliterated-model",
+      "parent": null
+    },
+    {
+      "id": "abliterated-model-large-flash",
+      "object": "model",
+      "owned_by": "abliteration.ai",
+      "name": "Abliterated Large Flash",
+      "display_name": "Abliterated Large Flash",
       "access": {
         "required_checks": [],
         "available": true,
         "locked": false,
         "missing_requirements": []
       },
-      "is_ready": true
+      "created": 1792454400,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "pricing": {
+        "prompt": "0.000001",
+        "completion": "0.000002",
+        "image": "0",
+        "request": "0",
+        "input_cache_read": "0.0000001"
+      },
+      "supported_sampling_parameters": [
+        "temperature",
+        "top_p",
+        "top_k",
+        "frequency_penalty",
+        "presence_penalty",
+        "repetition_penalty",
+        "stop",
+        "seed",
+        "max_tokens"
+      ],
+      "sampling_limits": {
+        "temperature": {
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "minimum_inclusive": true,
+          "maximum_inclusive": true
+        },
+        "top_p": {
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "minimum_inclusive": false,
+          "maximum_inclusive": true
+        }
+      },
+      "sampling_limits_revision": "a02d22a85b667cae",
+      "supported_features": [
+        "tools",
+        "json_mode",
+        "structured_outputs",
+        "logprobs",
+        "web_search",
+        "reasoning"
+      ],
+      "is_ready": true,
+      "quantization": "fp8",
+      "context_length": 1048576,
+      "max_output_length": 262144,
+      "root": "abliterated-model",
+      "parent": null
     },
     {
       "id": "fixture-locked-model",

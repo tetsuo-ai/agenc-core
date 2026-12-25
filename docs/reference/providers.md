@@ -1675,21 +1675,25 @@ prompt and tools. The Responses and Anthropic Messages surfaces are not used.
 | Model | Context | Max output | Input | Reasoning modes in `/effort` | AgenC default | Price per 1M tokens (input, cached input, output) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `abliterated-model-large-v2` (default) | 1,000,000 | 999,990 | text | low, high, max | high | $3.00, $0.30, $5.00 |
+| `arlen-1` | 1,048,576 | 1,048,576 | text, image | off, low, high, max | high | $3.00, $0.30, $10.00 |
+| `abliterated-model-large-flash-v2` | 1,048,576 | 393,216 | text, image | off, low, high, max | high | $1.00, $0.10, $2.00 |
 | `abliterated-model` | 262,144 | 262,134 | text, image | off, minimal, low, medium, high, xhigh, max | none sent (native depth) | $1.00, $0.10, $3.00 |
 | `abliterated-model-large` | 1,000,000 | 999,990 | text | high, max | high | $3.00, $0.30, $5.00 |
 | `abliterated-model-large-flash` | 1,048,576 | 262,144 | text, image | off, low, high, max | high | $1.00, $0.10, $2.00 |
 
-All four models reason, stream and call tools, including parallel calls.
-AgenC reserves 65,536 output tokens a call for the existing models and 64,000
-for Large Flash through its DeepSeek family behavior. Reasoning and the answer
-share `max_tokens`. The documented maximum stays available to an explicit
-`max_output_tokens` and to max-output recovery.
+The rows are the live list of 2026-12-25. All six models reason, stream and
+call tools, including parallel calls. AgenC reserves 65,536 output tokens a
+call, and 64,000 for the two Flash models through its DeepSeek family
+behavior. Reasoning and the answer share `max_tokens`. The documented maximum
+stays available to an explicit `max_output_tokens` and to max-output recovery.
 
-Large Flash is based on DeepSeek-V4.1-Flash-1017. In Light, it uses DeepSeek's
-batch Edit and task limits. Requests keep abliteration's session cache header
-and `prompt_cache_key`. Both `/model` and `/providers` list the model.
+Large Flash is based on DeepSeek-V4.1-Flash-1017 and Large Flash v2 on
+DeepSeek-V4.1-Flash-1214 (the latter from models.dev, 2026-12-25). In Light,
+both use DeepSeek's batch Edit and task limits. Requests keep abliteration's
+session cache header and `prompt_cache_key`. Both `/model` and `/providers`
+list every model.
 
-The ZDR badge uses abliteration's existing provider policy for all four models.
+The ZDR badge uses abliteration's existing provider policy for all six models.
 The provider states that it retains no prompt, completion or image content and
 does not use that content for training. Operational and billing metadata are
 retained. See [data handling](https://abliteration.ai/data-handling).
@@ -1711,11 +1715,14 @@ of the modes the model has:
 | `max` | max | max | max | max |
 | nothing sent | native depth | max | high | high |
 
+`arlen-1` and `abliterated-model-large-flash-v2` have the modes of
+`abliterated-model-large-flash`: off, low, high and max, with high as the
+provider's default.
+
 `/effort` lists only the modes a model runs, and AgenC sends only those. A
 saved level the model does not list runs at the model's AgenC default; `xhigh`
-and `max` stand in for each other. `/effort off` is offered on
-`abliterated-model` and `abliterated-model-large-flash`. Large v2 cannot turn
-reasoning off.
+and `max` stand in for each other. `/effort off` is offered on `arlen-1`,
+`abliterated-model` and both Flash models. Large v2 cannot turn reasoning off.
 
 The provider runs Large v2 at max when a request names no level. AgenC sends
 high instead. Reasoning tokens bill as output at $5 per million, and every
@@ -1723,9 +1730,9 @@ tool step of an agent turn pays them again. They also delay the first visible
 token. High is the middle of the three modes. Choose max with `/effort max`
 for the hardest tasks.
 
-The reasoning trace is shown as thinking and never as the answer. The live
-API sends it as `reasoning`; the docs name it `reasoning_content`, and AgenC
-reads either. It is not sent back on later requests.
+The reasoning trace is shown as thinking and never as the answer. Large and
+Large v2 send it as `reasoning_content`, the other models as `reasoning`, and
+AgenC reads either. It is not sent back on later requests.
 
 ### Prompt caching
 
@@ -1744,17 +1751,43 @@ new session can read a prefix an earlier one wrote.
 
 ### Images
 
-`abliterated-model` and `abliterated-model-large-flash` take images.
-Large and Large v2 answer 400 to image content, so AgenC refuses an image
-before sending it to them. An image a tool returns, such as a screenshot or
-an image file read, reaches a vision model as a user image after the tool results.
+`arlen-1`, `abliterated-model` and both Flash models take images. Large and
+Large v2 answer 400 to image content, so AgenC refuses an image before sending
+it to them. An image a tool returns, such as a screenshot or an image file
+read, reaches a vision model as a user image after the tool results.
+
+### Structured output
+
+Every model answers in a strict JSON schema (`response_format`) when the
+request offers no tools. AgenC uses this to choose relevant memories, at the
+model's lowest reasoning mode, and for reviews with an output schema. Asked
+live on 2026-12-25, `arlen-1`, `abliterated-model` and both Flash models also
+keep the schema beside tools and in the call after a tool round. Large and
+Large v2 do not, so AgenC refuses that combination for them before it sends
+anything.
+
+### Web search
+
+In a session on abliteration.ai, `WebSearch` uses the provider's own search
+first, with the session's key and model: one Chat Completions call with
+`web_search_options` and no tools, since the provider refuses the two together.
+It costs 0.008 USD per search plus the call's tokens, and `/cost` counts it. The
+sources are the citations of the answer, and the answer goes with them. A
+search provider or endpoint you configured keeps priority.
+
+An organization can switch the search off. Then the call is refused with 403
+`web_search_organization_disabled` and costs nothing. `WebSearch` says "Web
+search is turned off in your organization's settings at abliteration.ai.", uses
+its other search and asks the provider again after ten minutes. When a cost
+limit leaves too little for the provider's search, `WebSearch` uses its other
+search too.
 
 ### Model list
 
 With a key, AgenC reads `GET /v1/models` before a session's first request and
 reuses the list for ten minutes. It keeps the models that are available to the
 key's project, not locked, ready, produce text and list `tools`. Their limits,
-image input and prices replace the bundled rows. A model the list leaves out
+image input, structured output and prices replace the bundled rows. A model the list leaves out
 is refused before the request, with a message that names it. The bundled rows
 answer when the list cannot be read. The list publishes no effort levels, so a
 model only the live list has runs without an effort control.
@@ -1772,8 +1805,7 @@ model only the live list has runs without an effort control.
 - 503 `policy_evaluation_unavailable` means a blocking policy could not be
   evaluated in time. It is retried like other server errors.
 
-Web search, structured outputs, `policy_ids` and `GET /v1/credits` are not
-used.
+`policy_ids` is not used. `/usage` reads `GET /v1/credits`.
 
 Sources: [models](https://docs.abliteration.ai/models),
 [pricing](https://docs.abliteration.ai/pricing),
