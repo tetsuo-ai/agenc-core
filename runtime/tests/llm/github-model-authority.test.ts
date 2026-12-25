@@ -18,6 +18,8 @@ import {
 import { isModelAllowed } from "../../src/utils/model/modelAllowlist.js";
 
 const GITHUB_CATALOG = [
+  // The one a new session starts with stands first.
+  "github:copilot:gpt-6.2-sol",
   "github:copilot:gpt-5.3-codex",
   "github:copilot:gpt-5.4-nano",
   "github:copilot:gpt-5.6-luna",
@@ -28,7 +30,6 @@ const GITHUB_CATALOG = [
   "github:copilot:gpt-6.1-sol",
   "github:copilot:gpt-6.1-terra",
   "github:copilot:gpt-6.2-astra",
-  "github:copilot:gpt-6.2-sol",
   "github:copilot:gpt-6.3-astra",
   "github:copilot:claude-fable-5.1",
   "github:copilot:claude-fable-5.2",
@@ -176,7 +177,7 @@ describe("GitHub model authority", () => {
           extra: { fetchImpl, maxRetries: 0, useResponsesApi: true },
         }) as GitHubProvider,
       expectedUrl: "https://api.githubcopilot.com/responses",
-      expectedModel: "gpt-5.3-codex",
+      expectedModel: "gpt-6.2-sol",
       expectedResponses: true,
     },
     {
