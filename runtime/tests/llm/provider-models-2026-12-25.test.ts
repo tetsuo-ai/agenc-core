@@ -129,6 +129,9 @@ const ROWS: readonly Row[] = [
   },
 ];
 
+/** The ones a new session of their provider starts with. */
+const STARTS_WITH = ["MiniMax-M4", "mistral-large-4-0"];
+
 describe.each(ROWS.map(row => [`${row.provider} ${row.model}`, row] as const))("%s", (_name, row) => {
   const { provider, model } = row;
 
@@ -141,7 +144,7 @@ describe.each(ROWS.map(row => [`${row.provider} ${row.model}`, row] as const))("
     expect(entry.maxOutputTokensUpperLimit ?? entry.maxOutputTokens).toBe(row.output);
     expect(resolveReasoningEffort({ provider, model }).levels).toEqual(row.efforts);
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG[provider as "zai"]).toContain(model);
-    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS[provider as "zai"]).not.toBe(model);
+    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS[provider as "zai"] === model).toBe(STARTS_WITH.includes(model));
   });
 
   test("runs a whole session turn", async () => {
