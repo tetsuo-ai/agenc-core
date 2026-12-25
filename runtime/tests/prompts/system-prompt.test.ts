@@ -1532,13 +1532,15 @@ test.each([undefined, { name: "project-style", prompt: "OUTPUT_STYLE_SENTINEL: e
     // Light abbreviates Environment and the permission section and omits the
     // generic token-budget tutorial. Print folds Workspace into memory, and
     // Light states the date on its own line where standard keeps it inside
-    // # Environment; every other dynamic section stays exact.
+    // # Environment, and python3 where there is no python command; every other
+    // dynamic section stays exact.
     const tailSections = (snapshot: typeof light) => snapshot.sections
       .slice(snapshot.sections.indexOf(SYSTEM_PROMPT_DYNAMIC_BOUNDARY) + 1)
       .map(section => section.replace(`Workspace: ${options.ctx.cwd}. `, ""))
       .filter(section => !section.startsWith("# Environment") &&
         !section.startsWith("Workspace:") &&
         !section.startsWith("Current date (UTC): ") &&
+        !section.startsWith("Run Python as python3") &&
         !section.startsWith("# Permission Mode: ") &&
         !section.startsWith("Permission mode: ") &&
         !section.startsWith("When the user specifies a token target"));

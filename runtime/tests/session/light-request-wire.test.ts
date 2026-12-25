@@ -18,6 +18,8 @@ import { createTestConfigStore, mkCtx, mkSession } from "../fixtures.js";
 import { createSuccessfulChatResponse, sseResponse } from "../llm/providers/openai-compatible-test-helpers.js";
 
 vi.mock("../../src/utils/resource-limits.js", () => ({ resourceLimitsLine: vi.fn<() => string | null>(() => null) }));
+// The recorded requests come from a computer with a python command.
+vi.mock("../../src/utils/python-command.js", () => ({ pythonCommandLine: () => null }));
 
 async function captureLightRequest(mode: "full" | "lean", nonInteractive: boolean, options: AgenCConfig["light_request_options"] = {}, settings: {
   bindModel?: boolean; toolRound?: boolean; stream?: boolean; projectInstructions?: string;
