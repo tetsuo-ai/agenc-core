@@ -574,7 +574,6 @@ export const BUILT_IN_PROVIDER_MODEL_CATALOG: Readonly<
     "openai/gpt-4.1-nano",
     "openai/gpt-oss-120b",
     "anthropic/claude-haiku-4.5",
-    "google/gemini-2.5-flash",
     "google/gemini-2.5-flash-lite",
     "deepseek/deepseek-v4-flash",
     "deepseek/deepseek-v3.2",

@@ -59,19 +59,19 @@ describe('catalog data on first use', () => {
   test('a saved OpenRouter model starts although its row cannot be read', async () => {
     const { resolveCanonicalStartupSelection } = await import('../../../src/bin/startup-selection.js')
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const config = { model_provider: 'openrouter', model: 'z-ai/glm-4.5' }
+    const config = { model_provider: 'openrouter', model: 'mistralai/codestral-2508' }
     const now = new Date('2027-03-01T00:00:00Z')
     // The retirement notice is advice: no readable row means no notice, never a failed start.
     state.fail = true
-    expect(resolveCanonicalStartupSelection({ config, env: {}, now }).model).toBe('z-ai/glm-4.5')
+    expect(resolveCanonicalStartupSelection({ config, env: {}, now }).model).toBe('mistralai/codestral-2508')
     expect(state.reads).toBe(1)
     expect(warning).not.toHaveBeenCalled()
     // A model typed with --model is a selection: it fails closed, like any capability read.
     expect(() => resolveCanonicalStartupSelection({ config, env: {}, explicitModel: config.model, now }))
       .toThrow('catalog-data-unavailable')
     state.fail = false
-    expect(resolveCanonicalStartupSelection({ config, env: {}, now }).model).toBe('z-ai/glm-4.5')
-    expect(warning.mock.calls).toEqual([["OpenRouter retired 'z-ai/glm-4.5' on 2026-12-31. Pick another model."]])
+    expect(resolveCanonicalStartupSelection({ config, env: {}, now }).model).toBe('mistralai/codestral-2508')
+    expect(warning.mock.calls).toEqual([["OpenRouter retired 'mistralai/codestral-2508' on 2026-12-31. Pick another model."]])
     warning.mockRestore()
   })
 
@@ -80,7 +80,7 @@ describe('catalog data on first use', () => {
     state.mismatch = true
     expect(() => OPENROUTER_MODELS[0]).toThrow('does not match its model index')
     state.mismatch = false
-    expect(OPENROUTER_MODELS[0]?.model).toBe('google/gemini-4-neon')
+    expect(OPENROUTER_MODELS[0]?.model).toBe('tencent/hy4.1-flash')
     expect(state.reads).toBe(2)
   })
 

@@ -1,6 +1,6 @@
-/** Generated from https://openrouter.ai/api/v1/models, verified 2026-11-20.
+/** Generated from https://openrouter.ai/api/v1/models, verified 2026-12-25.
  * The bundled snapshot is the offline fallback: the listing's tool models,
- * without the `:batch` variants (326 of 478 models on 2026-11-20). Live
+ * without the `:batch` variants (340 of 489 models on 2026-12-25). Live
  * discovery keeps every advertised model, including models without tools.
  * Regenerate: node runtime/scripts/generate-openrouter-catalog.mjs [snapshot.json]
  * with the listing's tool rows; a model the listing no longer has moves to

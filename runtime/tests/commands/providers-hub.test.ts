@@ -240,11 +240,11 @@ describe("OpenRouter models under zero data retention", () => {
     recordOpenRouterZdrEndpoints({ data: [{ model_id: "x-ai/grok-4.5" }, { model_id: "openai/gpt-5" }] });
     const rows = readProvidersHubModels(ctx, "openrouter");
     const unavailable = marked(rows);
-    expect(unavailable).toContain("google/gemini-2.5-flash");
+    expect(unavailable).toContain("google/gemini-2.5-flash-lite");
     expect(unavailable).not.toContain("x-ai/grok-4.5");
     expect(unavailable).not.toContain("openai/gpt-5");
     // Still listed, so a person sees it and why it is unavailable.
-    expect(rows.map(row => row.displayModel)).toContain("google/gemini-2.5-flash");
+    expect(rows.map(row => row.displayModel)).toContain("google/gemini-2.5-flash-lite");
   });
 
   it("marks nothing once zero data retention is turned off, and nothing for other providers", () => {

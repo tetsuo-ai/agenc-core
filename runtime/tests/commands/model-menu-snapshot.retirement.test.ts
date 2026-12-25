@@ -24,8 +24,8 @@ afterEach(() => {
 
 const at = (day: string, time = "12:00:00.000"): Date => new Date(`${day}T${time}Z`);
 
-// A bundled row of the 2026-11-20 snapshot, dated by OpenRouter (issue #3447).
-const MODEL = "z-ai/glm-4.5";
+// A bundled row of the 2026-12-25 snapshot, dated by OpenRouter (issue #3447).
+const MODEL = "mistralai/codestral-2508";
 const DATE = "2026-12-31";
 const REFUSAL = `OpenRouter retired '${MODEL}' on ${DATE}. Pick another model.`;
 // Rows of the 2026-10-20 snapshot retired by 2026-11-12. OpenRouter's listing
@@ -40,13 +40,16 @@ const RETIRED_BY_2026_11_12 = [
   ["bytedance-seed/seed-1.6-flash", "2026-11-11"],
   ["bytedance-seed/seed-2.0-code", "2026-11-11"],
 ] as const;
-const RETIRING_2026_12_31 = ["dots-studio/dots-3-note-preview:free", MODEL];
-// Every dated row of the 2026-11-20 snapshot (OpenRouter's expiration_date).
+const RETIRING_2026_12_31 = [MODEL];
+// Every dated row of the 2026-12-25 snapshot (OpenRouter's expiration_date).
 const SNAPSHOT_DATED = [
-  ["openai/gpt-5-pro", "2026-12-11"], ["openai/gpt-5", "2026-12-11"], ["openai/gpt-5-mini", "2026-12-11"],
-  ["openai/gpt-5-nano", "2026-12-11"], ["openai/o3-pro", "2026-12-11"], ["openai/o3", "2026-12-11"],
-  ["dots-studio/dots-3-note-preview:free", "2026-12-31"], ["z-ai/glm-4.5v", "2026-12-31"], [MODEL, DATE],
-  ["mistralai/mistral-medium-3-5", "2027-01-31"],
+  ["google/gemini-3.1-flash-lite-preview", "2026-12-28"], ["google/gemini-2.5-pro-preview", "2026-12-28"],
+  [MODEL, DATE], ["anthropic/claude-opus-4.1", "2027-01-08"],
+  ["inclusionai/lingsante-3.1-air-vl", "2027-01-10"], ["openai/gpt-4o-2024-05-13", "2027-01-13"],
+  ["openai/gpt-4.1-mini", "2027-01-14"], ["fireworks/ember-1", "2027-01-19"], ["qwen/qwen3.8-2.4t-a95b", "2027-01-19"],
+  ["openai/gpt-audio", "2027-01-20"], ["openai/gpt-audio-mini", "2027-01-20"], ["moonshotai/kimi-k2.5", "2027-01-26"],
+  ["google/gemini-3.7-flash", "2027-01-28"], ["google/gemini-3.6-flash", "2027-01-28"],
+  ["openai/gpt-5", "2027-02-09"], ["openai/gpt-5-nano", "2027-02-09"],
 ] as const;
 /** How many snapshot rows are past their date at `now`. */
 const retiredRowsAt = (now: Date): number =>
@@ -121,9 +124,9 @@ describe("a bundled model with a retirement date", () => {
     const snapshot = readModelMenuSnapshot(ctx, { now });
     expect(menuModels(ctx, now)).not.toContain(MODEL);
     expect(hubModels(ctx, now)).not.toContain(MODEL);
-    // Nine of the snapshot's ten dated rows are past their date on it, all ten after.
+    // Three of the snapshot's sixteen dated rows are past their date on it, all of them after.
     expect(snapshot.providerCounts.openrouter).toBe(OPENROUTER_MODEL_IDS.length - retiredRowsAt(now));
-    expect(retiredRowsAt(now)).toBe(now.getTime() === at(DATE, "00:00:00.000").getTime() ? 9 : 10);
+    expect(retiredRowsAt(now)).toBe(now.getTime() === at(DATE, "00:00:00.000").getTime() ? 3 : 16);
     expect(snapshot.catalogNote).toBe(OPENROUTER_CATALOG_FALLBACK_NOTE);
     expect(modelMenuFallback(snapshot)).not.toContain(`openrouter:${MODEL} `);
     expect(modelMenuFallback(snapshot)).toContain("openrouter:z-ai/glm-4.5-air ");
@@ -180,7 +183,7 @@ describe("a bundled model with a retirement date", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ data: [
       liveRow("x-ai/grok-4.5"),
       liveRow(MODEL, { expiration_date: DATE }),
-      liveRow("dots-studio/dots-3-note-preview:free"),
+      liveRow("fireworks/ember-1"),
     ] })));
     // The list was last read a week before the date, then served from the
     // cache or held by a long-running process.
@@ -188,7 +191,7 @@ describe("a bundled model with a retirement date", () => {
     const catalog = openRouterCatalogFor({ home: ctx.home, fetchImpl, now: () => given.getTime() });
     expect((await catalog.refresh()).source).toBe("live");
 
-    const all = ["x-ai/grok-4.5", MODEL, "dots-studio/dots-3-note-preview:free"];
+    const all = ["x-ai/grok-4.5", MODEL, "fireworks/ember-1"];
     expect(hubModels(ctx, at("2026-12-30", "23:59:59.999"))).toEqual(all);
     expect(menuModels(ctx, at("2026-12-30", "23:59:59.999"))).toEqual(all);
     // From the date on that list no longer speaks for either model: one by
@@ -199,8 +202,8 @@ describe("a bundled model with a retirement date", () => {
 
     vi.useFakeTimers({ toFake: ["Date"], now: late });
     expect(text(await modelCommand.execute({ ...ctx, argsRaw: MODEL }))).toBe(`Model switch blocked: ${REFUSAL}`);
-    expect(text(await modelCommand.execute({ ...ctx, argsRaw: "dots-studio/dots-3-note-preview:free" })))
-      .toBe("Model switch blocked: OpenRouter retired 'dots-studio/dots-3-note-preview:free' on 2026-12-31. Pick another model.");
+    expect(text(await modelCommand.execute({ ...ctx, argsRaw: "fireworks/ember-1" })))
+      .toBe("Model switch blocked: OpenRouter retired 'fireworks/ember-1' on 2027-01-19. Pick another model.");
     expect(text(await modelCommand.execute({ ...ctx, argsRaw: "x-ai/grok-4.5" }))).not.toContain("blocked");
   });
 
@@ -231,15 +234,15 @@ describe("a session or a configuration that is on a retired model", () => {
     const before = readModelMenuSnapshot(ctx, { now: at("2026-12-30") });
     expect(modelMenuFallback(before)).toContain(`* openrouter:${MODEL} (active session model)`);
     expect(before.rows[before.activeIndex]).toMatchObject({ displayModel: MODEL, selectable: true });
-    // It is not counted among the models offered: all ten dated rows are past their date.
-    expect(snapshot.providerCounts.openrouter).toBe(OPENROUTER_MODEL_IDS.length - 10);
-    // On 2026-12-30 only the six rows dated 2026-12-11 are.
-    expect(before.providerCounts.openrouter).toBe(OPENROUTER_MODEL_IDS.length - 6);
+    // It is not counted among the models offered: all sixteen dated rows are past their date.
+    expect(snapshot.providerCounts.openrouter).toBe(OPENROUTER_MODEL_IDS.length - 16);
+    // On 2026-12-30 only the two rows dated 2026-12-28 are.
+    expect(before.providerCounts.openrouter).toBe(OPENROUTER_MODEL_IDS.length - 2);
     const row = readProvidersHubModels(ctx, "openrouter", { now: late }).find((entry) => entry.model === MODEL);
     expect(row).toMatchObject({ current: true });
     expect(row?.tags).toContain(`retired ${DATE}`);
     // The hub lists it with the models it offers.
-    expect(hubModels(ctx, late)).toHaveLength(OPENROUTER_MODEL_IDS.length - 10 + 1);
+    expect(hubModels(ctx, late)).toHaveLength(OPENROUTER_MODEL_IDS.length - 16 + 1);
     // Every other retired row is still left out.
     expect(hubModels(ctx, late)).not.toContain("bytedance-seed/seed-1.6");
 

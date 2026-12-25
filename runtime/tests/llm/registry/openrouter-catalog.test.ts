@@ -14,10 +14,10 @@ const cost = (model: string, inputTokens = 1000) => computeUsdCostWithResolution
 }, DEFAULT_MODEL_COSTS);
 
 describe("reviewed OpenRouter catalog", () => {
-  test("keeps the November 20 live output ceilings and prices", () => {
+  test("keeps the December 25 live output ceilings and prices", () => {
     const rows = new Map(OPENROUTER_MODELS.map(row => [row.model, row]));
-    expect(rows.get("deepseek/deepseek-v4-pro-0813")?.output).toBe(943718);
-    expect(rows.get("qwen/qwen3.8-2.4t-a95b")?.output).toBe(131072);
+    expect(rows.get("deepseek/deepseek-v4-pro-0813")?.output).toBe(393216);
+    expect(rows.get("qwen/qwen3.8-2.4t-a95b")?.output).toBe(900000);
     expect(rows.get("mistralai/mistral-large-4-0")?.pricing.prompt).toBe("0.0000007");
     expect(rows.get("google/gemini-2.5-pro")?.expires).toBeUndefined();
   });

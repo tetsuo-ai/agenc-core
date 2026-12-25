@@ -56,16 +56,18 @@ const RETIRED_BY_2026_11_12 = [
   ["bytedance-seed/seed-2.0-code", "2026-11-11"],
 ] as const;
 const RETIRING_2026_12_31 = [
-  ["dots-studio/dots-3-note-preview:free", "2026-12-31"],
-  ["z-ai/glm-4.5", "2026-12-31"],
+  ["mistralai/codestral-2508", "2026-12-31"],
 ] as const;
-// Every dated row of the snapshot of 2026-11-20 (OpenRouter's expiration_date).
+// Every dated row of the snapshot of 2026-12-25 (OpenRouter's expiration_date).
 // A regeneration replaces these rows and this list with them.
 const SNAPSHOT_DATED = [
-  ["openai/gpt-5-pro", "2026-12-11"], ["openai/gpt-5", "2026-12-11"], ["openai/gpt-5-mini", "2026-12-11"],
-  ["openai/gpt-5-nano", "2026-12-11"], ["openai/o3-pro", "2026-12-11"], ["openai/o3", "2026-12-11"],
-  ["dots-studio/dots-3-note-preview:free", "2026-12-31"], ["z-ai/glm-4.5v", "2026-12-31"],
-  ["z-ai/glm-4.5", "2026-12-31"], ["mistralai/mistral-medium-3-5", "2027-01-31"],
+  ["google/gemini-3.1-flash-lite-preview", "2026-12-28"], ["google/gemini-2.5-pro-preview", "2026-12-28"],
+  ["mistralai/codestral-2508", "2026-12-31"], ["anthropic/claude-opus-4.1", "2027-01-08"],
+  ["inclusionai/lingsante-3.1-air-vl", "2027-01-10"], ["openai/gpt-4o-2024-05-13", "2027-01-13"],
+  ["openai/gpt-4.1-mini", "2027-01-14"], ["fireworks/ember-1", "2027-01-19"], ["qwen/qwen3.8-2.4t-a95b", "2027-01-19"],
+  ["openai/gpt-audio", "2027-01-20"], ["openai/gpt-audio-mini", "2027-01-20"], ["moonshotai/kimi-k2.5", "2027-01-26"],
+  ["google/gemini-3.7-flash", "2027-01-28"], ["google/gemini-3.6-flash", "2027-01-28"],
+  ["openai/gpt-5", "2027-02-09"], ["openai/gpt-5-nano", "2027-02-09"],
 ] as const;
 
 describe("isModelRetired", () => {
@@ -104,9 +106,9 @@ describe("isModelRetired", () => {
       expect(isModelRetired(entry, at("2026-10-30", "23:59:59.999"))).toBe(false);
       expect(isModelRetired(entry, at("2026-10-31", "00:00:00.000"))).toBe(true);
       // The same boundary for a bundled row, dated 2026-12-31.
-      expect(retiredBundledModel("openrouter", "z-ai/glm-4.5", at("2026-12-30", "23:59:59.999"))).toBeUndefined();
-      expect(retiredBundledModel("openrouter", "z-ai/glm-4.5", at("2026-12-31", "00:00:00.000")))
-        .toEqual({ model: "z-ai/glm-4.5", retiredOn: "2026-12-31" });
+      expect(retiredBundledModel("openrouter", "mistralai/codestral-2508", at("2026-12-30", "23:59:59.999"))).toBeUndefined();
+      expect(retiredBundledModel("openrouter", "mistralai/codestral-2508", at("2026-12-31", "00:00:00.000")))
+        .toEqual({ model: "mistralai/codestral-2508", retiredOn: "2026-12-31" });
     } finally {
       if (suiteZone === undefined) delete process.env.TZ;
       else process.env.TZ = suiteZone;
@@ -134,7 +136,7 @@ describe("isModelRetired", () => {
 });
 
 describe("retiredBundledModel", () => {
-  const model = "z-ai/glm-4.5";
+  const model = "mistralai/codestral-2508";
   const retired = { model, retiredOn: "2026-12-31" };
 
   test("a bundled row is retired on its date and after, not the day before", () => {
@@ -226,9 +228,9 @@ describe("retiredBundledModel", () => {
   test("only the row registered under exactly that id is retired", () => {
     const late = at("2027-03-01");
     // Spacing and letter case are not part of an id.
-    expect(retiredBundledModel(" OpenRouter ", " Z-AI/GLM-4.5 ", late)).toEqual(retired);
+    expect(retiredBundledModel(" OpenRouter ", " MistralAI/Codestral-2508 ", late)).toEqual(retired);
     for (const neighbour of [
-      "z-ai/glm-4.5:nitro", "z-ai/glm-4.5-air", "z-ai/glm-4", "glm-4.5", "vendor/z-ai/glm-4.5", "",
+      "mistralai/codestral-2508:nitro", "mistralai/codestral", "codestral-2508", "vendor/mistralai/codestral-2508", "",
     ]) {
       expect(retiredBundledModel("openrouter", neighbour, late), neighbour).toBeUndefined();
     }
@@ -255,12 +257,12 @@ describe("retiredBundledModel", () => {
 
 describe("findBundledModelCatalogEntry", () => {
   test("finds the bundled row by exact id and nothing else", () => {
-    expect(findBundledModelCatalogEntry({ provider: "openrouter", model: "z-ai/glm-4.5" }))
-      .toMatchObject({ provider: "openrouter", model: "z-ai/glm-4.5", retiresOn: "2026-12-31" });
+    expect(findBundledModelCatalogEntry({ provider: "openrouter", model: "mistralai/codestral-2508" }))
+      .toMatchObject({ provider: "openrouter", model: "mistralai/codestral-2508", retiresOn: "2026-12-31" });
     expect(findBundledModelCatalogEntry({ provider: "deepseek", model: " DeepSeek-Flash " })?.model).toBe("deepseek-flash");
-    expect(findBundledModelCatalogEntry({ provider: "openrouter", model: "z-ai/glm-4.5:nitro" })).toBeUndefined();
+    expect(findBundledModelCatalogEntry({ provider: "openrouter", model: "mistralai/codestral-2508:nitro" })).toBeUndefined();
     expect(findBundledModelCatalogEntry({ provider: "deepseek", model: "deepseek-flash-next" })).toBeUndefined();
-    expect(findBundledModelCatalogEntry({ provider: undefined, model: "z-ai/glm-4.5" })).toBeUndefined();
+    expect(findBundledModelCatalogEntry({ provider: undefined, model: "mistralai/codestral-2508" })).toBeUndefined();
     expect(findBundledModelCatalogEntry({ provider: "openrouter", model: undefined })).toBeUndefined();
     expect(findBundledModelCatalogEntry({ provider: "openrouter", model: "  " })).toBeUndefined();
   });
@@ -271,23 +273,26 @@ describe("findBundledModelCatalogEntry", () => {
   });
 });
 
-describe("the bundled OpenRouter snapshot of 2026-11-20", () => {
-  test("carries its ten dated rows and a dated row for each of the 33 models OpenRouter stopped listing", () => {
+describe("the bundled OpenRouter snapshot of 2026-12-25", () => {
+  test("carries its sixteen dated rows and a dated row for each of the 81 models OpenRouter stopped listing", () => {
     const dated = REGISTERED_MODEL_CATALOG.filter((entry) =>
       entry.provider === "openrouter" && entry.retiresOn !== undefined);
     expect(dated.filter((entry) => entry.visibility === "list").map((entry) => `${entry.model} ${entry.retiresOn}`).sort())
       .toEqual(SNAPSHOT_DATED.map(([model, date]) => `${model} ${date}`).sort());
     const gone = dated.filter((entry) => entry.visibility === "none");
-    expect(gone).toHaveLength(33);
+    expect(gone).toHaveLength(81);
     expect(gone.map((entry) => [entry.model, entry.retiresOn])).toEqual(expect.arrayContaining(
       RETIRED_BY_2026_11_12.map(([model, date]) => [model, date]),
     ));
-    // The rest left the listing without a date: the day it was read without them.
-    expect(gone.filter((entry) => !RETIRED_BY_2026_11_12.some(([model]) => model === entry.model))
-      .every((entry) => entry.retiresOn === "2026-11-20")).toBe(true);
+    // The rest carry OpenRouter's own date, or the day the listing was first read without them.
+    const rest = gone.filter((entry) => !RETIRED_BY_2026_11_12.some(([model]) => model === entry.model));
+    const own = rest.filter((entry) => entry.retiresOn === "2026-12-11").map((entry) => entry.model);
+    expect(own.sort()).toEqual(["openai/gpt-5-pro", "openai/o3", "openai/o3-pro"]);
+    expect(rest.filter((entry) => entry.retiresOn === "2026-11-20")).toHaveLength(26);
+    expect(rest.filter((entry) => entry.retiresOn === "2026-12-25")).toHaveLength(45);
   });
 
-  test("on 2026-11-12 seven of them are retired and the two dated 2026-12-31 are not", () => {
+  test("on 2026-11-12 seven of them are retired and the one dated 2026-12-31 is not", () => {
     const today = at("2026-11-12");
     for (const [model, retiredOn] of RETIRED_BY_2026_11_12) {
       expect(retiredBundledModel("openrouter", model, today), model).toEqual({ model, retiredOn });

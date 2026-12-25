@@ -27,26 +27,29 @@ afterEach(() => {
   for (const path of homes.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
-const NOW = { now: new Date("2026-11-20T12:00:00.000Z") };
+const NOW = { now: new Date("2026-12-25T12:00:00.000Z") };
 const ON_DEEPSEEK = { provider: "deepseek", model: "deepseek-flash" };
 
 /**
- * Evidence, 2026-11-20: GET https://openrouter.ai/api/v1/models lists 478
- * models, 415 with tools, 326 of them without a `:batch` variant: the
- * bundled snapshot. 33 ids of the 2026-10-20 snapshot are no longer listed.
+ * Evidence, 2026-12-25: GET https://openrouter.ai/api/v1/models lists 489
+ * models, 432 with tools, 340 of them without a `:batch` variant: the
+ * bundled snapshot. 81 ids of the snapshots before it are no longer listed.
  */
 describe("OpenRouter's bundled list", () => {
-  test("holds the listing's 326 tool models and defaults to one it lists", () => {
-    expect(OPENROUTER_MODEL_IDS).toHaveLength(326);
+  test("holds the listing's 340 tool models and defaults to one it lists", () => {
+    expect(OPENROUTER_MODEL_IDS).toHaveLength(340);
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.openrouter).toBe("x-ai/grok-4.5");
     expect(OPENROUTER_MODEL_IDS).toContain("x-ai/grok-4.5");
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openrouter[0]).toBe("x-ai/grok-4.5");
     // Every picker id is in the listing, Grok Build 0.1 (no longer listed) among none of them.
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openrouter.every((model) => OPENROUTER_MODEL_IDS.includes(model))).toBe(true);
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openrouter).not.toContain("x-ai/grok-build-0.1");
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.openrouter).not.toContain("google/gemini-2.5-flash");
   });
 
   test.each([
+    ["anthropic/claude-opus-5.6", 1_000_000, 128_000, ["max", "xhigh", "high", "medium", "low"], "medium"],
+    ["openai/gpt-6.3-astra", 1_050_000, 128_000, ["max", "xhigh", "high", "medium", "low"], "medium"],
     ["openai/gpt-6.2-astra", 1_050_000, 128_000, ["max", "xhigh", "high", "medium", "low"], "medium"],
     ["openai/gpt-6.2-sol-pro", 1_050_000, 128_000, ["max", "xhigh", "high", "medium", "low"], "medium"],
     ["anthropic/claude-fable-5.2", 1_000_000, 128_000, ["max", "xhigh", "high", "medium", "low"], "high"],
@@ -68,6 +71,8 @@ describe("OpenRouter's bundled list", () => {
 
 describe("a model OpenRouter no longer lists", () => {
   test.each([
+    ["google/gemini-2.5-flash", "2026-12-25"],
+    ["openai/gpt-5-pro", "2026-12-11"],
     ["openai/o4-mini", "2026-11-20"],
     ["x-ai/grok-build-0.1", "2026-11-20"],
     ["inception/mercury-3", "2026-11-20"],
@@ -90,7 +95,7 @@ describe("a model OpenRouter no longer lists", () => {
   });
 
   test("every row OpenRouter stopped listing is outside the bundled snapshot", () => {
-    expect(OPENROUTER_RETIRED_MODEL_CATALOG).toHaveLength(33);
+    expect(OPENROUTER_RETIRED_MODEL_CATALOG).toHaveLength(81);
     for (const entry of OPENROUTER_RETIRED_MODEL_CATALOG) {
       expect(OPENROUTER_MODEL_IDS, entry.model).not.toContain(entry.model);
     }
@@ -142,7 +147,7 @@ describe("where the picker's OpenRouter list comes from", () => {
     expect((await openRouterMenuCatalog(ctx, { fetchImpl }).refresh()).source).toBe("bundled");
     expect(new Headers(fetchImpl.mock.calls[0]![1]?.headers).has("authorization")).toBe(false);
     const snapshot = readModelMenuSnapshot(ctx, NOW);
-    expect(snapshot.providerCounts.openrouter).toBe(326);
+    expect(snapshot.providerCounts.openrouter).toBe(340);
     expect(snapshot.catalogNote).toBe(OPENROUTER_CATALOG_FALLBACK_NOTE);
   });
 });

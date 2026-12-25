@@ -1,16 +1,64 @@
 /**
  * Models the bundled OpenRouter list offered until OpenRouter stopped listing
- * them: GET https://openrouter.ai/api/v1/models on 2026-11-20 has none of
- * these. The date is OpenRouter's own `expiration_date` where the earlier
- * snapshot carried one, else 2026-11-20, the day the list was read without
- * the model. The rows are hidden from every picker; a saved or typed choice of
- * one is refused with its date before any request is sent
- * (model-retirement.ts), unless OpenRouter's own list held in this process,
- * read on or after that date, has the model again.
+ * them: GET https://openrouter.ai/api/v1/models on 2026-12-25 has none of
+ * these. The date is OpenRouter's own `expiration_date` where an earlier
+ * snapshot carried one that has passed, else the day the list was first read
+ * without the model (2026-11-20 or 2026-12-25). The rows are hidden from every
+ * picker; a saved or typed choice of one is refused with its date before any
+ * request is sent (model-retirement.ts), unless OpenRouter's own list held in
+ * this process, read on or after that date, has the model again.
  */
 import type { RegisteredModelCatalogEntry } from "./model-catalog.js";
 
 const RETIRED: readonly (readonly [model: string, label: string, retiredOn: string])[] = [
+  ["inclusionai/ling-3.2-flash:free", "inclusionAI: Ling 3.2 Flash (free)", "2026-12-25"],
+  ["baidu/ernie-5.5-flash-preview:free", "Baidu: ERNIE-5.5-Flash-Preview (free)", "2026-12-25"],
+  ["nex-agi/nex-n2.6", "Nex AGI: Nex-N2.6", "2026-12-25"],
+  ["recursive/flint-v1.0:free", "Recursive: Flint (free)", "2026-12-25"],
+  ["unbiased/pareto-26.10", "Pareto 26.10", "2026-12-25"],
+  ["unbiased/pareto-26.9", "Pareto 26.9", "2026-12-25"],
+  ["stepfun/step-5-preview", "StepFun: Step 5 Preview", "2026-12-25"],
+  ["unbiased/pareto-26.10-preview", "Pareto 26.10 Preview", "2026-12-25"],
+  ["upstage/solar-mini4", "Upstage: Solar Mini 4", "2026-12-25"],
+  ["inclusionai/ling-3.0-flash-vl", "inclusionAI: Ling 3.0 Flash VL", "2026-12-25"],
+  ["nex-agi/nex-n2.5-pro", "Nex AGI: Nex-N2.5-Pro", "2026-12-25"],
+  ["meta/muse-spark-1.3-contributor", "Meta: Muse Spark 1.3 Contributor", "2026-12-25"],
+  ["tencent/hy4-preview", "Tencent: Hy4 preview", "2026-12-25"],
+  ["meta/muse-spark-1.2-contributor", "Meta: Muse Spark 1.2 Contributor", "2026-12-25"],
+  ["dots-studio/dots-3-note-preview:free", "Dots Studio: Dots3-Note Preview (free)", "2026-12-25"],
+  ["inclusionai/ling-3.0-tiny", "inclusionAI: Ling 3.0 Tiny", "2026-12-25"],
+  ["thinkingmachines/inkling-small", "Thinking Machines: Inkling Small", "2026-12-25"],
+  ["inclusionai/ling-3.0-flash", "inclusionAI: Ling 3.0 Flash", "2026-12-25"],
+  ["meituan/longcat-2.0", "Meituan: LongCat 2.0", "2026-12-25"],
+  ["tencent/hy3", "Tencent: Hy3", "2026-12-25"],
+  ["cohere/north-mini-code:free", "Cohere: North Mini Code (free)", "2026-12-25"],
+  ["tencent/hy3-preview", "Tencent: Hy3 preview", "2026-12-25"],
+  ["xiaomi/mimo-v2.5-pro", "Xiaomi: MiMo-V2.5-Pro", "2026-12-25"],
+  ["xiaomi/mimo-v2.5", "Xiaomi: MiMo-V2.5", "2026-12-25"],
+  ["z-ai/glm-5-turbo", "Z.ai: GLM 5 Turbo", "2026-12-25"],
+  ["nvidia/nemotron-3-nano-30b-a3b", "NVIDIA: Nemotron 3 Nano 30B A3B", "2026-12-25"],
+  ["mistralai/devstral-2512", "Mistral: Devstral 2 2512", "2026-12-25"],
+  ["moonshotai/kimi-k2-thinking", "MoonshotAI: Kimi K2 Thinking", "2026-12-25"],
+  ["amazon/nova-premier-v1", "Amazon: Nova Premier 1.0", "2026-12-25"],
+  ["openai/gpt-5-pro", "OpenAI: GPT-5 Pro", "2026-12-11"],
+  ["moonshotai/kimi-k2-0905", "MoonshotAI: Kimi K2 0905", "2026-12-25"],
+  ["mistralai/mistral-medium-3.1", "Mistral: Mistral Medium 3.1", "2026-12-25"],
+  ["z-ai/glm-4.5v", "Z.ai: GLM 4.5V", "2026-12-25"],
+  ["z-ai/glm-4.5", "Z.ai: GLM 4.5", "2026-12-25"],
+  ["qwen/qwen3-235b-a22b-thinking-2507", "Qwen: Qwen3 235B A22B Thinking 2507", "2026-12-25"],
+  ["moonshotai/kimi-k2", "MoonshotAI: Kimi K2 0711", "2026-12-25"],
+  ["google/gemini-2.5-flash", "Google: Gemini 2.5 Flash", "2026-12-25"],
+  ["google/gemini-2.5-pro", "Google: Gemini 2.5 Pro", "2026-12-25"],
+  ["openai/o3-pro", "OpenAI: o3 Pro", "2026-12-11"],
+  ["mistralai/mistral-medium-3", "Mistral: Mistral Medium 3", "2026-12-25"],
+  ["openai/o3", "OpenAI: o3", "2026-12-11"],
+  ["mistralai/mistral-saba", "Mistral: Saba", "2026-12-25"],
+  ["mistralai/mistral-large-2407", "Mistral Large 2407", "2026-12-25"],
+  ["mistralai/mixtral-8x22b-instruct", "Mistral: Mixtral 8x22B Instruct", "2026-12-25"],
+  ["mistralai/mistral-large", "Mistral Large", "2026-12-25"],
+  ["openai/gpt-3.5-turbo-0613", "OpenAI: GPT-3.5 Turbo (older v0613)", "2026-12-25"],
+  ["openai/gpt-3.5-turbo-16k", "OpenAI: GPT-3.5 Turbo 16k", "2026-12-25"],
+  ["openai/gpt-4", "OpenAI: GPT-4", "2026-12-25"],
   ["minimax/minimax-m3.1-flash:free", "MiniMax: MiniMax M3.1 Flash (free)", "2026-11-20"],
   ["xingchen-agi/xing4.0-29b-a4b:free", "XingChen: Xing4.0 29B A4B (free)", "2026-11-20"],
   ["inception/mercury-3", "Inception: Mercury 3", "2026-11-20"],

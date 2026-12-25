@@ -81,15 +81,15 @@ describe("a saved model the bundled catalog says is retired", () => {
 
   test("starts without a notice the day before its date, with one from its date on", () => {
     const warning = silenceWarnings();
-    const config = saved("z-ai/glm-4.5");
+    const config = saved("mistralai/codestral-2508");
     expect(resolveCanonicalStartupSelection({ config, env: {}, now: at("2026-12-30", "23:59:59.999") }).model)
-      .toBe("z-ai/glm-4.5");
+      .toBe("mistralai/codestral-2508");
     expect(warning).not.toHaveBeenCalled();
     expect(takeTuiStartupNotices()).toEqual([]);
     expect(resolveCanonicalStartupSelection({ config, env: {}, now: at("2026-12-31", "00:00:00.000") }).model)
-      .toBe("z-ai/glm-4.5");
-    expect(warning.mock.calls).toEqual([[notice("z-ai/glm-4.5", "2026-12-31")]]);
-    expect(takeTuiStartupNotices()).toEqual([tuiNotice("z-ai/glm-4.5", "2026-12-31")]);
+      .toBe("mistralai/codestral-2508");
+    expect(warning.mock.calls).toEqual([[notice("mistralai/codestral-2508", "2026-12-31")]]);
+    expect(takeTuiStartupNotices()).toEqual([tuiNotice("mistralai/codestral-2508", "2026-12-31")]);
   });
 
   test("reads the system time when no clock is passed", () => {
@@ -168,7 +168,7 @@ describe("a retired model typed with --model", () => {
   test("is refused with its date, and accepted the day before", () => {
     const warning = silenceWarnings();
     // A row of the bundled snapshot that OpenRouter dates 2026-12-31.
-    const model = "z-ai/glm-4.5";
+    const model = "mistralai/codestral-2508";
     for (const explicitModel of [model, `openrouter:${model}`]) {
       expect(() => resolveCanonicalStartupSelection({
         config: saved(model), env: {}, explicitModel, now: at("2026-12-31", "00:00:00.000"),

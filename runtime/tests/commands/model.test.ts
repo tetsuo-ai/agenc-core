@@ -417,10 +417,10 @@ describe("modelCommand", () => {
     recordOpenRouterZdrEndpoints({ data: [{ model_id: "x-ai/grok-4.5" }] });
     try {
       const refused = stubSession({ provider: "grok", model: "grok-4.6", activeTurn: null, environment });
-      const res = await modelCommand.execute(mkctx(refused, "openrouter:google/gemini-2.5-flash"));
+      const res = await modelCommand.execute(mkctx(refused, "openrouter:google/gemini-2.5-flash-lite"));
       expect(res).toEqual({
         kind: "text",
-        text: "No zero-retention endpoint serves openrouter/google/gemini-2.5-flash, so OpenRouter would refuse it. " +
+        text: "No zero-retention endpoint serves openrouter/google/gemini-2.5-flash-lite, so OpenRouter would refuse it. " +
           "To use it, set zero_data_retention = false under [providers.openrouter].",
       });
       expect((refused as unknown as { pendingProviderSwitch: unknown }).pendingProviderSwitch).toBeNull();
@@ -439,9 +439,9 @@ describe("modelCommand", () => {
         environment,
         configStore: commandConfigStore(TEST_HOME, { providers: { openrouter: { zero_data_retention: false } } }),
       });
-      await modelCommand.execute(mkctx(optedOut, "openrouter:google/gemini-2.5-flash"));
+      await modelCommand.execute(mkctx(optedOut, "openrouter:google/gemini-2.5-flash-lite"));
       expect((optedOut as unknown as { pendingProviderSwitch: unknown }).pendingProviderSwitch)
-        .toEqual({ provider: "openrouter", model: "google/gemini-2.5-flash" });
+        .toEqual({ provider: "openrouter", model: "google/gemini-2.5-flash-lite" });
     } finally {
       resetOpenRouterZdrEndpointsForTesting();
     }
