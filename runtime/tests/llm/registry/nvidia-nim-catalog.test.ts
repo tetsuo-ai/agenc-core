@@ -30,18 +30,19 @@ import {
  * chat call without a key answered HTTP 401 (served) for the 16 chat ids below and HTTP 410
  * (end of life, with its date) or HTTP 404 for every id in RETIRED. Only 5 of the 35 ids this
  * catalog offered on 2026-10-17 were still served; bigcode/starcoder2-15b is listed but has no
- * chat route (HTTP 404) and is no longer offered.
+ * chat route (HTTP 404) and is no longer offered. On 2026-12-25 the list had 33 ids again: three
+ * chat models were gone and three new.
  */
 const LISTED = [
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "nvidia/nemotron-3-ultra-550b-a55b",
   "moonshotai/kimi-k3.1-pro",
-  "mistralai/mistral-large-4-1t-a52b",
   "stepfun-ai/step-5-preview",
-  "meta/muse-glimmer-30b",
-  "google/gemma-4-31b-it",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
   "nvidia/nemotron-3.5-bolt-e4b",
+  "qwen/qwen4-35b-a3b",
+  "thinkingmachines/inkling-2-small",
+  "thinkingmachines/inkling-2-mini",
   "minimaxai/minimax-m3.1-flash",
   "z-ai/glm-5.3-flash",
   "nvidia/nemotron-3.5-lightning-30b-a3b",
@@ -162,6 +163,10 @@ const RETIRED = [
   "writer/palmyra-med-70b-32k",
   "moonshotai/kimi-k2.6",
   "openai/gpt-oss-20b",
+  // Gone from the list of 2026-12-25.
+  "mistralai/mistral-large-4-1t-a52b",
+  "meta/muse-glimmer-30b",
+  "google/gemma-4-31b-it",
 ] as const;
 
 // moonshotai/kimi-k3 is the one retired id with a registry row. NVIDIA ended it on
@@ -195,12 +200,12 @@ function menuContext(model: string): SlashCommandContext {
   return { session, argsRaw: "", cwd: "/ws", home: "/home/test", configStore } as unknown as SlashCommandContext;
 }
 
-describe("NVIDIA NIM picker after NVIDIA retired models (2026-11-20)", () => {
-  it("pins 16 listed and 109 retired ids that never overlap", () => {
+describe("NVIDIA NIM picker after NVIDIA retired models (2026-12-25)", () => {
+  it("pins 16 listed and 112 retired ids that never overlap", () => {
     expect(LISTED).toHaveLength(16);
-    expect(RETIRED).toHaveLength(109);
+    expect(RETIRED).toHaveLength(112);
     expect(new Set(LISTED).size).toBe(16);
-    expect(new Set(RETIRED).size).toBe(109);
+    expect(new Set(RETIRED).size).toBe(112);
     expect(LISTED.filter((model) => (RETIRED as readonly string[]).includes(model))).toEqual([]);
   });
 
@@ -325,6 +330,7 @@ describe("old NVIDIA NIM sessions that saved a retired model", () => {
       [OLD_DEFAULT, "2026-10-03"],
       ["moonshotai/kimi-k2.6", "2026-11-15"],
       ["openai/gpt-oss-20b", "2026-11-18"],
+      ["meta/muse-glimmer-30b", "2026-12-25"],
       ["meta/llama-3.1-70b-instruct", "2026-08-26"],
       // Answers HTTP 404 with no date: the day Core found it gone.
       ["microsoft/phi-4-mini-flash-reasoning", "2026-10-17"],
@@ -370,15 +376,17 @@ describe("old NVIDIA NIM sessions that saved a retired model", () => {
   });
 });
 
-describe("NVIDIA NIM models NVIDIA serves on 2026-11-20", () => {
+describe("NVIDIA NIM models NVIDIA serves on 2026-12-25", () => {
   it.each([
     // [model, context, default output, output ceiling, image input, tools, efforts, default effort]
     ["nvidia/nemotron-3.5-super-vl-120b-a12b", 262_144, 16_384, 131_072, true, true, ["none", "low", "high"], "high"],
     ["nvidia/nemotron-3-ultra-550b-a55b", 262_144, 16_384, 32_768, false, false, ["none", "medium", "high"], "high"],
     ["moonshotai/kimi-k3.1-pro", 1_048_576, 16_384, 65_536, true, true, ["low", "medium", "high", "max"], "low"],
-    ["mistralai/mistral-large-4-1t-a52b", 1_000_000, 4_096, 262_144, true, true, ["none", "high"], "none"],
+    // models.dev, 2026-12-25; NVIDIA's own default effort is not known.
+    ["qwen/qwen4-35b-a3b", 1_048_576, 16_384, 1_048_576, true, true, [], undefined],
+    ["thinkingmachines/inkling-2-small", 1_048_576, 16_384, 131_072, true, true, ["none", "minimal", "low", "medium", "high", "xhigh", "max"], undefined],
+    ["thinkingmachines/inkling-2-mini", 1_048_576, 16_384, 65_536, false, true, ["minimal", "low", "medium", "high", "xhigh", "max"], undefined],
     ["stepfun-ai/step-5-preview", 1_048_576, 4_096, 1_048_576, true, true, [], undefined],
-    ["google/gemma-4-31b-it", 262_144, 16_384, 32_768, true, false, [], undefined],
     ["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", 262_144, 65_536, 65_536, true, false, [], undefined],
     ["nvidia/nemotron-3.5-bolt-e4b", 65_536, 1_024, 65_536, false, true, [], undefined],
   ] as const)("%s has the hosted schema's contract", (model, context, output, ceiling, image, tools, efforts, effort) => {

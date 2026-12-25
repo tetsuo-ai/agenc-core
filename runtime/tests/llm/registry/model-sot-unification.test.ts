@@ -154,10 +154,11 @@ describe("retired models remain historical metadata, not live choices", () => {
       "mixtral-8x7b-32768",
     );
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.mistral).toEqual([
-      "mistral-medium-latest", "mistral-small-latest", "codestral-latest",
+      "mistral-medium-latest", "mistral-large-4-0", "mistral-5-flash", "mistral-5-nano",
+      "mistral-small-latest", "codestral-latest",
       "ministral-14b-latest", "ministral-8b-latest", "ministral-3b-latest",
       "voxtral-small-latest", "labs-leanstral-1-5",
-      "mistral-large-latest", "zai-glm-5-3", "zai-glm-5-2",
+      "mistral-large-latest", "mistral-large-2512", "zai-glm-5-4", "zai-glm-5-3-flash", "zai-glm-5-3", "zai-glm-5-2",
     ]);
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.minimax).toContain("MiniMax-M3");
   });
@@ -200,20 +201,21 @@ describe("canonical provider catalogs preserve supported selection rows", () => 
   it("keeps the complete unique NVIDIA NIM selection surface", () => {
     const models = BUILT_IN_PROVIDER_MODEL_CATALOG["nvidia-nim"];
     // 115 ids until 2026-10-17, 35 until 2026-11-20, when only 5 of those were still served
-    // (the rest answer HTTP 410, end of life, or HTTP 404). The 16 chat ids NVIDIA serves are
-    // the complete surface; the retired ids are pinned in nvidia-nim-catalog.test.ts.
+    // (the rest answer HTTP 410, end of life, or HTTP 404). The 16 chat ids NVIDIA listed on
+    // 2026-12-25 are the complete surface; the retired ids are pinned in nvidia-nim-catalog.test.ts.
     expect(models).toHaveLength(16);
     expect(new Set(models)).toHaveLength(16);
     expect(models).toEqual(
       expect.arrayContaining([
         "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "nvidia/cosmos-reason2-8b",
-        "meta/muse-glimmer-30b",
+        "qwen/qwen4-35b-a3b",
         "poolside/laguna-xs-2.1",
       ]),
     );
     expect(models).not.toContain("nvidia/nemotron-3-super-120b-a12b");
     expect(models).not.toContain("openai/gpt-oss-120b");
+    expect(models).not.toContain("meta/muse-glimmer-30b");
     expect(buildProviderModelCatalog(defaultConfig())["nvidia-nim"]).toEqual(
       models,
     );
@@ -239,9 +241,12 @@ describe("canonical provider catalogs preserve supported selection rows", () => 
   it("keeps every supported MiniMax generation in one catalog", () => {
     const models = BUILT_IN_PROVIDER_MODEL_CATALOG.minimax;
     // The lineup MiniMax documents for its OpenAI-compatible route
-    // (platform.minimax.io, 2026-09-11), newest first.
+    // (platform.minimax.io, 2026-09-11 and 2026-12-25): the default, then newest first.
     expect(models).toEqual([
       "MiniMax-M3",
+      "MiniMax-M4",
+      "MiniMax-M4-Highspeed",
+      "MiniMax-M3.1-Flash",
       "MiniMax-M2.7",
       "MiniMax-M2.7-highspeed",
       "MiniMax-M2.5",

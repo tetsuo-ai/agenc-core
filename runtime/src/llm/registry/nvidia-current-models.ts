@@ -3,6 +3,8 @@
  * (max_tokens default and maximum, the reasoning_effort enum, tools and
  * tool_choice, image content parts) and docs.api.nvidia.com/nim/reference/<org>-<model>
  * (context length, inputs). Native vendor limits do not apply to NIM.
+ * On 2026-12-25 GET https://integrate.api.nvidia.com/v1/models listed 33 ids:
+ * what it no longer has ended by that day.
  */
 import type { RegisteredModelCatalogEntry } from "./model-catalog.js";
 import type { ReasoningEffort } from "../../session/turn-context.js";
@@ -41,16 +43,15 @@ const MODELS: readonly NimModel[] = [
   // Card: 1,048,576 tokens, image and video in. Schema: reasoning_effort
   // low|medium|high|max (default low), tools without tool_choice, max_tokens at most 65,536.
   { model: "moonshotai/kimi-k3.1-pro", label: "Kimi K3.1 Pro", context: 1_048_576, output: 16_384, ceiling: 65_536, vision: true, efforts: ["low", "medium", "high", "max"], defaultEffort: "low", tools: true, toolChoice: false },
-  // Card: 1M tokens, text and images in. Schema: reasoning_effort none|high, served
-  // as none when the field is left out; tools and tool_choice; max_tokens at most 262,144.
-  { model: "mistralai/mistral-large-4-1t-a52b", label: "Mistral Large 4", context: 1_000_000, output: 4_096, ceiling: 262_144, vision: true, efforts: ["none", "high"], defaultEffort: "none", tools: true },
+  // Listed on 2026-12-25; their model pages could not be read. Context, output
+  // limit, inputs, tools and efforts are from models.dev that day. AgenC
+  // reserves 16,384 output tokens a call, as for the default model.
+  { model: "qwen/qwen4-35b-a3b", label: "Qwen4 35B A3B", context: 1_048_576, output: 16_384, ceiling: 1_048_576, vision: true, efforts: [], tools: true },
+  { model: "thinkingmachines/inkling-2-small", label: "Inkling 2 Small", context: 1_048_576, output: 16_384, ceiling: 131_072, vision: true, efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], tools: true },
+  { model: "thinkingmachines/inkling-2-mini", label: "Inkling 2 Mini", context: 1_048_576, output: 16_384, ceiling: 65_536, vision: false, efforts: ["minimal", "low", "medium", "high", "xhigh", "max"], tools: true },
   // Card: up to 1M tokens, image input. Schema: thinking always on (no effort),
   // tools and tool_choice, max_tokens at most 1,048,576.
   { model: "stepfun-ai/step-5-preview", label: "Step 5 Preview", context: 1_048_576, output: 4_096, ceiling: 1_048_576, vision: true, efforts: [], tools: true },
-  { model: "meta/muse-glimmer-30b", label: "Muse Glimmer 30B", context: 131_072, output: 2_048, ceiling: 131_072, vision: true, efforts: ["none", "minimal", "low", "medium", "high", "max"], defaultEffort: "high", tools: true },
-  // Card: 256K, text, image and video in. Schema: thinking is a template switch
-  // (enable_thinking), no tools, max_tokens at most 32,768.
-  { model: "google/gemma-4-31b-it", label: "Gemma 4 31B", context: 262_144, output: 16_384, ceiling: 32_768, vision: true, efforts: [], tools: false },
   // Card: up to 256K tokens, image, video and audio in. Schema: a reasoning
   // budget only, no tools, max_tokens at most 65,536.
   { model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", label: "Nemotron 3 Nano Omni", context: 262_144, output: 65_536, ceiling: 65_536, vision: true, efforts: [], tools: false },
@@ -63,6 +64,14 @@ const MODELS: readonly NimModel[] = [
   { model: "moonshotai/kimi-k3", label: "Kimi K3", context: 1_048_576, output: 16_384, ceiling: 65_536, vision: true, efforts: ["low", "high", "max"], defaultEffort: "max", tools: true, toolChoice: false, retiresOn: "2026-10-15" },
   { model: "moonshotai/kimi-k2.6", label: "Kimi K2.6", context: 262_144, output: 16_384, ceiling: 65_536, vision: true, efforts: [], tools: true, retiresOn: "2026-11-15" },
   { model: "openai/gpt-oss-20b", label: "GPT OSS 20B", context: 128_000, output: 4_096, ceiling: 4_096, vision: false, efforts: ["low", "medium", "high"], defaultEffort: "medium", tools: true, retiresOn: "2026-11-18" },
+  // Gone from the hosted list of 2026-12-25; NVIDIA's own date is not known.
+  // Card: 1M tokens, text and images in. Schema: reasoning_effort none|high, served
+  // as none when the field is left out; tools and tool_choice; max_tokens at most 262,144.
+  { model: "mistralai/mistral-large-4-1t-a52b", label: "Mistral Large 4", context: 1_000_000, output: 4_096, ceiling: 262_144, vision: true, efforts: ["none", "high"], defaultEffort: "none", tools: true, retiresOn: "2026-12-25" },
+  { model: "meta/muse-glimmer-30b", label: "Muse Glimmer 30B", context: 131_072, output: 2_048, ceiling: 131_072, vision: true, efforts: ["none", "minimal", "low", "medium", "high", "max"], defaultEffort: "high", tools: true, retiresOn: "2026-12-25" },
+  // Card: 256K, text, image and video in. Schema: thinking is a template switch
+  // (enable_thinking), no tools, max_tokens at most 32,768.
+  { model: "google/gemma-4-31b-it", label: "Gemma 4 31B", context: 262_144, output: 16_384, ceiling: 32_768, vision: true, efforts: [], tools: false, retiresOn: "2026-12-25" },
 ];
 
 /**

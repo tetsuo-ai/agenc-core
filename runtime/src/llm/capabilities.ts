@@ -295,30 +295,30 @@ function isGeminiThinkingModel(model: string): boolean {
 function isCerebrasReasoningModel(model: string): boolean {
   return matchesModelFamily(
     model,
-    /(?:^|[/:])(?:gpt-oss-120b|qwen-3\.8-27b|gemma-4-31b)$/,
+    /(?:^|[/:])(?:gpt-oss-120b|qwen-3\.8-27b|inkling-2-small|gemma-4-31b)$/,
   );
 }
 
 function isCerebrasVisionModel(model: string): boolean {
   return matchesModelFamily(
     model,
-    /(?:^|[/:])(?:qwen-3\.8-27b|gemma-4-31b)$/,
+    /(?:^|[/:])(?:qwen-3\.8-27b|inkling-2-small|gemma-4-31b)$/,
   );
 }
 
 function isZaiThinkingModel(model: string): boolean {
-  return matchesModelFamily(model, /(?:^|[/:])glm-(?:5(?:-turbo|\.[123](?:-flashx?)?)?|4\.(?:[67]|5(?:-air)?))$/);
+  return matchesModelFamily(model, /(?:^|[/:])glm-(?:5(?:-turbo|\.[1-4](?:-flashx?)?)?|4\.(?:[67]|5(?:-air)?))$/);
 }
 
 function isZaiEffortModel(model: string): boolean {
   return matchesModelFamily(
     model,
-    /(?:^|[/:])glm-5\.(?:2|3(?:-flashx?)?)$/,
+    /(?:^|[/:])glm-5\.(?:2|3(?:-flashx?)?|4)$/,
   );
 }
 
-function isZaiGlm53VisionModel(model: string): boolean {
-  return matchesModelFamily(model, /(?:^|[/:])glm-5\.3-flashx?$/);
+function isZaiVisionModel(model: string): boolean {
+  return matchesModelFamily(model, /(?:^|[/:])glm-5\.(?:3-flashx?|4)$/);
 }
 
 function isQwen38ThinkingModel(model: string): boolean {
@@ -552,17 +552,17 @@ const PROVIDER_CAPABILITIES: Readonly<Record<string, ProviderCapabilityDefinitio
   },
   zai: {
     ...HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
-    supportsImageInput: isZaiGlm53VisionModel,
+    supportsImageInput: isZaiVisionModel,
     supportsExtendedThinking: isZaiThinkingModel,
-    acceptsImageHistory: isZaiGlm53VisionModel,
+    acceptsImageHistory: isZaiVisionModel,
     acceptsThinkingHistory: isZaiThinkingModel,
     acceptsReasoningEffort: isZaiEffortModel,
   },
   "zai-coding-plan": {
     ...HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
-    supportsImageInput: isZaiGlm53VisionModel,
+    supportsImageInput: isZaiVisionModel,
     supportsExtendedThinking: isZaiThinkingModel,
-    acceptsImageHistory: isZaiGlm53VisionModel,
+    acceptsImageHistory: isZaiVisionModel,
     acceptsThinkingHistory: isZaiThinkingModel,
     acceptsReasoningEffort: isZaiEffortModel,
   },

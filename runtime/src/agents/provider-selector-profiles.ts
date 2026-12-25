@@ -25,7 +25,7 @@ const STRONG: ChildModelProfile = Object.freeze({
 const QWEN = Object.freeze({ "qwen4-max": STRONG, "qwen3.8-max": STRONG, "qwen3.8-flash": BALANCED,
   "qwen3.7-max": STRONG, "qwen3.7-plus": BALANCED, "qwen3.7-flash": BALANCED,
   "qwen3-coder-plus": BALANCED, "qwen3-coder-next": BALANCED });
-const ZAI = Object.freeze({ "glm-5.3": STRONG, "glm-5.3-flash": BALANCED });
+const ZAI = Object.freeze({ "glm-5.4": STRONG, "glm-5.3": STRONG, "glm-5.3-flash": BALANCED });
 
 /** Explicitly maintained identities. Unknown and misleading names do not infer strength. */
 const PROFILES: Readonly<Record<string, Readonly<Record<string, ChildModelProfile>>>> = Object.freeze({
@@ -66,13 +66,13 @@ const PROFILES: Readonly<Record<string, Readonly<Record<string, ChildModelProfil
   kimi: Object.freeze({ "kimi-k3": STRONG, "kimi-k2.7-code": BALANCED }),
   zai: ZAI,
   "zai-coding-plan": ZAI,
-  minimax: Object.freeze({ "MiniMax-M3": BALANCED }),
+  minimax: Object.freeze({ "MiniMax-M4": BALANCED, "MiniMax-M3": BALANCED }),
   mistral: Object.freeze({ "mistral-medium-latest": BALANCED }),
   groq: Object.freeze({ "llama-3.3-70b-versatile": BALANCED, "llama-3.1-8b-instant": COMPACT }),
   cerebras: Object.freeze({ "gpt-oss-120b": BALANCED, "qwen-3.8-27b": BALANCED, "gemma-4-31b": BALANCED }),
   meta: Object.freeze({ "muse-wonder-1.0": STRONG,
     // Execution and routing work; hard coding remains with Spark or Wonder.
-    "muse-ember-1.0": COMPACT,
+    "muse-ember-1.0": COMPACT, "muse-ember-1.1": COMPACT,
     "muse-spark-1.3": STRONG, "muse-spark-1.3-contributor": BALANCED,
     "muse-spark-1.2": BALANCED, "muse-spark-1.2-contributor": BALANCED }),
 });

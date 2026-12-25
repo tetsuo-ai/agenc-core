@@ -58,7 +58,8 @@ export async function serveProvider(answer: (request: ServedRequest, round: numb
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const raw = Buffer.concat(chunks).toString();
     const url = String(req.headers["x-test-url"]);
-    if (req.method === "GET") {
+    // Model lists and details are read over the same transport: not here.
+    if (req.method === "GET" || !/\/(?:chat\/completions|responses|messages|converse(?:-stream)?)$/u.test(new URL(url).pathname)) {
       res.writeHead(503, { "content-type": "application/json" });
       res.end('{"error":{"message":"no list here"}}');
       return;
@@ -105,8 +106,11 @@ const USAGE: ChatUsage = { input: 1_000, cached: 400, output: 100 };
 
 /** How the provider's Chat Completions stream looks for this model. */
 export interface ChatWire {
-  /** The delta field that carries the reasoning; absent when the model shows none. */
-  readonly reasoningField?: "reasoning" | "reasoning_content";
+  /**
+   * The delta field that carries the reasoning; absent when the model shows
+   * none. `content_blocks` is Mistral's: thinking blocks inside the content.
+   */
+  readonly reasoningField?: "reasoning" | "reasoning_content" | "content_blocks";
   /** Two calls in one reply (default), or one reply per call. */
   readonly parallel?: boolean;
   /** A reason the provider refuses this request, or undefined. */
@@ -136,7 +140,9 @@ function chatFrames(model: string, deltas: readonly Json[], finish: string, usag
 /** The three replies of the scripted turn as Chat Completions streams. */
 export function chatTurn(model: string, wire: ChatWire): (request: ServedRequest, round: number) => ServedReply {
   const reasoning = (text: string): Json[] => wire.reasoningField === undefined ? []
-    : [text.slice(0, 5), text.slice(5)].map(part => ({ [wire.reasoningField!]: part }));
+    : [text.slice(0, 5), text.slice(5)].map(part => wire.reasoningField === "content_blocks"
+      ? { content: [{ type: "thinking", thinking: [{ type: "text", text: part }] }] }
+      : { [wire.reasoningField!]: part });
   return ({ body }, round) => {
     const refusal = wire.refuses?.(body, round);
     if (refusal !== undefined) return refuse(refusal);
@@ -205,6 +211,25 @@ export function responsesTurn(model: string, options: {
     ];
     return { body: events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("") };
   };
+}
+
+/** What the scripted turn thought before each reply. */
+export const THOUGHTS = ["Round 1: look it up.", "Round 2: look it up.", "Both are known now."] as const;
+
+/**
+ * Why a provider that wants its reasoning back would refuse this request:
+ * undefined when every earlier assistant message carries it unchanged.
+ */
+export function missingReasoning(body: Json, field: "reasoning" | "reasoning_content" | "content_blocks"): string | undefined {
+  const assistants = (body.messages as Json[]).filter(message => message.role === "assistant");
+  const lost = assistants.findIndex((message, index) => {
+    const sent = field === "content_blocks"
+      ? (Array.isArray(message.content) ? message.content : []).flatMap((block: Json) => block.type === "thinking"
+        ? block.thinking.map((part: Json) => part.text) : []).join("")
+      : message[field];
+    return sent !== THOUGHTS[index];
+  });
+  return lost < 0 ? undefined : `the reasoning of assistant message ${lost + 1} did not come back`;
 }
 
 function cityTool(name: string, answer: string, calls: Json[]): Tool {

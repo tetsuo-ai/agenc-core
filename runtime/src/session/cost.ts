@@ -274,19 +274,24 @@ const FREE_TIER: Readonly<ModelCostEntry> = Object.freeze({
  * Ollama Cloud per-token rates (input, cached input, output per 1M), read
  * 2026-10-20 from https://ollama.com/pricing (the Inkling, Kimi K3.1 Pro and
  * MiMo rows 2026-11-20; on that day Beam had a row of its own and Mistral
- * Large 4 had moved). Cloud usage bills per token
+ * Large 4 had moved; Ergo, GLM 5.4, Hy4 and Nemotron 3.5 Super from models.dev,
+ * 2026-12-25). Cloud usage bills per token
  * since 2026-08-31; plan credits pay for it first. The DeepSeek rows are the
  * peak rate, off-peak costs half. The price list names a family once
- * (deepseek-v4.1-flash covers its dated :1017 snapshot).
+ * (deepseek-v4.1-flash covers its dated :1017 and :1214 snapshots).
  */
 const OLLAMA_CLOUD_RATES: Readonly<Record<string, readonly [number, number | undefined, number]>> = Object.freeze({
   "beam": [0.125, 0.015, 0.4],
   "deepseek-v4.1-flash:1017": [0.3, 0.006, 1.2],
+  "deepseek-v4.1-flash:1214": [0.3, 0.006, 1.2],
   "deepseek-v4-pro:0813": [1.32, 0.044, 3.96],
+  "ergo": [1.1, 0.033, 3.3],
   "gemma4:31b": [0.14, 0.05, 0.4],
   "glm-5.2": [1.4, 0.26, 4.4],
   "glm-5.3": [1.4, 0.26, 4.4],
   "glm-5.3-flash": [0.15, 0.03, 0.5],
+  "glm-5.4": [1.4, 0.26, 4.4],
+  "hy4": [0.834, 0.042, 2.501],
   "gpt-oss:120b": [0.15, 0.014, 0.6],
   "gpt-oss:20b": [0.07, 0.035, 0.3],
   "inkling-2-small": [0.3, 0.03, 1],
@@ -305,6 +310,7 @@ const OLLAMA_CLOUD_RATES: Readonly<Record<string, readonly [number, number | und
   "nemotron-3-nano:30b": [0.06, undefined, 0.24],
   "nemotron-3-super": [0.015, 0.015, 0.6],
   "nemotron-3-ultra": [0.1, 0.1, 3],
+  "nemotron-3.5-super": [0.19, 0.025, 0.63],
 });
 
 function ollamaCloudCostEntries(): Record<string, ModelCostEntry> {
@@ -883,6 +889,14 @@ const COST_TIER_MINIMAX_M2_HIGHSPEED: Readonly<ModelCostEntry> = Object.freeze({
   webSearchUsdPerRequest: 0,
 });
 
+/** USD per million tokens: input, cached input, output. */
+function minimaxRates(input: number, cached: number, output: number): Readonly<ModelCostEntry> {
+  return Object.freeze({
+    inputUsdPer1K: input / 1000, outputUsdPer1K: output / 1000,
+    cachedInputUsdPer1K: cached / 1000, cachedInputIncludedInInputTokens: true,
+  });
+}
+
 function minimaxCostAliases(
   model: string,
   entry: Readonly<ModelCostEntry>,
@@ -1074,6 +1088,15 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
         },
       ]),
     )),
+    // Muse Ember 1.1, from models.dev (2026-12-25), which gives no higher rate
+    // for long inputs. Web search as on every Muse model.
+    "meta:muse-ember-1.1": {
+      inputUsdPer1K: 0.00007,
+      outputUsdPer1K: 0.00035,
+      cachedInputUsdPer1K: 0.000002,
+      cachedInputIncludedInInputTokens: true,
+      webSearchUsdPerRequest: 0.0025,
+    },
     // Muse Ember USD/1M: 0.10 input, 0.004 cached, 0.50 output up to 200K.
     // Above 200K input (including cache hits), the entire request costs 3x.
     // Standard mode only. Reviewed 2026-11-11:
@@ -1313,6 +1336,8 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "cerebras:gpt-oss-120b": COST_TIER_CEREBRAS_GPT_OSS_120B,
     "cerebras:qwen-3.8-27b": COST_TIER_CEREBRAS_QWEN_38_27B,
     "cerebras:gemma-4-31b": COST_TIER_CEREBRAS_GEMMA_4_31B,
+    // https://inference-docs.cerebras.ai/models/inkling-2-small (2026-12-25)
+    "cerebras:inkling-2-small": { inputUsdPer1K: 0.00019, outputUsdPer1K: 0.0015 },
     // https://docs.z.ai/guides/overview/pricing (2026-09-29).
     // Z.AI's pricing page has no GLM-5-Turbo row; this is the price OpenRouter
     // lists for z-ai/glm-5-turbo, served by Z.AI (checked 2026-10-17).
@@ -1347,6 +1372,11 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     "zai:glm-4.5-air": {
       inputUsdPer1K: 0.0002, outputUsdPer1K: 0.0011,
       cachedInputUsdPer1K: 3e-05, cachedInputIncludedInInputTokens: true,
+    },
+    // https://docs.z.ai/guides/overview/pricing (2026-12-25)
+    "zai:glm-5.4": {
+      inputUsdPer1K: 0.0014, outputUsdPer1K: 0.0044,
+      cachedInputUsdPer1K: 0.00026, cachedInputIncludedInInputTokens: true,
     },
     "zai:glm-5.3": COST_TIER_ZAI_GLM_53,
     "zai:glm-5.3-flash": COST_TIER_ZAI_GLM_53_FLASH,
@@ -1435,6 +1465,10 @@ export const DEFAULT_MODEL_COSTS: Readonly<Record<string, ModelCostEntry>> =
     // cache at $0.03; every highspeed variant doubles input and output.
     // M2 cache writes are $0.375 per M. M3 has no published write fee.
     ...minimaxCostAliases("MiniMax-M3", COST_TIER_MINIMAX_M3),
+    // platform.minimax.io/docs/pricing/overview.md, 2026-12-25.
+    ...minimaxCostAliases("MiniMax-M4", minimaxRates(0.8, 0.05, 3.1)),
+    ...minimaxCostAliases("MiniMax-M4-Highspeed", minimaxRates(1.6, 0.1, 6.2)),
+    ...minimaxCostAliases("MiniMax-M3.1-Flash", minimaxRates(0.15, 0.015, 0.6)),
     ...minimaxCostAliases("MiniMax-M2.7", COST_TIER_MINIMAX_M2_7),
     ...minimaxCostAliases("MiniMax-M2.7-highspeed", COST_TIER_MINIMAX_M2_7_HIGHSPEED),
     ...minimaxCostAliases("MiniMax-M2.5", COST_TIER_MINIMAX_M2),

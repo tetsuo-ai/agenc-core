@@ -39,6 +39,8 @@ const LIVE_CHAT_MODELS = [
   "nemotron-3-ultra", "glm-5.2", "deepseek-v4.1-flash", "gpt-oss:120b", "kimi-k2.6", "inkling-2-small",
   "deepseek-v4-pro:0813", "deepseek-v4.1-flash:1017", "mistral-large-4", "kimi-k2.7-code", "nemotron-3-super",
   "gemma4:31b", "mimo-v2.6-pro", "glm-5.3-flash", "kimi-k3", "kimi-k3.1-pro", "glm-5.3",
+  // ollama.com/library, 2026-12-25; nothing was retired since.
+  "deepseek-v4.1-flash:1214", "ergo", "glm-5.4", "hy4", "nemotron-3.5-super",
 ];
 
 const NOW = { now: new Date("2026-11-20T12:00:00.000Z") };

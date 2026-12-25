@@ -76,7 +76,7 @@ describe("MiniMax catalog", () => {
     ).toMatchObject({ contextWindow: 204_800, maxOutputTokens: 131_072, maxOutputTokensUpperLimit: 204_800 });
     for (const model of BUILT_IN_PROVIDER_MODEL_CATALOG.minimax) {
       expect(resolveRegisteredModelCatalogEntry({ provider: "minimax", model })?.maxOutputTokensUpperLimit)
-        .toBe(model === "MiniMax-M3" ? 524_288 : 204_800);
+        .toBe(model.startsWith("MiniMax-M3") ? 524_288 : model.startsWith("MiniMax-M4") ? 262_144 : 204_800);
     }
   });
 
