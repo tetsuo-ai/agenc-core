@@ -53,7 +53,7 @@ import {
 import { SAFE_YOLO_ALLOWLISTED_TOOLS } from "./classifier.js";
 import { commandHasAnyCd } from "../tools/BashTool/bashPermissions.js";
 import { checkReadOnlyConstraints } from "../tools/BashTool/readOnlyValidation.js";
-import { checkPathConstraints } from "../tools/BashTool/pathValidation.js";
+import { checkUnattendedPathConstraints } from "../tools/BashTool/pathValidation.js";
 import {
   readOnlyGrantRefusalMessage,
   readOnlyGrantVerdict,
@@ -503,10 +503,11 @@ const SHELL_TOOL_NAMES: ReadonlySet<string> = new Set([
  * writes stays denied with the plan-mode message (#2205).
  */
 /**
- * The two shipped gates the grant leans on. `checkReadOnlyConstraints` answers
- * "does this command change anything"; `checkPathConstraints` answers "does it
- * stay inside this project". Neither is sufficient alone: the first says yes to
- * `cat ~/.ssh/id_rsa`, and the second says nothing about `rm`.
+ * The two gates the grant leans on. `checkReadOnlyConstraints` answers "does
+ * this command change anything"; `checkUnattendedPathConstraints` answers "does
+ * every file it opens lie inside this project". Neither is sufficient alone:
+ * the first says yes to `cat ~/.ssh/id_rsa`, and the second says nothing about
+ * `rm`.
  */
 const READ_ONLY_GRANT_DEPS: ShellGateDeps = {
   checkReadOnly: (input) =>
@@ -515,8 +516,8 @@ const READ_ONLY_GRANT_DEPS: ShellGateDeps = {
       commandHasAnyCd(input.command),
     ) as { behavior: string },
   checkPaths: (input, cwd, context) =>
-    checkPathConstraints(
-      input as Parameters<typeof checkPathConstraints>[0],
+    checkUnattendedPathConstraints(
+      input as Parameters<typeof checkUnattendedPathConstraints>[0],
       cwd,
       context,
     ) as { behavior: string },
