@@ -39,7 +39,8 @@ describe("auxiliary capability preflight", () => {
     ["qwen-token-plan", "qwen3.8-max", false],
     ["openrouter", "openai/gpt-5.4", false],
     ["venice", "qwen3-235b", false],
-    ["abliteration", "abliterated-model", false],
+    ["abliteration", "abliterated-model", true],
+    ["abliteration", "abliterated-model-large-v2", true],
     ["groq", "llama-3.3-70b-versatile", false],
     ["ollama-cloud", "qwen3-coder:480b", false],
     ["mistral", "mistral-large-latest", false],
@@ -61,10 +62,10 @@ describe("auxiliary capability preflight", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  test.each(["cerebras", "kimi"])("rejects %s combined schema and tool requests locally", async (providerName) => {
-    const provider = new OpenAIProvider({ providerName,
-      model: providerName === "cerebras" ? "gpt-oss-120b" : "kimi-k3",
-      apiKey: "test-only", useResponsesApi: false });
+  test.each([
+    ["cerebras", "gpt-oss-120b"], ["kimi", "kimi-k3"], ["abliteration", "abliterated-model-large-v2"],
+  ])("rejects %s combined schema and tool requests locally", async (providerName, model) => {
+    const provider = new OpenAIProvider({ providerName, model, apiKey: "test-only", useResponsesApi: false });
     await expect(validate(provider, { structuredOutput: schema, tools: [tool] }))
       .rejects.toBeInstanceOf(LLMCapabilityError);
   });

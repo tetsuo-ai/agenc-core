@@ -1,11 +1,9 @@
 /**
  * abliteration.ai as a built-in provider. The `/v1/models` fixture holds the
- * three rows of the authenticated live list (2026-10-22) and the Large Flash
- * metadata read on 2026-10-23, whose limits and
- * prices match docs.abliteration.ai, and four `fixture-*` rows shaped by the
- * OpenAPI schema (`PublicModelListResponse`): a locked model, a model that is
- * not ready, a model without tools, and a model the bundled catalog does not
- * know.
+ * six rows of the authenticated live list (2026-12-25) and four `fixture-*`
+ * rows shaped by the OpenAPI schema (`PublicModelListResponse`): a locked
+ * model, a model that is not ready, a model without tools, and a model the
+ * bundled catalog does not know.
  */
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -51,7 +49,8 @@ import {
   LLMRateLimitError,
   LLMServerError,
 } from "../../../../src/llm/errors.js";
-import type { LLMMessage, LLMTool } from "../../../../src/llm/types.js";
+import type { LLMChatOptions, LLMMessage, LLMTool } from "../../../../src/llm/types.js";
+import { chatTurn, PNG, runModelTurn } from "../../../helpers/provider-model-session.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../../fixtures/abliteration-models.json", import.meta.url), "utf8"));
 const provider = "abliteration" as ProviderName;
@@ -60,6 +59,8 @@ const V2 = "abliterated-model-large-v2";
 const BASE = "abliterated-model";
 const LARGE = "abliterated-model-large";
 const FLASH = "abliterated-model-large-flash";
+const FLASH_V2 = "abliterated-model-large-flash-v2";
+const ARLEN = "arlen-1";
 const IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const tool: LLMTool = {
   type: "function",
@@ -166,15 +167,17 @@ describe("abliteration.ai built-in provider", () => {
 
   test("bundles the documented models with their limits, modalities and prices", async () => {
     expect(ABLITERATION_MODELS.map(model => [model.model, model.displayName])).toEqual([
-      [V2, "Abliterated Large v2"], [BASE, "Abliterated Model"], [LARGE, "Abliterated Large"],
-      [FLASH, "Abliterated Large Flash"],
+      [V2, "Abliterated Large v2"], [ARLEN, "arlen-1"], [FLASH_V2, "Abliterated Large Flash v2"],
+      [BASE, "Abliterated Model"], [LARGE, "Abliterated Large"], [FLASH, "Abliterated Large Flash"],
     ]);
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.abliteration).toEqual([V2, BASE, LARGE, FLASH]);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.abliteration).toEqual([V2, ARLEN, FLASH_V2, BASE, LARGE, FLASH]);
     const expected = {
-      [BASE]: { context: 262_144, output: 262_134, image: true, prices: [1, 0.1, 3] },
-      [V2]: { context: 1_000_000, output: 999_990, image: false, prices: [3, 0.3, 5] },
-      [LARGE]: { context: 1_000_000, output: 999_990, image: false, prices: [3, 0.3, 5] },
-      [FLASH]: { context: 1_048_576, output: 262_144, image: true, prices: [1, 0.1, 2] },
+      [BASE]: { context: 262_144, output: 262_134, image: true, schemaBesideTools: true, prices: [1, 0.1, 3] },
+      [V2]: { context: 1_000_000, output: 999_990, image: false, schemaBesideTools: false, prices: [3, 0.3, 5] },
+      [LARGE]: { context: 1_000_000, output: 999_990, image: false, schemaBesideTools: false, prices: [3, 0.3, 5] },
+      [FLASH]: { context: 1_048_576, output: 262_144, image: true, schemaBesideTools: true, prices: [1, 0.1, 2] },
+      [FLASH_V2]: { context: 1_048_576, output: 393_216, image: true, schemaBesideTools: true, prices: [1, 0.1, 2] },
+      [ARLEN]: { context: 1_048_576, output: 1_048_576, image: true, schemaBesideTools: true, prices: [3, 0.3, 10] },
     } as const;
     for (const [model, facts] of Object.entries(expected)) {
       const entry = resolveRegisteredModelCatalogEntry({ provider: "abliteration", model });
@@ -189,6 +192,11 @@ describe("abliteration.ai built-in provider", () => {
         supportsToolUse: true,
         supportsThinking: true,
         supportsParallelToolCalls: true,
+        supportsStructuredOutput: true,
+        supportsStructuredOutputWithTools: facts.schemaBesideTools,
+      });
+      expect(resolveProviderCapabilityEntry({ provider: "abliteration", model })).toMatchObject({
+        supportsStructuredOutput: true, supportsStructuredOutputWithTools: facts.schemaBesideTools,
       });
       const [input, cached, output] = facts.prices;
       expect(DEFAULT_MODEL_COSTS[`abliteration:${model}`]).toEqual({
@@ -210,13 +218,19 @@ describe("abliteration.ai built-in provider", () => {
     expect(await new ModelMetadataResolver({ env: {} }).resolve({ provider: "abliteration", model: FLASH, config: {} })).toMatchObject({
       contextWindow: 1_048_576, maxOutputTokens: 64_000, maxOutputTokensUpperLimit: 262_144, usedFallbackModelMetadata: false,
     });
+    expect(await new ModelMetadataResolver({ env: {} }).resolve({ provider: "abliteration", model: FLASH_V2, config: {} })).toMatchObject({
+      contextWindow: 1_048_576, maxOutputTokens: 64_000, maxOutputTokensUpperLimit: 393_216, usedFallbackModelMetadata: false,
+    });
+    expect(await new ModelMetadataResolver({ env: {} }).resolve({ provider: "abliteration", model: ARLEN, config: {} })).toMatchObject({
+      contextWindow: 1_048_576, maxOutputTokens: 65_536, maxOutputTokensUpperLimit: 1_048_576, usedFallbackModelMetadata: false,
+    });
   });
 
-  test("Large Flash inherits abliteration's retention policy, including endpoint overrides", () => {
+  test.each([FLASH, FLASH_V2, ARLEN])("%s inherits abliteration's retention policy, including endpoint overrides", model => {
     const status = (model: string, env = {}) => resolveZeroDataRetentionStatus({ provider, model, env, config: {} });
-    expect(status(FLASH)).toEqual(status(V2));
-    expect(status(FLASH)).toMatchObject({ state: "zdr" });
-    expect(status(FLASH, { ABLITERATION_BASE_URL: "https://proxy.example/v1" })).toMatchObject({ state: "unknown" });
+    expect(status(model)).toEqual(status(V2));
+    expect(status(model)).toMatchObject({ state: "zdr" });
+    expect(status(model, { ABLITERATION_BASE_URL: "https://proxy.example/v1" })).toMatchObject({ state: "unknown" });
   });
 
   test("offers each model's own reasoning modes and sends only those", () => {
@@ -225,17 +239,20 @@ describe("abliteration.ai built-in provider", () => {
     expect(contract(BASE).defaultLevel).toBeUndefined();
     expect(contract(V2)).toMatchObject({ registered: true, levels: ["low", "high", "max"], defaultLevel: "high" });
     expect(contract(LARGE)).toMatchObject({ registered: true, levels: ["high", "max"], defaultLevel: "high" });
-    expect(contract(FLASH)).toMatchObject({ registered: true, levels: ["none", "low", "high", "max"], defaultLevel: "high" });
-    for (const model of [BASE, V2, LARGE, FLASH]) {
+    for (const model of [FLASH, FLASH_V2, ARLEN]) {
+      expect(contract(model)).toMatchObject({ registered: true, levels: ["none", "low", "high", "max"], defaultLevel: "high" });
+    }
+    for (const model of [BASE, V2, LARGE, FLASH, FLASH_V2, ARLEN]) {
       const hints = chatCompletionsCapabilityHintsForProvider("abliteration", model);
       expect(hints.acceptsReasoningEffort).toBe(true);
       expect(hints.reasoningEffortAllowedValues).toEqual(new Set(contract(model).levels));
     }
   });
 
-  test("gates image input to the base model and Large Flash", async () => {
-    expect(resolveProviderCapabilityEntry({ provider: "abliteration", model: BASE })).toMatchObject({ supportsImageInput: true, acceptsImageHistory: true });
-    expect(resolveProviderCapabilityEntry({ provider: "abliteration", model: FLASH })).toMatchObject({ supportsImageInput: true, acceptsImageHistory: true });
+  test("sends images to every model but Large and Large v2", async () => {
+    for (const model of [BASE, FLASH, FLASH_V2, ARLEN]) {
+      expect(resolveProviderCapabilityEntry({ provider: "abliteration", model })).toMatchObject({ supportsImageInput: true, acceptsImageHistory: true });
+    }
     for (const model of [V2, LARGE]) {
       expect(resolveProviderCapabilityEntry({ provider: "abliteration", model })).toMatchObject({ supportsImageInput: false, acceptsImageHistory: false });
     }
@@ -244,14 +261,14 @@ describe("abliteration.ai built-in provider", () => {
     await expect(createProvider(provider, { apiKey: key, model: V2, extra: { fetchImpl: text.fetchImpl, maxRetries: 0 } })
       .chat([message])).rejects.toThrow("does not support image input");
     expect(text.chat).not.toHaveBeenCalled();
-    for (const model of [BASE, FLASH]) {
+    for (const model of [BASE, FLASH, FLASH_V2, ARLEN]) {
       const vision = chatFetch(reply());
       await createProvider(provider, { apiKey: key, model, extra: { fetchImpl: vision.fetchImpl, maxRetries: 0 } }).chat([message]);
       expect(JSON.stringify(vision.body().messages)).toContain(IMAGE);
     }
   });
 
-  test.each([V2, FLASH])("%s sends abliteration's request shape and streamed usage", async model => {
+  test.each([V2, FLASH, FLASH_V2, ARLEN])("%s sends abliteration's request shape and streamed usage", async model => {
     const http = chatFetch(reply(), sse([
       { choices: [{ index: 0, delta: { content: "ok" } }] },
       { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
@@ -281,7 +298,7 @@ describe("abliteration.ai built-in provider", () => {
     expect(streamed.usage).toMatchObject({ promptTokens: 12, cachedInputTokens: 8 });
   });
 
-  test.each([V2, FLASH])("%s repeats the session cache key in the provider's routing header", async model => {
+  test.each([V2, FLASH, FLASH_V2, ARLEN])("%s repeats the session cache key in the provider's routing header", async model => {
     const http = chatFetch(reply(), sse([
       { choices: [{ index: 0, delta: { content: "ok" } }] },
       { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
@@ -363,22 +380,28 @@ describe("abliteration.ai built-in provider", () => {
     // 500k fresh at $1, 500k cached at $0.10 and 1M out at $3 per million.
     expect(computeUsdCostWithResolution(usage(BASE, 1_000_000, 500_000, 1_000_000), DEFAULT_MODEL_COSTS).costUsd).toBeCloseTo(3.55, 10);
     expect(computeUsdCostWithResolution(usage(FLASH, 1_000_000, 500_000, 100_000), DEFAULT_MODEL_COSTS).costUsd).toBeCloseTo(0.75, 10);
+    expect(computeUsdCostWithResolution(usage(FLASH_V2, 1_000_000, 500_000, 100_000), DEFAULT_MODEL_COSTS).costUsd).toBeCloseTo(0.75, 10);
+    // 500k fresh at $3, 500k cached at $0.30 and 100k out at $10 per million.
+    expect(computeUsdCostWithResolution(usage(ARLEN, 1_000_000, 500_000, 100_000), DEFAULT_MODEL_COSTS).costUsd).toBeCloseTo(2.65, 10);
   });
 
   test("reads the live model list: available, ready models with their limits, modalities and prices", async () => {
     const models = parseAbliterationModels(fixture);
     // Locked, not-ready and tool-less models are left out; the default model leads.
-    expect(models.map(model => model.model)).toEqual([V2, BASE, LARGE, FLASH, "fixture-new-model"]);
+    expect(models.map(model => model.model)).toEqual([V2, ARLEN, FLASH_V2, BASE, LARGE, FLASH, "fixture-new-model"]);
     expect(models.find(model => model.model === "fixture-new-model")).toMatchObject({
       displayName: "Fixture New Model", contextWindow: 524_288, maxOutputTokens: 524_278, vision: true, thinking: true,
       // Effort levels are not published; an unknown model is sent none.
       reasoningLevels: [],
+      // The list names structured output, not whether it holds beside tools.
+      structuredOutput: true, structuredOutputWithTools: false,
       cost: { inputUsdPer1K: 0.002, outputUsdPer1K: 0.006, cachedInputUsdPer1K: 0.0002, cachedInputIncludedInInputTokens: true },
     });
     // The live rows agree with the bundled ones.
     for (const bundled of ABLITERATION_MODELS) {
       expect(models.find(model => model.model === bundled.model)).toEqual(bundled);
     }
+    expect(models.filter(model => !model.model.startsWith("fixture-"))).toEqual(ABLITERATION_MODELS);
     expect(parseAbliterationModels({ data: "not a list" })).toEqual([]);
     expect(parseAbliterationModels({ data: [{ id: "x", access: { available: true, locked: false }, is_ready: true, output_modalities: ["image"] }] })).toEqual([]);
 
@@ -387,7 +410,7 @@ describe("abliteration.ai built-in provider", () => {
     expect(await new ModelMetadataResolver({ fetchImpl, env: {} }).discoverAbliterationModels({})).toBeUndefined();
     expect(fetchImpl).not.toHaveBeenCalled();
     const discovered = await new ModelMetadataResolver({ fetchImpl, env: { ABLIT_KEY: key } }).discoverAbliterationModels({});
-    expect(discovered?.map(model => model.model)).toEqual([V2, BASE, LARGE, FLASH, "fixture-new-model"]);
+    expect(discovered?.map(model => model.model)).toEqual([V2, ARLEN, FLASH_V2, BASE, LARGE, FLASH, "fixture-new-model"]);
     expect(String(fetchImpl.mock.calls[0]?.[0])).toBe("https://api.abliteration.ai/v1/models");
     expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get("authorization")).toBe(`Bearer ${key}`);
     // The published rows and prices now answer for the live-only model.
@@ -403,7 +426,7 @@ describe("abliteration.ai built-in provider", () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => json(fixture));
     const saved = vi.fn((name: string) => name === "abliteration" ? "ak_saved_fixture" : undefined);
     const models = await new ModelMetadataResolver({ fetchImpl, env: {}, readSavedApiKey: saved }).discoverAbliterationModels({});
-    expect(models?.map(model => model.model)).toEqual([V2, BASE, LARGE, FLASH, "fixture-new-model"]);
+    expect(models?.map(model => model.model)).toEqual([V2, ARLEN, FLASH_V2, BASE, LARGE, FLASH, "fixture-new-model"]);
     expect(saved).toHaveBeenCalledWith("abliteration");
     expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer ak_saved_fixture");
     // A variable wins over the saved key.
@@ -424,9 +447,10 @@ describe("abliteration.ai built-in provider", () => {
     expect(JSON.stringify(present)).not.toContain(key);
   });
 
-  test("offers /effort off on the base model and Large Flash", () => {
-    expect(modelOffersEffortOffForContext(BASE, { provider: "abliteration" } as never)).toBe(true);
-    expect(modelOffersEffortOffForContext(FLASH, { provider: "abliteration" } as never)).toBe(true);
+  test("offers /effort off on every model but Large and Large v2", () => {
+    for (const model of [BASE, FLASH, FLASH_V2, ARLEN]) {
+      expect(modelOffersEffortOffForContext(model, { provider: "abliteration" } as never)).toBe(true);
+    }
     expect(modelOffersEffortOffForContext(V2, { provider: "abliteration" } as never)).toBe(false);
     expect(modelOffersEffortOffForContext(LARGE, { provider: "abliteration" } as never)).toBe(false);
   });
@@ -480,6 +504,68 @@ describe("abliteration.ai built-in provider", () => {
     const limited = await client.chat([{ role: "user", content: "hi" }]).catch((error: unknown) => error as LLMRateLimitError);
     expect(limited).toBeInstanceOf(LLMRateLimitError);
     expect(limited.retryAfterMs).toBe(7_000);
+  });
+
+  const schema: LLMChatOptions["structuredOutput"] = { schema: { type: "json_schema", name: "capital", strict: true,
+    schema: { type: "object", properties: { city: { type: "string" } }, required: ["city"], additionalProperties: false } } };
+
+  test.each([V2, LARGE, BASE, FLASH, FLASH_V2, ARLEN])("%s answers in a strict JSON schema without tools", async model => {
+    const http = chatFetch(reply({ content: '{"city":"Paris"}' }));
+    const client = createProvider(provider, { apiKey: key, model, extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
+    const answer = await client.chat([{ role: "user", content: "Capital of France?" }], { tools: [], structuredOutput: schema });
+    expect(http.body(0).response_format).toEqual({ type: "json_schema", json_schema: { name: "capital", strict: true, schema: schema!.schema!.schema } });
+    expect(http.body(0)).not.toHaveProperty("tools");
+    expectDocumentedRequest(http.body(0));
+    expect(answer.structuredOutput?.parsed).toEqual({ city: "Paris" });
+  });
+
+  test.each([BASE, FLASH, FLASH_V2, ARLEN])("%s takes the schema beside tools", async model => {
+    const http = chatFetch(reply({ content: '{"city":"Paris"}' }));
+    const client = createProvider(provider, { apiKey: key, model, tools: [tool], extra: { fetchImpl: http.fetchImpl, maxRetries: 0 } });
+    const answer = await client.chat([{ role: "user", content: "Capital of France?" }], { structuredOutput: schema });
+    expect(http.body(0)).toMatchObject({ response_format: { type: "json_schema" }, tools: [{ type: "function" }] });
+    expect(answer.structuredOutput?.parsed).toEqual({ city: "Paris" });
+  });
+
+  test.each([V2, LARGE, "fixture-new-model"])("%s is not asked for a schema beside tools", async model => {
+    const chat = vi.fn<typeof fetch>();
+    const fetchImpl: typeof fetch = async (input, init) => String(input).endsWith("/models") ? json(fixture) : chat(input, init);
+    const client = createProvider(provider, { apiKey: key, model, tools: [tool], extra: { fetchImpl, maxRetries: 0 } });
+    await expect(client.chat([{ role: "user", content: "Capital of France?" }], { structuredOutput: schema }))
+      .rejects.toThrow(`${model} does not keep a JSON schema while tools are offered. Ask for the schema in a request without tools.`);
+    expect(chat).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    // 600 fresh, 400 cached and 100 out in each of three calls.
+    [ARLEN, 3 * (600 * 3 + 400 * 0.3 + 100 * 10) / 1e6, "$0.0088"],
+    [FLASH_V2, 3 * (600 * 1 + 400 * 0.1 + 100 * 2) / 1e6, "$0.0025"],
+  ] as const)("runs a whole session turn on %s", async (model, costUsd, shown) => {
+    const turn = await runModelTurn({ provider, model, picture: true, answer: chatTurn(model, {
+      reasoningField: "reasoning",
+      refuses: body => {
+        const unknown = Object.keys(body).filter(field => !DOCUMENTED_REQUEST_FIELDS.has(field));
+        return unknown.length > 0 ? `unknown fields ${unknown.join(", ")}` : undefined;
+      },
+    }) });
+    expect(turn.errors).toEqual([]);
+    expect(turn.requests).toHaveLength(3);
+    const first = turn.requests[0]!.body;
+    expect(first.messages[0]).toMatchObject({ role: "system", content: expect.stringContaining("You are AgenC") });
+    expect(JSON.stringify(first.messages[1])).toContain(PNG);
+    expect(first).toMatchObject({ stream: true, reasoning_effort: "high", parallel_tool_calls: true });
+    // Two calls in one reply, their arguments in mixed pieces, then one call alone.
+    expect(turn.calls).toEqual([
+      { name: "city_time", city: "Oslo" }, { name: "city_weather", city: "Bergen" }, { name: "city_weather", city: "Bergen" },
+    ]);
+    const last = turn.requests[2]!.body.messages as Array<Record<string, any>>;
+    expect(last.map(message => message.role)).toEqual(["system", "user", "assistant", "tool", "tool", "assistant", "tool"]);
+    expect(last[2]!.tool_calls.map((call: Record<string, any>) => call.function.arguments)).toEqual(['{"city":"Oslo"}', '{"city":"Bergen"}']);
+    expect(turn.thinking).toBe("Round 1: look it up.Round 2: look it up.Both are known now.");
+    expect(turn.answer).toBe("Oslo 12:00, Bergen rain.");
+    expect(turn.cost.totalCostUsd).toBeCloseTo(costUsd, 10);
+    expect(turn.cost.hasUnknownCost).toBe(false);
+    expect(turn.costText).toContain(`Session cost: ${shown} `);
   });
 
   test("round-trips a streamed tool call against a local abliteration.ai mock", async () => {

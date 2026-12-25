@@ -525,8 +525,7 @@ const PROVIDER_CAPABILITIES: Readonly<Record<string, ProviderCapabilityDefinitio
   },
   abliteration: {
     // abliteration.ai lists each model's modalities and features with its
-    // live list; the bundled rows answer until that list has been read. Only
-    // abliterated-model takes images.
+    // live list; the bundled rows answer until that list has been read.
     ...HOSTED_CHAT_COMPATIBLE_CAPABILITIES,
     supportsImageInput: catalogSeesImages("abliteration"),
     acceptsImageHistory: catalogSeesImages("abliteration"),

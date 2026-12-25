@@ -127,13 +127,17 @@ describe("saved provider keys", () => {
 });
 
 describe("providers screen snapshot", () => {
-  it("lists Large Flash in /model and /providers with its catalog label and capabilities", () => {
+  it.each([
+    ["abliterated-model-large-flash", "Abliterated Large Flash"],
+    ["abliterated-model-large-flash-v2", "Abliterated Large Flash v2"],
+    ["arlen-1", "arlen-1"],
+  ])("lists %s in /model and /providers with its catalog label and capabilities", (model, label) => {
     const { home, environment } = tempHome();
     const ctx = ctxFor({ home, environment, provider: "abliteration", model: "abliterated-model-large-v2" });
-    expect(readModelMenuSnapshot(ctx).rows.find(row => row.provider === "abliteration" && row.displayModel === "abliterated-model-large-flash"))
-      .toMatchObject({ model: "abliterated-model-large-flash", selectable: true });
-    expect(readProvidersHubModels(ctx, "abliteration").find(row => row.displayModel === "abliterated-model-large-flash"))
-      .toMatchObject({ label: "Abliterated Large Flash", tags: "vision · thinking", current: false, isDefault: false });
+    expect(readModelMenuSnapshot(ctx).rows.find(row => row.provider === "abliteration" && row.displayModel === model))
+      .toMatchObject({ model, selectable: true });
+    expect(readProvidersHubModels(ctx, "abliteration").find(row => row.displayModel === model))
+      .toMatchObject({ label, tags: "vision · thinking", current: false, isDefault: false });
   });
   it("uses the discovered Venice trait default in the provider picker", () => {
     const { home, environment } = tempHome();

@@ -623,7 +623,7 @@ export function chatCompletionsCapabilityHintsForProvider(
       ...(gatewayFamily === "openai" ? { replaysReasoningDetails: true } : {}),
     } : {}),
     ...(slug === "abliteration" ? {
-      // Image input follows the model catalog, including Large Flash.
+      // Image input follows the model catalog.
       acceptsDirectImageInput: acceptsToolResultImages,
       toolResultImagePolicy: acceptsToolResultImages ? "relay_as_user" as const : "strip" as const,
       // Chat Completions rejects an empty `tools` array and a tool choice
