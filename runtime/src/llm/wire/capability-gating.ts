@@ -631,11 +631,15 @@ export function chatCompletionsCapabilityHintsForProvider(
       // Chat Completions rejects an empty `tools` array and a tool choice
       // without tools.
       omitsToolControlsWithoutTools: true,
-      // The live API sends the trace as `reasoning` (stream deltas and
-      // messages, checked 2026-10-22); the docs name it `reasoning_content`.
-      // Either is shown as thinking. Neither is sent back.
-      reasoningContentField: "reasoning" as const,
-      reasoningContentFallbackField: "reasoning_content" as const,
+      // arlen-1, the Flash models and abliterated-model send the trace as
+      // `reasoning`, Large and Large V2 as `reasoning_content` (checked
+      // 2026-12-25). Either is shown as thinking. It goes back as
+      // `reasoning_content`, which every request message may carry: the
+      // server counts all of it as input, and without it the model works out
+      // again in every call what it had already settled in the turn.
+      replaysReasoningContent: true,
+      reasoningContentField: "reasoning_content" as const,
+      reasoningContentFallbackField: "reasoning" as const,
       // A stable key per session routes its requests to a server that holds
       // the cached prefix (docs.abliteration.ai/capabilities/prompt-caching).
       // The session header carries the same key; with both present the
