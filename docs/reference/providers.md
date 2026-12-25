@@ -344,10 +344,10 @@ they run only through the Grok Build CLI ACP path. See
 | `zai-coding-plan` | Z.AI Coding Plan | `glm-5.3` | `https://api.z.ai/api/coding/paas/v4` | `ZAI_CODING_PLAN_API_KEY` | `ZAI_CODING_PLAN_BASE_URL` | `api-key` |
 | `gemini` | Gemini | `gemini-3.8-flash` | `https://generativelanguage.googleapis.com/v1beta` | `GEMINI_API_KEY`, `GOOGLE_API_KEY` | `GEMINI_BASE_URL` | `api-key` |
 | `kimi` | Kimi (Moonshot) | `kimi-k3` | `https://api.moonshot.ai/v1` | `MOONSHOT_API_KEY` | _(fixed global endpoint)_ | `api-key` |
-| `mistral` | Mistral | `mistral-medium-latest` | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | `MISTRAL_BASE_URL` | `api-key` |
-| `nvidia-nim` | NVIDIA NIM | `nvidia/nemotron-3-super-120b-a12b` | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | `NVIDIA_BASE_URL` | `api-key` |
-| `minimax` | MiniMax | `MiniMax-M2.5` | `https://api.minimax.io/v1` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` | `api-key` |
-| `github` | GitHub Copilot | `gpt-5.3-codex` | `https://api.githubcopilot.com` | `GITHUB_TOKEN`, `GH_TOKEN` | `GITHUB_BASE_URL` | `api-key` |
+| `mistral` | Mistral | `mistral-large-4-0` | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | `MISTRAL_BASE_URL` | `api-key` |
+| `nvidia-nim` | NVIDIA NIM | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | `NVIDIA_BASE_URL` | `api-key` |
+| `minimax` | MiniMax | `MiniMax-M4` | `https://api.minimax.io/v1` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` | `api-key` |
+| `github` | GitHub Copilot | `gpt-6.2-sol` | `https://api.githubcopilot.com` | `GITHUB_TOKEN`, `GH_TOKEN` | `GITHUB_BASE_URL` | `api-key` |
 | `amazon-bedrock` | Amazon Bedrock | `amazon.nova-pro-v1:0` | `https://bedrock-runtime.us-east-1.amazonaws.com` | access: `AWS_BEDROCK_ACCESS_KEY_ID`, `AWS_ACCESS_KEY_ID`; secret: `AWS_BEDROCK_SECRET_ACCESS_KEY`, `AWS_SECRET_ACCESS_KEY`; optional session: `AWS_BEDROCK_SESSION_TOKEN`, `AWS_SESSION_TOKEN` | `AWS_BEDROCK_BASE_URL` | `environment` |
 
 `openrouter` uses your own OpenRouter key, including for free models. There is
@@ -617,8 +617,9 @@ MiniMax's current models, read December 25, 2026
 They take images, always think and accept only `tool_choice: "auto"`. AgenC never
 sends the switch that turns M3's thinking off to them, returns their
 `reasoning_content` unchanged, and leaves `reasoning_effort` out at `max`, which
-is what they run without it. MiniMax now lists `MiniMax-M3`, AgenC's default,
-under its legacy models, without an end date.
+is what they run without it. `MiniMax-M4` is AgenC's
+default. MiniMax now lists `MiniMax-M3`, the default before, under its legacy
+models, without an end date.
 
 MiniMax keeps AgenC's 131,072-token output reservation while its [API reference](https://platform.minimax.io/docs/api-reference/text-chat-openai)
 sets exact upper limits of 524,288 for M3 and 204,800 for every listed M2 variant.
@@ -646,8 +647,8 @@ unchanged. The exact limits, the efforts of Mistral 5 and of the GLM deployments
 and the images the GLM deployments take are from models.dev. `mistral-large-latest` serves Large
 4; Large 3 is `mistral-large-2512`. Mistral ends `codestral-latest`
 (`codestral-2508`) on December 31, 2026, without a replacement, and
-`mistral-medium-latest` (Medium 3.5), AgenC's default, on April 30, 2027, in
-favor of Large 4. From its last day on a model is not offered, and a request for
+`mistral-medium-latest` (Medium 3.5), AgenC's default until this version, on
+April 30, 2027, in favor of Large 4, `mistral-large-4-0`, the default now. From its last day on a model is not offered, and a request for
 it is answered with the date before it is sent.
 
 Groq defaults to `openai/gpt-oss-120b`. Its reviewed public catalog also
