@@ -97,7 +97,7 @@ describe("provider/model configuration authority", () => {
     ["gpt-5", "openai", "gpt-5"],
     ["claude-opus-4-7", "anthropic", "claude-opus-4-7"],
     ["deepseek-v4-pro:0813", "ollama-cloud", "deepseek-v4-pro:0813"],
-    ["github:copilot", "github", "gpt-5.3-codex"],
+    ["github:copilot", "github", "gpt-6.2-sol"],
   ])(
     "known model-only selection couples %s to %s",
     (model, provider, expectedModel) => {

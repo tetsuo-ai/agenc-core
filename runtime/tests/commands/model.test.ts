@@ -915,19 +915,19 @@ describe("modelCommand", () => {
     const row = snapshot.rows.find(
       (candidate) =>
         candidate.provider === "github" &&
-        candidate.displayModel === "gpt-5.3-codex",
+        candidate.displayModel === "gpt-6.2-sol",
     );
 
     expect(row).toMatchObject({
       provider: "github",
-      model: "github:copilot:gpt-5.3-codex",
-      displayModel: "gpt-5.3-codex",
+      model: "github:copilot:gpt-6.2-sol",
+      displayModel: "gpt-6.2-sol",
       status: "default",
       selectable: true,
     });
-    expect(modelMenuFallback(snapshot)).toContain("github:gpt-5.3-codex");
+    expect(modelMenuFallback(snapshot)).toContain("github:gpt-6.2-sol");
     expect(modelMenuFallback(snapshot)).not.toContain(
-      "github:github:copilot:gpt-5.3-codex",
+      "github:github:copilot:gpt-6.2-sol",
     );
   });
 

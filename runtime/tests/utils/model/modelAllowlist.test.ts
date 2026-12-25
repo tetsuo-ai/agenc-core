@@ -75,12 +75,12 @@ describe("managed model allowlist", () => {
 
   test("keeps accepted Copilot default aliases out of selectable catalog data", () => {
     expect(
-      isModelAllowed("github", "gpt-5.3-codex", {
+      isModelAllowed("github", "gpt-6.2-sol", {
         availableModels: ["github:copilot"],
       }),
     ).toBe(true);
     expect(
-      isModelAllowed("github", "gpt-5.3-codex", {
+      isModelAllowed("github", "gpt-6.2-sol", {
         availableModels: ["copilot"],
       }),
     ).toBe(true);
