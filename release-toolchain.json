@@ -268,6 +268,16 @@
       "runnerArch": "ARM64",
       "imageProfiles": [
         {
+          "imageVersion": "20261215.0602.1",
+          "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/e6ed43a08d6765b7122427ce19f292e52a53c18f/images/macos/macos-15-arm64-Readme.md",
+          "inventorySha256": "510e35503f3b295bf236d29061e797384bcbc6f03b31e0434b4149cbb3d1b79e",
+          "inventoryBytes": 27653,
+          "xcodeVersion": "16.4",
+          "xcodeBuild": "16F6",
+          "macosSdkVersion": "15.5",
+          "clangVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)"
+        },
+        {
           "imageVersion": "20261112.0539.3",
           "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/b29df567a4747100d4791a58d01d5dd8deb00b99/images/macos/macos-15-arm64-Readme.md",
           "inventorySha256": "a64207d4fbc1685a7b6d1fa9110195deee86ffcf8fba9270a451c52ee368158c",
@@ -335,6 +345,16 @@
       "runnerArch": "X64",
       "imageProfiles": [
         {
+          "imageVersion": "20261215.0925.1",
+          "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/d6c8b6f4ab97af8bd0f5c72678fcca2688d87efe/images/macos/macos-15-Readme.md",
+          "inventorySha256": "40219418431379d5e73ad7b9e762e98f0a1e14eaa7c254ce057045d1abe8b36f",
+          "inventoryBytes": 25937,
+          "xcodeVersion": "16.4",
+          "xcodeBuild": "16F6",
+          "macosSdkVersion": "15.5",
+          "clangVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)"
+        },
+        {
           "imageVersion": "20260824.0482.1",
           "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/f10516542b8f2fef89b652a8d5f5de63aa543b77/images/macos/macos-15-Readme.md",
           "inventorySha256": "1de4b226036b0d24fca39de51eea4c44285b336dfd3b1db2056bcf0aca639f23",
@@ -371,6 +391,19 @@
       "imageOS": "win25-vs2026",
       "runnerArch": "X64",
       "imageProfiles": [
+        {
+          "imageVersion": "20261213.340.1",
+          "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/e0e698c0069024388ecf0f892e63270d337dc4ca/images/windows/Windows2025-VS2026-Readme.md",
+          "inventorySha256": "a0a51bd8c61dbd22fd53db8382ff53c132d1bfdb6c057eea910d3963e1624456",
+          "inventoryBytes": 36018,
+          "visualStudioVersion": "18.13.12503.80",
+          "visualStudioInstallPath": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise",
+          "msvcToolsVersion": "14.52.37025",
+          "msvcCompilerVersion": "19.52.37032",
+          "msvcCompilerSha256": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+          "msvcLinkerSha256": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+          "windowsSdkVersion": "10.0.26100.0"
+        },
         {
           "imageVersion": "20261103.298.1",
           "inventoryUrl": "https://raw.githubusercontent.com/actions/runner-images/0471fcb4ccff9a5b05d3fa2ccd932d470e3d6d38/images/windows/Windows2025-VS2026-Readme.md",
