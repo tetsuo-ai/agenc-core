@@ -968,6 +968,13 @@ describe("reproducible install and release contract", () => {
         runnerArch: "ARM64",
         imageProfiles: [
           {
+            imageVersion: "20261215.0602.1",
+            xcodeVersion: "16.4",
+            xcodeBuild: "16F6",
+            macosSdkVersion: "15.5",
+            clangVersion: "Apple clang version 17.0.0 (clang-1700.0.13.5)",
+          },
+          {
             imageVersion: "20261112.0539.3",
             xcodeVersion: "16.4",
             xcodeBuild: "16F6",
@@ -1015,6 +1022,7 @@ describe("reproducible install and release contract", () => {
         runnerLabel: "macos-15-intel",
         runnerArch: "X64",
         imageProfiles: [
+          { imageVersion: "20261215.0925.1" },
           { imageVersion: "20260824.0482.1" },
           { imageVersion: "20260727.0377.1" },
           { imageVersion: "20260720.0353.1" },
@@ -1025,6 +1033,17 @@ describe("reproducible install and release contract", () => {
         imageOS: "win25-vs2026",
         runnerArch: "X64",
         imageProfiles: [
+          {
+            imageVersion: "20261213.340.1",
+            visualStudioVersion: "18.13.12503.80",
+            msvcToolsVersion: "14.52.37025",
+            msvcCompilerVersion: "19.52.37032",
+            msvcCompilerSha256:
+              "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+            msvcLinkerSha256:
+              "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+            windowsSdkVersion: "10.0.26100.0",
+          },
           {
             imageVersion: "20261103.298.1",
             visualStudioVersion: "18.11.12328.437",
