@@ -61,9 +61,10 @@ async function lightPrefix(provider: "deepseek" | "openai") {
 describe("Light fixed prefix budget", () => {
   test.each([
     // DeepSeek head 4,050 -> 4,150 on purpose: job dsw's probe sentence (LIGHT_DEEPSEEK_PROBES), measured in its A/B.
+    // 4,150 -> 4,320 on purpose: its second sentence, short thoughts. 30 tokens more in, about 200 fewer out a task.
     // DeepSeek tools 2,350 -> 6,568 on purpose: the stable core catalog above (Fcch-8) plus whole-file Write,
     // measured exactly on the merged catalog. Other providers keep 2,350.
-    ["deepseek", 4_150, 6_568, ["system.searchTools", "exec_command", "write_stdin", "kill_process", "FileRead", "Write", "apply_patch"]],
+    ["deepseek", 4_320, 6_568, ["system.searchTools", "exec_command", "write_stdin", "kill_process", "FileRead", "Write", "apply_patch"]],
     ["openai", 3_600, 2_350, ["system.searchTools", "exec_command", "FileRead", "apply_patch"]],
   ] as const)("%s: head and tool schemas stay within budget and byte-stable", async (provider, headBudget, toolsBudget, names) => {
     const first = await lightPrefix(provider);

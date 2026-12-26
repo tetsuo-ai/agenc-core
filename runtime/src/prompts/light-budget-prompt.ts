@@ -56,13 +56,19 @@ const LIGHT_READ_AND_SEARCH =
  * Interactive DeepSeek Light (round 4 job dsw). In the race receipts DeepSeek Flash spent a model call on
  * `pytest --version`, `node --version`, `git status` or `git log` after reading the files in about a third of the long
  * and python cells ("check pytest availability", "examine git history for clues"). Replayed at that point
- * (jobs/dsw/replay), this sentence cut such probes from 12 of 32 responses to 3 of 32. A general working principle,
- * not a task hint; a missing tool still shows in the check itself (LIGHT_MISSING_CHECK_TOOLS). Unattended DeepSeek
+ * (jobs/dsw/replay), the first sentence cut such probes from 12 of 32 responses to 3 of 32. General working principles,
+ * not task hints; a missing tool still shows in the check itself (LIGHT_MISSING_CHECK_TOOLS). Unattended DeepSeek
  * Light keeps its environment checks; abliteration.ai's models keep their head (tools/light-profile.ts
  * lightUsesDeepSeekWorkRules).
+ *
+ * It used to end with "and do not search git history for the intended behavior". The model took that as a ban on
+ * `git diff` as well, quoted it, and worked out by hand what one look at the uncommitted change would have shown (its
+ * longest thoughts, up to 5,800 tokens). The second sentence is about the other half of its thinking: files drafted in
+ * thought and then written again, cases traced by hand that a command answers, details of the request weighed at length.
  */
 export const LIGHT_DEEPSEEK_PROBES =
-  "Run checks directly instead of first probing tool versions or availability, and do not search git history for the intended behavior.";
+  "Run checks directly instead of first probing tool versions or availability. Keep thoughts short: write a file instead of drafting it in thought, " +
+  "try behavior out with a command instead of tracing it by hand, and where the request leaves a detail open take the simplest reading.";
 
 /** Light's default finish rules: deliver, check, report. */
 export const LIGHT_FINISH = lightFinish(false);

@@ -1,6 +1,7 @@
 /**
  * Interactive DeepSeek Light (round 4 job dsw) runs checks directly instead of probing tool versions or
- * availability first, and does not search git history for the intended behavior. Every other head is unchanged.
+ * availability first, and is asked to write and try instead of drafting and tracing in thought. Every other head is
+ * unchanged.
  */
 import { describe, expect, test } from "vitest";
 import type { Session } from "../../src/session/session.js";
@@ -30,6 +31,11 @@ async function head(
 }
 
 describe("DeepSeek Light probes", () => {
+  test("nothing in the head keeps the model from looking at the change it is asked about", async () => {
+    // "Do not search git history" was read as "no git diff" too.
+    expect(await head("deepseek", "deepseek-flash")).not.toMatch(/git (?:history|log|diff)/i);
+  });
+
   test.each([
     ["deepseek", "deepseek-flash"],
     ["openrouter", "deepseek/deepseek-v4.1-flash-1017"],
