@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Session } from "../../src/session/session.js";
 import { assembleSystemPromptSnapshot } from "../../src/prompts/system-prompt.js";
 import { mkCtx } from "../fixtures.js";
-import { LIGHT_MISSING_CHECK_TOOLS } from "../../src/prompts/light-budget-prompt.js";
+import { LIGHT_DEEPSEEK_PROBES, LIGHT_MISSING_CHECK_TOOLS } from "../../src/prompts/light-budget-prompt.js";
 
 async function head(input: { nonInteractive: boolean; exactOutput?: boolean; styled?: boolean; provider?: string }) {
   const provider = input.provider ?? "deepseek";
@@ -55,7 +55,8 @@ describe("Light noninteractive acceptance review", () => {
   });
 
   test.each(["deepseek", "openai"])("bounds the added static prompt for %s", async provider => {
-    const before = await head({ nonInteractive: false, provider });
+    // Interactive DeepSeek has a sentence of its own that noninteractive work does not carry. It is no part of the review.
+    const before = (await head({ nonInteractive: false, provider })).replace(` ${LIGHT_DEEPSEEK_PROBES}`, "");
     const after = await head({ nonInteractive: true, provider });
     expect(after.length - before.length).toBeGreaterThan(0);
     expect(after.length - before.length).toBeLessThanOrEqual(provider === "deepseek" ? 400 : 800);
