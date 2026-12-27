@@ -1,8 +1,7 @@
-import { watchFile, unwatchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readAgenCDaemonProcessStart } from "../../app-server/daemon-instance-identity.js";
-import { readDaemonRuntimeInfo, resolveAgenCDaemonRuntimeInfoPath } from "../../app-server/daemon-runtime-info.js";
+import { type DaemonRuntimeInfo, readDaemonRuntimeInfo, resolveAgenCDaemonRuntimeInfoPath } from "../../app-server/daemon-runtime-info.js";
 import type { ValidationResult } from "../validation.js";
 import {
   disableAllPluginsOp,
@@ -230,33 +229,52 @@ async function detectProvenanceStrippedComponents(
   return stripped;
 }
 
-/** A detached daemon can leave its identity on disk after exit. Only
- * follow a running instance observed when this catalog command started. */
+/** Desktop can start the catalog first. Follow the first live daemon in this home. */
 async function followCatalogDaemon(options: AgenCPluginCliOptions) {
   if (!options.agencHome) return;
   const path = resolveAgenCDaemonRuntimeInfoPath(options.agencHome);
-  const initial = readDaemonRuntimeInfo(path);
-  if (!initial?.instanceId) return;
-  if (initial.stopping && await readAgenCDaemonProcessStart(initial.pid).catch(() => null) !== initial.processStart) {
-    return;
-  }
   const controller = new AbortController();
-  const check = () => {
-    const current = readDaemonRuntimeInfo(path);
-    if (current?.instanceId !== initial.instanceId || current?.stopping) controller.abort();
+  let followed: DaemonRuntimeInfo | undefined;
+  let staleId: string | undefined;
+  const check = async () => {
+    if (controller.signal.aborted) return;
+    let current = readDaemonRuntimeInfo(path);
+    if (!followed) {
+      if (!current?.instanceId || !current.processStart || current.instanceId === staleId) return;
+      // Check the start token once per instance. A stale record can name a reused PID.
+      const start = await readAgenCDaemonProcessStart(current.pid).catch(() => null);
+      if (start !== current.processStart) {
+        staleId = current.instanceId;
+        return;
+      }
+      followed = current;
+      current = readDaemonRuntimeInfo(path);
+    }
+    if (!current || current.stopping || current.instanceId !== followed.instanceId ||
+        current.pid !== followed.pid || current.processStart !== followed.processStart) {
+      return controller.abort();
+    }
+    // A crash can leave the record unchanged. Signal zero only checks for existence.
+    try {
+      process.kill(current.pid, 0);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") controller.abort();
+    }
   };
-  // Check before dispatch too, so a response between ticks cannot start another download.
-  watchFile(path, { interval: 100, persistent: false }, check);
-  check();
+  // Share an in-flight identity check between the timer and the next download.
+  let pending: Promise<void> | undefined;
+  const poll = () => pending ??= check().finally(() => { pending = undefined; });
+  await poll();
+  const timer = setInterval(poll, 100).unref();
   const fetcher: Fetcher = options.fetcher ?? globalThis.fetch;
   const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
-  const guarded: Fetcher = (url, init) => {
-    check();
+  const guarded: Fetcher = async (url, init) => {
+    await poll();
     signal.throwIfAborted();
     const combined = init?.signal && init.signal !== signal ? AbortSignal.any([signal, init.signal]) : signal;
     return fetcher(url, { ...init, signal: combined });
   };
-  return { options: { ...options, signal, fetcher: guarded }, dispose: () => unwatchFile(path, check) };
+  return { options: { ...options, signal, fetcher: guarded }, dispose: () => clearInterval(timer) };
 }
 
 export async function runAgenCPluginCli(

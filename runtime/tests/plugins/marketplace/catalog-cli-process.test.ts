@@ -5,8 +5,10 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAgenCDaemonProcessStart } from "../../../src/app-server/daemon-instance-identity.js";
 import { resolveAgenCDaemonRuntimeInfoPath, writeDaemonRuntimeInfo } from "../../../src/app-server/daemon-runtime-info.js";
 import { addMarketplaceOp } from "./marketplace.js";
 import { pluginSignaturePayloadBytes } from "../resolution.js";
@@ -177,26 +179,42 @@ describe("pinned advert refresh across CLI processes", () => {
   }, 20_000);
 });
 
-it("stops a separate catalog process during a logo body and retries it on the next run", async () => {
+it.each([
+  { initial: "running", name: "stops a separate catalog process during logo 20 and retries on the next run" },
+  { initial: "missing", name: "follows a daemon that starts after the catalog process" },
+  { initial: "stopped", name: "ignores a stale stop record and follows the next daemon" },
+  { initial: "dead", name: "ignores a dead daemon and follows the next daemon" },
+  { initial: "none", name: "finishes all 40 logos and exits without a daemon" },
+])("$name", async ({ initial }) => {
   const { root, pluginStorageRoot, workspaceRoot } = await processMarket("catalog-stop-", 40);
   const runtimePath = resolveAgenCDaemonRuntimeInfoPath(root);
+  const processStart = await readAgenCDaemonProcessStart(process.pid);
+  if (!processStart) throw new Error("missing test process identity");
   const daemon = {
-    pid: process.pid, instanceId: "test-instance", processStart: "test-start",
+    pid: process.pid, instanceId: "test-instance", processStart,
     runtimeVersion: "test", commit: "test", buildTime: "test", startedAt: new Date().toISOString(),
   };
-  writeDaemonRuntimeInfo(runtimePath, daemon);
+  if (initial === "running") writeDaemonRuntimeInfo(runtimePath, daemon);
+  if (initial === "stopped" || initial === "dead") {
+    writeDaemonRuntimeInfo(runtimePath, {
+      ...daemon, instanceId: "old-instance", pid: initial === "dead" ? 2_147_483_647 : process.pid,
+      processStart: "old-start", stopping: initial === "stopped",
+    });
+  }
+  const started = Promise.withResolvers<void>();
   const midway = Promise.withResolvers<void>();
   const logo = Buffer.from("89504e470d0a1a0a1234", "hex");
   const requests: string[] = [];
   let interrupted = false;
   const server = createServer((request, response) => {
+    started.resolve();
     const path = request.url!;
     requests.push(path.split("/").at(-1)!);
     if (path.endsWith("/plugin.json")) return response.end(JSON.stringify({ interface: { logo: "logo.png" } }));
     if (path.endsWith("/signature.json")) return response.writeHead(404).end();
-    const held = path.endsWith("/remote-19/logo.png") && !interrupted;
+    const held = initial !== "none" && path.endsWith("/remote-19/logo.png") && !interrupted;
     response.write(logo.subarray(0, 4));
-    const timer = setTimeout(() => response.end(logo.subarray(4)), held ? 1600 : 25);
+    const timer = setTimeout(() => response.end(logo.subarray(4)), held ? 1600 : 35);
     response.on("close", () => {
       clearTimeout(timer);
       if (held) interrupted = !response.writableEnded;
@@ -212,7 +230,7 @@ it("stops a separate catalog process during a logo body and retries it on the ne
       import { runAgenCPluginCli } from "./src/plugins/cli/pluginCliCommands.ts";
       const [pluginStorageRoot, workspaceRoot, agencHome, base] = process.argv.slice(1);
       const fetcher = (url, init) => fetch(base + new URL(url).pathname, init);
-      process.exitCode = await runAgenCPluginCli({ kind: "marketplace-catalog", json: true }, {
+      process.exitCode = await runAgenCPluginCli({ kind: "marketplace-catalog", product: "desktop", json: true }, {
         pluginStorageRoot, workspaceRoot, agencHome, fetcher, sessionTempRoot: workspaceRoot,
         env: { AGENC_SKIP_OFFICIAL_MARKETPLACE: "1" },
       });
@@ -223,17 +241,30 @@ it("stops a separate catalog process during a logo body and retries it on the ne
         { cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: ["ignore", "ignore", "inherit"], timeout: 10_000 });
       expect((await once(child, "exit"))[0]).toBe(0);
     };
+    const cardRequests = ["plugin.json", "signature.json", "logo.png"];
+    const cache = join(pluginStorageRoot, "marketplaces", ".logo-cache");
     const catalog = run();
-    await Promise.race([midway.promise, catalog.then(() => { throw new Error("catalog ended before logo 20"); })]);
+    if (initial === "none") {
+      await catalog;
+      expect(requests).toEqual(Array(40).fill(cardRequests).flat());
+      expect((await readdir(cache)).filter(file => file.endsWith(".png"))).toHaveLength(40);
+      return;
+    }
+    const earlyExit = catalog.then(() => { throw new Error("catalog ended before logo 20"); });
+    if (initial !== "running") {
+      // The first request proves the child already checked its startup record.
+      await Promise.race([started.promise, earlyExit]);
+      await delay(500);
+      writeDaemonRuntimeInfo(runtimePath, daemon);
+    }
+    await Promise.race([midway.promise, earlyExit]);
     const start = performance.now();
     writeDaemonRuntimeInfo(runtimePath, { ...daemon, stopping: true });
     await catalog;
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(1000);
     expect(interrupted).toBe(true);
-    const cardRequests = ["plugin.json", "signature.json", "logo.png"];
     expect(requests).toEqual(Array(20).fill(cardRequests).flat());
-    const cache = join(pluginStorageRoot, "marketplaces", ".logo-cache");
     const files = await readdir(cache);
     expect(files.filter(file => file.endsWith(".png"))).toHaveLength(19);
     for (const file of files) {
