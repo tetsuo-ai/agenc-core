@@ -1,15 +1,17 @@
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { once } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { resolveAgenCDaemonRuntimeInfoPath, writeDaemonRuntimeInfo } from "../../../src/app-server/daemon-runtime-info.js";
 import { addMarketplaceOp } from "./marketplace.js";
 import { pluginSignaturePayloadBytes } from "../resolution.js";
 
-async function processMarket(prefix: string) {
+async function processMarket(prefix: string, count = 1) {
   const root = await mkdtemp(join(tmpdir(), prefix));
   const pluginStorageRoot = join(root, "plugins");
   const workspaceRoot = join(root, "workspace");
@@ -17,9 +19,16 @@ async function processMarket(prefix: string) {
   await mkdir(join(market, ".agenc-plugin"), { recursive: true });
   await mkdir(workspaceRoot);
   await writeFile(join(market, ".agenc-plugin", "marketplace.json"), JSON.stringify({
-    metadata: { name: "team" }, plugins: [{ name: "remote",
-      source: { source: "git", url: "https://github.com/team/plugins.git", sha: "a".repeat(40) },
-      policy: { installation: "AVAILABLE", authentication: "ON_USE" } }],
+    metadata: { name: "team" },
+    plugins: Array.from({ length: count }, (_, index) => {
+      const name = count === 1 ? "remote" : `remote-${String(index).padStart(2, "0")}`;
+      return {
+        name,
+        source: { source: "git", url: "https://github.com/team/plugins.git", sha: "a".repeat(40),
+          ...(count === 1 ? {} : { path: name }) },
+        policy: { installation: "AVAILABLE", authentication: "ON_USE" },
+      };
+    }),
   }));
   await addMarketplaceOp({ pluginStorageRoot, workspaceRoot, source: market, name: "team" });
   return { root, pluginStorageRoot, workspaceRoot };
@@ -167,3 +176,84 @@ describe("pinned advert refresh across CLI processes", () => {
     expect((await readFile(join(root, "attempts"), "utf8")).trim().split("\n")).toEqual(["manifest"]);
   }, 20_000);
 });
+
+it("stops a separate catalog process during a logo body and retries it on the next run", async () => {
+  const { root, pluginStorageRoot, workspaceRoot } = await processMarket("catalog-stop-", 40);
+  const runtimePath = resolveAgenCDaemonRuntimeInfoPath(root);
+  const daemon = {
+    pid: process.pid, instanceId: "test-instance", processStart: "test-start",
+    runtimeVersion: "test", commit: "test", buildTime: "test", startedAt: new Date().toISOString(),
+  };
+  writeDaemonRuntimeInfo(runtimePath, daemon);
+  const midway = Promise.withResolvers<void>();
+  const logo = Buffer.from("89504e470d0a1a0a1234", "hex");
+  const requests: string[] = [];
+  let interrupted = false;
+  const server = createServer((request, response) => {
+    const path = request.url!;
+    requests.push(path.split("/").at(-1)!);
+    if (path.endsWith("/plugin.json")) return response.end(JSON.stringify({ interface: { logo: "logo.png" } }));
+    if (path.endsWith("/signature.json")) return response.writeHead(404).end();
+    const held = path.endsWith("/remote-19/logo.png") && !interrupted;
+    response.write(logo.subarray(0, 4));
+    const timer = setTimeout(() => response.end(logo.subarray(4)), held ? 1600 : 25);
+    response.on("close", () => {
+      clearTimeout(timer);
+      if (held) interrupted = !response.writableEnded;
+    });
+    if (held) midway.resolve();
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing test server port");
+    const script = `
+      import { runAgenCPluginCli } from "./src/plugins/cli/pluginCliCommands.ts";
+      const [pluginStorageRoot, workspaceRoot, agencHome, base] = process.argv.slice(1);
+      const fetcher = (url, init) => fetch(base + new URL(url).pathname, init);
+      process.exitCode = await runAgenCPluginCli({ kind: "marketplace-catalog", json: true }, {
+        pluginStorageRoot, workspaceRoot, agencHome, fetcher, sessionTempRoot: workspaceRoot,
+        env: { AGENC_SKIP_OFFICIAL_MARKETPLACE: "1" },
+      });
+    `;
+    const run = async () => {
+      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", script,
+        pluginStorageRoot, workspaceRoot, root, `http://127.0.0.1:${address.port}`],
+        { cwd: fileURLToPath(new URL("../../../", import.meta.url)), stdio: ["ignore", "ignore", "inherit"], timeout: 10_000 });
+      expect((await once(child, "exit"))[0]).toBe(0);
+    };
+    const catalog = run();
+    await Promise.race([midway.promise, catalog.then(() => { throw new Error("catalog ended before logo 20"); })]);
+    const start = performance.now();
+    writeDaemonRuntimeInfo(runtimePath, { ...daemon, stopping: true });
+    await catalog;
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(1000);
+    expect(interrupted).toBe(true);
+    const cardRequests = ["plugin.json", "signature.json", "logo.png"];
+    expect(requests).toEqual(Array(20).fill(cardRequests).flat());
+    const cache = join(pluginStorageRoot, "marketplaces", ".logo-cache");
+    const files = await readdir(cache);
+    expect(files.filter(file => file.endsWith(".png"))).toHaveLength(19);
+    for (const file of files) {
+      const bytes = await readFile(join(cache, file));
+      if (file.endsWith(".png")) expect(bytes).toEqual(logo);
+      else {
+        expect(file).toMatch(/\.meta\.json$/u);
+        const metadata = JSON.parse(bytes.toString());
+        expect(metadata).not.toHaveProperty("advertClaim");
+        if (!metadata.logoExt) expect(metadata).not.toHaveProperty("advertRetryAfter");
+      }
+    }
+    await rm(runtimePath);
+    requests.length = 0;
+    await run();
+    expect(requests).toEqual(Array(21).fill(cardRequests).flat());
+    expect((await readdir(cache)).filter(file => file.endsWith(".png"))).toHaveLength(40);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);

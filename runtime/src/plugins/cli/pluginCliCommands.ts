@@ -1,5 +1,8 @@
+import { watchFile, unwatchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readAgenCDaemonProcessStart } from "../../app-server/daemon-instance-identity.js";
+import { readDaemonRuntimeInfo, resolveAgenCDaemonRuntimeInfoPath } from "../../app-server/daemon-runtime-info.js";
 import type { ValidationResult } from "../validation.js";
 import {
   disableAllPluginsOp,
@@ -18,6 +21,7 @@ import {
 import {
   addMarketplaceOp,
   readMarketplaceIndex,
+  type Fetcher,
   type MarketplaceOperationOptions,
   removeMarketplaceOp,
   upgradeMarketplaceOp,
@@ -226,7 +230,45 @@ async function detectProvenanceStrippedComponents(
   return stripped;
 }
 
+/** A detached daemon can leave its identity on disk after exit. Only
+ * follow a running instance observed when this catalog command started. */
+async function followCatalogDaemon(options: AgenCPluginCliOptions) {
+  if (!options.agencHome) return;
+  const path = resolveAgenCDaemonRuntimeInfoPath(options.agencHome);
+  const initial = readDaemonRuntimeInfo(path);
+  if (!initial?.instanceId) return;
+  if (initial.stopping && await readAgenCDaemonProcessStart(initial.pid).catch(() => null) !== initial.processStart) {
+    return;
+  }
+  const controller = new AbortController();
+  const check = () => {
+    const current = readDaemonRuntimeInfo(path);
+    if (current?.instanceId !== initial.instanceId || current?.stopping) controller.abort();
+  };
+  // Check before dispatch too, so a response between ticks cannot start another download.
+  watchFile(path, { interval: 100, persistent: false }, check);
+  check();
+  const fetcher: Fetcher = options.fetcher ?? globalThis.fetch;
+  const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
+  const guarded: Fetcher = (url, init) => {
+    check();
+    signal.throwIfAborted();
+    const combined = init?.signal && init.signal !== signal ? AbortSignal.any([signal, init.signal]) : signal;
+    return fetcher(url, { ...init, signal: combined });
+  };
+  return { options: { ...options, signal, fetcher: guarded }, dispose: () => unwatchFile(path, check) };
+}
+
 export async function runAgenCPluginCli(
+  command: AgenCPluginCliCommand,
+  options: AgenCPluginCliOptions,
+): Promise<number> {
+  const downloads = command.kind === "marketplace-catalog" || (command.kind === "list" && !command.noRefresh)
+    ? await followCatalogDaemon(options) : undefined;
+  return executePluginCommand(command, downloads?.options ?? options).finally(downloads?.dispose);
+}
+
+async function executePluginCommand(
   command: AgenCPluginCliCommand,
   options: AgenCPluginCliOptions,
 ): Promise<number> {

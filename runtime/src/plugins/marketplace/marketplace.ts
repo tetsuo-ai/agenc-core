@@ -176,6 +176,7 @@ export interface MarketplaceOperationOptions {
   readonly now?: () => Date;
   readonly runProcess?: ProcessRunner;
   readonly fetcher?: Fetcher;
+  readonly signal?: AbortSignal;
   readonly onProgress?: (message: string) => void;
 }
 

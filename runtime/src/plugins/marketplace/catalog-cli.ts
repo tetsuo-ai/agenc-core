@@ -18,7 +18,7 @@
 
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as lockfile from "../../utils/lockfile.js";
 import { writeDurableAtomicFile } from "../../utils/durable-atomic-file.js";
 import { readStableFile } from "../../config/stable-file.js";
@@ -34,7 +34,6 @@ import {
   marketplaceStoreRoot,
   readMarketplaceIndex,
   upgradeMarketplaceOp,
-  type Fetcher,
   type Marketplace,
   type MarketplacePlugin,
   type MarketplaceRecord,
@@ -89,12 +88,12 @@ function marketplaceFreshnessNeedsClaim(updatedAt: string, checkedAt: string | u
 async function claimMarketplaceRefresh(
   options: MarketplaceOperationOptions,
   name: string,
-): Promise<boolean> {
+): Promise<string | undefined> {
   const now = (options.now ?? (() => new Date()))().getTime();
   return updateMarketplaceInventory({ pluginsDirectory: options.pluginStorageRoot }, (current) => {
     const record = current[name];
     if (record === undefined || record.refreshable === false || record.autoUpdate === false) {
-      return { inventory: current, result: false };
+      return { inventory: current, result: undefined };
     }
     const updated = marketplaceFreshnessTime(record.lastUpdated, now);
     const checked = marketplaceFreshnessTime(record.lastChecked, now);
@@ -106,11 +105,21 @@ async function claimMarketplaceRefresh(
         ? { lastChecked: new Date(checked).toISOString() } : {}),
     };
     if (now - Math.max(updated, checked) <= OFFICIAL_MARKETPLACE_REFRESH_MS) {
-      return { inventory: { ...current, [name]: rebased }, result: false };
+      return { inventory: { ...current, [name]: rebased }, result: undefined };
     }
-    return { inventory: { ...current,
-      [name]: { ...rebased, lastChecked: new Date(now).toISOString() } }, result: true };
+    const lastChecked = new Date(now).toISOString();
+    return { inventory: { ...current, [name]: { ...rebased, lastChecked } }, result: lastChecked };
   });
+}
+
+async function cancelMarketplaceRefresh(
+  options: MarketplaceOperationOptions, name: string, claim: string,
+): Promise<void> {
+  await updateMarketplaceInventory({ pluginsDirectory: options.pluginStorageRoot }, (inventory) => {
+    const record = inventory[name];
+    if (record?.lastChecked === claim) delete record.lastChecked;
+    return { inventory, result: undefined };
+  }).catch(() => {});
 }
 
 /** Refresh configured sources before using their signed payload adverts. */
@@ -121,11 +130,17 @@ export async function refreshStaleMarketplaces(
   const index = await readMarketplaceIndex(options);
   const now = (options.now ?? (() => new Date()))().getTime();
   for (const record of Object.values(index.marketplaces)) {
+    if (options.signal?.aborted) break;
     if (record.refreshable === false || record.autoUpdate === false) continue;
     if (!marketplaceFreshnessNeedsClaim(record.updatedAt, record.lastCheckedAt, now)) continue;
-    if (!(await claimMarketplaceRefresh(options, record.name))) continue;
-    try { await upgrade({ ...options, name: record.name }); }
-    catch { /* Keep the verified cached marketplace while offline. */ }
+    const claim = await claimMarketplaceRefresh(options, record.name);
+    if (!claim) continue;
+    try {
+      options.signal?.throwIfAborted();
+      await upgrade({ ...options, name: record.name });
+    } catch {
+      if (options.signal?.aborted) await cancelMarketplaceRefresh(options, record.name, claim);
+    }
   }
 }
 
@@ -143,7 +158,7 @@ export async function ensureOfficialMarketplace(
     readonly force: boolean;
   } & MarketplaceOperationOptions) => Promise<unknown>,
 ): Promise<boolean> {
-  if (options.env?.AGENC_SKIP_OFFICIAL_MARKETPLACE === "1") return false;
+  if (options.signal?.aborted || options.env?.AGENC_SKIP_OFFICIAL_MARKETPLACE === "1") return false;
   const index = await readMarketplaceIndex(options);
   const official = index.marketplaces[OFFICIAL_MARKETPLACE_NAME];
   const hasAny = Object.keys(index.marketplaces).length > 0;
@@ -156,14 +171,16 @@ export async function ensureOfficialMarketplace(
     await claimMarketplaceRefresh(options, OFFICIAL_MARKETPLACE_NAME);
   if (hasAny && !stale) return false;
   try {
+    options.signal?.throwIfAborted();
     await addMarketplace({
       ...options,
       source: OFFICIAL_MARKETPLACE_URL,
       name: OFFICIAL_MARKETPLACE_NAME,
-      force: stale,
+      force: Boolean(stale),
     });
     return true;
   } catch {
+    if (stale && options.signal?.aborted) await cancelMarketplaceRefresh(options, OFFICIAL_MARKETPLACE_NAME, stale);
     return false;
   }
 }
@@ -321,15 +338,17 @@ function pinnedRawUrl(
 }
 
 async function fetchBounded(
-  fetcher: Fetcher,
+  options: MarketplaceOperationOptions,
   url: string,
   maxBytes: number,
 ): Promise<Uint8Array | undefined> {
   try {
-    const response = await fetcher(url);
+    const { signal, fetcher = globalThis.fetch } = options;
+    if (signal?.aborted) return undefined;
+    const response = await (signal ? fetcher(url, { signal }) : fetcher(url));
     if (!response.ok) return undefined;
     const buffer = new Uint8Array(await response.arrayBuffer());
-    return buffer.byteLength > 0 && buffer.byteLength <= maxBytes
+    return !signal?.aborted && buffer.byteLength > 0 && buffer.byteLength <= maxBytes
       ? buffer
       : undefined;
   } catch {
@@ -455,7 +474,7 @@ function cardComponentRows(value: unknown): readonly MarketplaceComponentRow[] |
 }
 
 async function prefetchSkillRows(
-  fetcher: Fetcher,
+  options: MarketplaceOperationOptions,
   source: MarketplacePlugin["source"],
   declaredSkills: unknown,
 ): Promise<{ readonly rows: readonly MarketplaceComponentRow[]; readonly pending: readonly PendingSkillFetch[] } | undefined> {
@@ -463,6 +482,7 @@ async function prefetchSkillRows(
   const rows: MarketplaceComponentRow[] = [];
   const pending: PendingSkillFetch[] = [];
   for (const declared of declaredSkills.slice(0, CARD_SKILLS_MAX)) {
+    if (options.signal?.aborted) return undefined;
     if (typeof declared !== "string" || declared.length === 0) continue;
     const clean = declared.replace(/^\.\//u, "").replace(/\/+$/u, "");
     const name = clean.split("/").pop();
@@ -471,7 +491,7 @@ async function prefetchSkillRows(
     let details: Pick<MarketplaceComponentRow, "displayName" | "description"> = {};
     const skillUrl = pinnedRawUrl(source, `${clean}/SKILL.md`);
     if (skillUrl !== undefined) {
-      const bytes = await fetchBounded(fetcher, skillUrl, SKILL_PREFETCH_MAX_BYTES);
+      const bytes = await fetchBounded(options, skillUrl, SKILL_PREFETCH_MAX_BYTES);
       if (bytes !== undefined) {
         details = skillDetails(bytes);
       } else {
@@ -731,6 +751,12 @@ async function finishAdvertRefresh(path: string, claim: string, metadata: Record
   } catch { /* The claimed deadline remains in force after cache write failures. */ }
 }
 
+// A canceled download is immediately retryable. Clear the version too:
+// a version without a deadline would look like a complete legacy card.
+function cancelAdvertRefresh(path: string, claim: string): Promise<void> {
+  return finishAdvertRefresh(path, claim, { advertRetryAfter: undefined, cardMetadataVersion: undefined }, false);
+}
+
 /** A display-only catalog may have claimed the manifest window first. */
 async function claimAdvertAuthentication(
   path: string, now: number, recovery: boolean, authenticatedPath: string,
@@ -758,14 +784,13 @@ async function claimAdvertAuthentication(
 async function authenticatedDigestDuringWindow(
   options: MarketplaceOperationOptions,
   source: MarketplacePlugin["source"],
-  fetcher: Fetcher,
   manifestUrl: string,
   sidecarPath: string,
   authenticatedPath: string,
   cacheIdentity: string,
   now: number,
 ): Promise<string | undefined> {
-  if (options.agencHome === undefined) return undefined;
+  if (options.agencHome === undefined || options.signal?.aborted) return undefined;
   const authenticated = authenticatedAdverts.get(cacheIdentity) ??
     await readAuthenticatedAdvert(authenticatedPath, manifestUrl, options.agencHome);
   if (authenticated !== undefined) {
@@ -782,8 +807,12 @@ async function authenticatedDigestDuringWindow(
   if (claim.claim === undefined) return undefined;
   const signatureUrl = pinnedRawUrl(source, ".agenc-plugin/signature.json");
   if (signatureUrl === undefined) return undefined;
-  const manifest = await fetchBounded(fetcher, manifestUrl, MANIFEST_PREFETCH_MAX_BYTES);
-  const signature = await fetchBounded(fetcher, signatureUrl, 256 * 1024);
+  const manifest = await fetchBounded(options, manifestUrl, MANIFEST_PREFETCH_MAX_BYTES);
+  const signature = await fetchBounded(options, signatureUrl, 256 * 1024);
+  if (options.signal?.aborted) {
+    await cancelAdvertRefresh(sidecarPath, claim.claim);
+    return undefined;
+  }
   if (manifest === undefined || signature === undefined) return undefined;
   try {
     const digest = await verifiedAdvertisedPluginPayloadDigest(
@@ -805,7 +834,7 @@ async function authenticatedDigestDuringWindow(
 async function retryIncompleteSkillMetadata(
   path: string,
   cached: Record<string, unknown>,
-  fetcher: Fetcher,
+  options: MarketplaceOperationOptions,
   source: MarketplacePlugin["source"],
   now: number,
 ): Promise<Record<string, unknown>> {
@@ -847,8 +876,9 @@ async function retryIncompleteSkillMetadata(
   const updatedRows = [...rows];
   const remaining: PendingSkillFetch[] = [];
   for (const entry of pending) {
+    if (options.signal?.aborted) break;
     const url = pinnedRawUrl(source, entry.path + "/SKILL.md");
-    const bytes = url === undefined ? undefined : await fetchBounded(fetcher, url, SKILL_PREFETCH_MAX_BYTES);
+    const bytes = url === undefined ? undefined : await fetchBounded(options, url, SKILL_PREFETCH_MAX_BYTES);
     if (bytes === undefined) {
       remaining.push(entry);
     } else {
@@ -860,6 +890,11 @@ async function retryIncompleteSkillMetadata(
       const current = await readAdvertSidecar(path);
       if (current.skillClaim !== claim) return current;
       const { skillClaim: _claim, ...rest } = current;
+      if (options.signal?.aborted) {
+        const released = { ...rest, skillRetryAfter: undefined };
+        await writeAdvertSidecar(path, released);
+        return released;
+      }
       const updated = { ...rest, skills: updatedRows, pendingSkillFetches: remaining,
         ...(remaining.length === 0 ? { cardMetadataVersion: CARD_METADATA_VERSION } : {}) };
       await writeAdvertSidecar(path, updated);
@@ -895,8 +930,7 @@ async function prefetchPinnedCardMetaOnce(
 ): Promise<PrefetchedCardMeta | undefined> {
   const cacheRoot = logoCacheRoot(options);
   await rm(join(cacheRoot, ".advert-binding-key"), { force: true }).catch(() => {});
-  const fetcher = options.fetcher ?? (globalThis.fetch as unknown as Fetcher);
-  if (typeof fetcher !== "function") return undefined;
+  if (typeof (options.fetcher ?? globalThis.fetch) !== "function" || options.signal?.aborted) return undefined;
   const key = createHash("sha256").update(manifestUrl).digest("hex").slice(0, 24);
   const sidecarPath = advertSidecarPath(cacheRoot, key);
   const authenticatedPath = authenticatedAdvertPath(cacheRoot, key);
@@ -925,24 +959,28 @@ async function prefetchPinnedCardMetaOnce(
   if (claim === undefined) {
     const current = await readAdvertSidecar(sidecarPath);
     const displaySidecar = await retryIncompleteSkillMetadata(
-      sidecarPath, current, fetcher, plugin.source, now);
+      sidecarPath, current, options, plugin.source, now);
     const { payloadDigest: _currentDigest, ...display } =
       metaFromSidecar(displaySidecar, cachedLogoPath);
     if (includePayloadDigest) {
       const payloadDigest = await authenticatedDigestDuringWindow(options, plugin.source,
-        fetcher, manifestUrl, sidecarPath, authenticatedPath, cacheIdentity, now);
+        manifestUrl, sidecarPath, authenticatedPath, cacheIdentity, now);
       if (payloadDigest !== undefined) return { ...display, payloadDigest };
     }
     return display;
   }
   const lastAuthenticated = async (): Promise<PrefetchedCardMeta> => {
+    if (options.signal?.aborted) {
+      await cancelAdvertRefresh(sidecarPath, claim);
+      return staleCached;
+    }
     if (!includePayloadDigest) return staleCached;
     const payloadDigest = await authenticatedDigestDuringWindow(options, plugin.source,
-      fetcher, manifestUrl, sidecarPath, authenticatedPath, cacheIdentity, now);
+      manifestUrl, sidecarPath, authenticatedPath, cacheIdentity, now);
     return payloadDigest === undefined ? staleCached : { ...staleCached, payloadDigest };
   };
   const manifestBytes = await fetchBounded(
-    fetcher,
+    options,
     manifestUrl,
     MANIFEST_PREFETCH_MAX_BYTES,
   );
@@ -952,7 +990,8 @@ async function prefetchPinnedCardMetaOnce(
   const signatureUrl = includePayloadDigest
     ? pinnedRawUrl(plugin.source, ".agenc-plugin/signature.json") : undefined;
   const signatureBytes = signatureUrl === undefined ? undefined
-    : await fetchBounded(fetcher, signatureUrl, 256 * 1024);
+    : await fetchBounded(options, signatureUrl, 256 * 1024);
+  if (options.signal?.aborted) return lastAuthenticated();
   let payloadDigest: string | undefined;
   if (signatureBytes !== undefined && options.agencHome !== undefined) {
     try { payloadDigest = await verifiedAdvertisedPluginPayloadDigest(manifestBytes, signatureBytes,
@@ -1006,7 +1045,7 @@ async function prefetchPinnedCardMetaOnce(
           ),
         )
       : undefined;
-  const skillMetadata = await prefetchSkillRows(fetcher, plugin.source, manifest.skills);
+  const skillMetadata = await prefetchSkillRows(options, plugin.source, manifest.skills);
   const skills = skillMetadata?.rows;
   const declaredLogo =
     typeof manifest.interface === "object" && manifest.interface !== null
@@ -1018,7 +1057,7 @@ async function prefetchPinnedCardMetaOnce(
     const logoUrl = pinnedRawUrl(plugin.source, declaredLogo);
     if (logoUrl !== undefined) {
       const logoBytes = await fetchBounded(
-        fetcher,
+        options,
         logoUrl,
         LOGO_PREFETCH_MAX_BYTES,
       );
@@ -1026,18 +1065,20 @@ async function prefetchPinnedCardMetaOnce(
         const ext = imageExtension(logoBytes);
         if (ext !== undefined) {
           const destination = join(cacheRoot, `${key}.${ext}`);
+          const temporary = `${destination}.tmp-${randomUUID()}`;
           try {
-            await mkdir(cacheRoot, { recursive: true, mode: 0o700 });
-            await writeFile(destination, logoBytes, { mode: 0o600 });
+            await writeFile(temporary, logoBytes, { mode: 0o600, flag: "wx" });
+            await rename(temporary, destination);
             logoPath = destination;
             logoExt = ext;
           } catch {
-            // A failed logo write only downgrades the card.
+            await rm(temporary, { force: true }).catch(() => {});
           }
         }
       }
     }
   }
+  if (options.signal?.aborted && !logoPath) return lastAuthenticated();
   const sidecar = {
     cardMetadataVersion: skillMetadata?.pending.length ? undefined : CARD_METADATA_VERSION,
     pendingSkillFetches: skillMetadata?.pending ?? [],
@@ -1070,6 +1111,7 @@ async function catalogRowsForMarketplace(
 ): Promise<readonly MarketplaceCatalogPluginRow[]> {
   const rows: MarketplaceCatalogPluginRow[] = [];
   for (const plugin of marketplace.plugins) {
+    if (options.signal?.aborted) break;
     if (plugin.policy.installation === "NOT_AVAILABLE") continue;
     if (!includeAllProducts && !marketplacePluginSupportsProduct(plugin.policy, product)) continue;
     if (selectPlugin !== undefined && !selectPlugin(marketplace.name, plugin)) continue;
@@ -1161,6 +1203,7 @@ export async function buildMarketplaceCatalog(
   const marketplaces: MarketplaceCatalogMarketplace[] = [];
   const errors: MarketplaceCatalogError[] = [];
   for (const record of records) {
+    if (options.signal?.aborted) break;
     try {
       const marketplace = await loadMarketplace(
         record.manifestPath,

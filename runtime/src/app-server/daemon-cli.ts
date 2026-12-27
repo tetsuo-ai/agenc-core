@@ -903,6 +903,17 @@ async function runAgenCDaemonForegroundLocked(
       writeDebug: writeErrorDebugLog,
     }));
     let shuttingDown = false;
+    const beginShutdown = (): void => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      // Desktop runs the catalog in a separate process. Keep the identity
+      // visible for stop/restart even when cleanup takes time.
+      const current = readDaemonRuntimeInfo(existingRuntimeInfoPath);
+      if (current?.instanceId !== daemonIdentity.instanceId) return;
+      try {
+        writeDaemonRuntimeInfo(existingRuntimeInfoPath, { ...current, ...daemonIdentity, stopping: true });
+      } catch { /* A failed notification must not prevent shutdown. */ }
+    };
     let startupCancelled = false;
     let resolveRpcShutdown!: () => void;
     const rpcShutdownCompleted = new Promise<void>((resolve) => {
@@ -1077,7 +1088,7 @@ async function runAgenCDaemonForegroundLocked(
           io.stderr.write(
             `agenc: startup restore of run ${run.id} failed to publish and could not be rolled back; stopping the daemon: ${formatCleanupError(settled.error)}\n`,
           );
-          shuttingDown = true;
+          beginShutdown();
           // Requests waiting for this session get the shutdown answer instead
           // of running against what the failed rollback left.
           startupRestores.stop();
@@ -1450,7 +1461,7 @@ async function runAgenCDaemonForegroundLocked(
       });
     };
     const rpcShutdown = new AgenCDaemonRpcShutdownCoordinator(() => {
-      shuttingDown = true;
+      beginShutdown();
       resolveRpcShutdown();
     });
     const routinePreparation = new RoutineSessionPreparation(clientMultiplexer);
@@ -1557,7 +1568,7 @@ async function runAgenCDaemonForegroundLocked(
         shutdown: (instanceId) => {
           // Fence ingress synchronously, before the success response is built or
           // flushed, so no reload can enter behind an accepted shutdown.
-          shuttingDown = true;
+          beginShutdown();
           return rpcShutdown.accept(instanceId);
         },
         // daemon.shutdownIfIdle: the dispatcher holds new requests while this
@@ -1712,7 +1723,7 @@ async function runAgenCDaemonForegroundLocked(
       onRequiredNativePeerCredentialFailure: (error) => {
         if (fatalPeerCredentialFailure !== null) return;
         fatalPeerCredentialFailure = error;
-        shuttingDown = true;
+        beginShutdown();
         io.stderr.write(
           `agenc: fatal daemon socket authentication failure: ${error.message}\n`,
         );
@@ -1823,7 +1834,7 @@ async function runAgenCDaemonForegroundLocked(
       connection.markDaemonSocketIdentity({ transport: "daemon", verifiedBy: "stdio" });
       const disconnect = () => {
         stdio.boundShutdown?.();
-        shuttingDown = true;
+        beginShutdown();
         resolvePipeClosed();
       };
       const send = (message: JsonObject) => transport.send(message);
@@ -1932,7 +1943,7 @@ async function runAgenCDaemonForegroundLocked(
 
     const signalProcess = options.signalProcess ?? process;
     const shutdownSignal = installAgenCShutdownSignalHandlers((event) => {
-      shuttingDown = true;
+      beginShutdown();
       if (stdio) stdio.boundShutdown?.();
       else io.stderr.write(`${summarizeAgenCShutdown(event)}\n`);
     }, signalProcess);
@@ -2009,7 +2020,7 @@ async function runAgenCDaemonForegroundLocked(
           beforeDaemonReady,
           host.startupGuardReceiver.requested,
         ]);
-        if (host.startupGuardReceiver.wasRequested()) shuttingDown = true;
+        if (host.startupGuardReceiver.wasRequested()) beginShutdown();
       }
       if (!shuttingDown) {
         // Record the runtime build this daemon was launched against so
@@ -2141,7 +2152,7 @@ async function runAgenCDaemonForegroundLocked(
         }
       }
     } finally {
-      shuttingDown = true;
+      beginShutdown();
       stdio?.boundShutdown?.();
       try {
         // Any reload admitted before the ingress fence must either finish or

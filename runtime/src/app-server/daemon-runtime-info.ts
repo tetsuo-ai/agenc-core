@@ -66,6 +66,8 @@ export function resolveRuntimePackageRootFromUrl(
 }
 
 export interface DaemonRuntimeInfo {
+  /** Stop background downloads in sibling CLI processes before cleanup drains. */
+  readonly stopping?: boolean;
   /** Only the app that started this process can talk to it. */
   readonly transport?: "stdio";
   readonly pid: number;
@@ -152,6 +154,7 @@ export function readDaemonRuntimeInfo(path: string): DaemonRuntimeInfo | null {
     }
     return {
       pid: parsed.pid,
+      ...(parsed.stopping === true ? { stopping: true } : {}),
       ...(parsed.transport === "stdio" ? { transport: "stdio" } : {}),
       ...(typeof parsed.instanceId === "string" && parsed.instanceId.length > 0
         ? { instanceId: parsed.instanceId }
