@@ -236,29 +236,42 @@ async function followCatalogDaemon(options: AgenCPluginCliOptions) {
   const controller = new AbortController();
   let followed: DaemonRuntimeInfo | undefined;
   let staleId: string | undefined;
+  let recheckAt = 0;
   const check = async () => {
     if (controller.signal.aborted) return;
     let current = readDaemonRuntimeInfo(path);
     if (!followed) {
-      if (!current?.instanceId || !current.processStart || current.instanceId === staleId) return;
-      // Check the start token once per instance. A stale record can name a reused PID.
+      if (!current?.instanceId || !current.processStart || (current.instanceId === staleId && Date.now() < recheckAt)) return;
+      // A timeout or an unreadable start token does not establish a stale identity.
       const start = await readAgenCDaemonProcessStart(current.pid).catch(() => null);
       if (start !== current.processStart) {
         staleId = current.instanceId;
+        recheckAt = start === null ? Date.now() + 1_000 : Infinity;
         return;
       }
       followed = current;
+      recheckAt = Date.now() + 5_000;
       current = readDaemonRuntimeInfo(path);
     }
-    if (!current || current.stopping || current.instanceId !== followed.instanceId ||
-        current.pid !== followed.pid || current.processStart !== followed.processStart) {
+    // A read error also returns null. Check the bound process even in that case.
+    if (current && (current.stopping || current.instanceId !== followed.instanceId ||
+        current.pid !== followed.pid || current.processStart !== followed.processStart)) {
       return controller.abort();
     }
     // A crash can leave the record unchanged. Signal zero only checks for existence.
     try {
-      process.kill(current.pid, 0);
+      process.kill(followed.pid, 0);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ESRCH") controller.abort();
+      if ((error as NodeJS.ErrnoException).code === "ESRCH") return controller.abort();
+    }
+    // A reused PID still answers signal zero. Never stall the stop check on a slow probe.
+    if (Date.now() >= recheckAt) {
+      recheckAt = Infinity;
+      const bound = followed;
+      void readAgenCDaemonProcessStart(bound.pid).catch(() => null).then(start => {
+        if (start !== null && start !== bound.processStart) controller.abort();
+        recheckAt = Date.now() + 5_000;
+      });
     }
   };
   // Share an in-flight identity check between the timer and the next download.
