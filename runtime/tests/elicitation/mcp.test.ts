@@ -180,6 +180,16 @@ describe("MCP elicitation", () => {
       url: "http://127.0.0.1:3000/callback",
     });
 
+    // The host a browser opens is the one that is shown.
+    expect(
+      normalizeMcpElicitationRequestParams({
+        mode: "url",
+        message: "Open link",
+        elicitationId: "el-1",
+        url: "https://ex\u0430mple.com:443/a/../b",
+      }),
+    ).toMatchObject({ url: "https://xn--exmple-4nf.com/b" });
+
     expect(() =>
       normalizeMcpElicitationRequestParams({
         mode: "form",

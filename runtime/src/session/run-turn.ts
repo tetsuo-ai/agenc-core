@@ -58,6 +58,7 @@ import { admitReasoningCapSample, clearReasoningCapPolicyForTransition } from ".
 
 import { isWorkflowApprovalSession, workflowApprovalFailureFromMetadata } from "../permissions/approval-failure.js";
 import { isLightPrintRun } from "../prompts/light-print.js";
+import { getClientRenderingSection } from "../prompts/client-rendering.js";
 import { lightUsesDeepSeekWorkRules } from "../tools/light-profile.js";
 import type {
   LLMContentPart,
@@ -303,6 +304,7 @@ import {
 import {
   buildSamplingRequestContract,
   builtTools,
+  discoverComposerModeTools,
   discoverDirectMcpToolMentions,
   snapshotSamplingRequestContract,
 } from "./run-turn-sampling-request.js";
@@ -991,10 +993,12 @@ async function prepareSamplingRequestBoundary(
   const userInput = extractLastUserText(state.messagesForQuery);
   const rootHumanTurn = session.currentRootHumanTurn();
   discoverDirectMcpToolMentions(session, userInput);
+  discoverComposerModeTools(session, ctx, userInput);
   const attachments = await getAttachments({
     sessionKey: session,
     lightMode: session.services.runtimeOptions?.lightMode === true,
     lightPrint: isLightPrintRun(session.services.runtimeOptions, session.services.providerEnvironment),
+    ...(getClientRenderingSection(session.services.providerEnvironment) !== null ? { desktopRenderer: true } : {}),
     autonomyStatedInPermissions: permissionInstructionsStateAutonomy(
       session,
       samplingContext,

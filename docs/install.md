@@ -1,6 +1,6 @@
 # Installing AgenC
 
-Current version in tree: 0.19.38. The standalone installer, npm launcher,
+Current version in tree: 0.19.39. The standalone installer, npm launcher,
 updater, and Homebrew template share the same reviewed immutable runtime
 contract.
 
@@ -36,14 +36,14 @@ The script (source: `scripts/install/install.sh`):
 
 1. requires trusted operating-system download, SHA-256, and archive tools. It
    uses a compatible host Node 26 when present; otherwise it downloads and
-   verifies the exact Node 26.12.1 distribution into a private temporary
+   verifies the exact Node 26.15.1 distribution into a private temporary
    directory. Linux also bootstraps the exact reviewed `libatomic.so.1`
    compatibility payload needed to start that portable Node. No host Node
    installation is required; official macOS installs also require the system
    `unzip`,
 2. fetches the release manifest (`agenc-runtime-manifest-v2.json`) for the latest
    published release, or a pinned one with `--version` (this tree targets
-   `0.19.38`),
+   `0.19.39`),
 3. selects exactly one platform/architecture entry and enforces its operating
    system compatibility floors before downloading; the host Node version and
    native ABI never control modern artifact selection,
@@ -103,11 +103,17 @@ ceiling made any link under about 1 MiB/s unable to finish a ~120 MiB runtime.
 | Official runtime artifact ceiling (`MAX_ARTIFACT_BYTES` = 256 MiB) | about 34 minutes at the 128 KiB/s floor |
 | Stall (no delivered bytes) | 60s abort, independent of the total budget |
 
-The Windows Node bootstrap uses the same sized formula against the pinned
-Node distro byte count. Unix Node bootstrap still uses the trusted OS `curl`
-before `fetch_to` exists. Test-only `AGENC_INSTALL_TEST_*` overrides may
-shorten a deadline; they cannot extend it. A byzantine server stays bounded
-by the declared size at that minimum sustained rate.
+The Node bootstrap downloads use the same sized formula against their pinned
+byte counts. On Windows that is the Node distribution. On macOS and Linux it is
+the Node distribution plus, on Linux, the libatomic compatibility payload,
+fetched with the trusted OS `curl` before `fetch_to` exists. curl gives up when
+less than 1 byte per second arrives for 60s, or when connecting and the TLS
+handshake take 60s. The 58 MB macOS arm64 Node archive gets 476s, and the
+26 KB payload keeps 120s. Up to 0.19.38 these two curl downloads had a fixed
+120s total, which failed on links under about 4 Mbit/s while bytes were still
+arriving. Test-only `AGENC_INSTALL_TEST_*` overrides may shorten a deadline;
+they cannot extend it. A byzantine server stays bounded by the declared size
+at that minimum sustained rate.
 
 `download deadline exceeded after …ms` is a slow or stalled link, not a
 corrupt artifact. Retry; a hash mismatch is a different failure.
@@ -153,7 +159,7 @@ lock identity.
 Pin explicitly:
 
 ```bash
-curl -fsSL https://get.agenc.ag/install.sh | sh -s -- --version 0.19.38
+curl -fsSL https://get.agenc.ag/install.sh | sh -s -- --version 0.19.39
 ```
 
 ## Updating
@@ -170,7 +176,7 @@ onto the new version without cutting off work (see
 [Daemon restart after an update](#daemon-restart-after-an-update)).
 `--no-restart` leaves the daemon on the old version until
 `agenc daemon restart`. `--check` reports without writing;
-`--pin 0.19.38` targets a specific private-Node release and is the only update
+`--pin 0.19.39` targets a specific private-Node release and is the only update
 mode allowed to downgrade the active wrapper. The in-runtime updater accepts
 `0.11.2` and newer; use the standalone installer, not `agenc update`, for the
 frozen host-Node `0.7.2` bridge.
@@ -408,17 +414,17 @@ The public runtime matrix is deliberately explicit:
 | Windows | x64 | Native Windows runtime |
 
 Standalone and Homebrew installations include the exact reviewed Node.js
-26.12.1 runtime, module ABI 147, and Node-API 10; they do not require host Node.
+26.15.1 runtime, module ABI 147, and Node-API 10; they do not require host Node.
 Source checkouts, the npm launcher, and the SDK require Node.js `>=26.5 <27`.
-Prefer 26.12.1 or newer on the host: earlier 26.x releases lack the October
-2026 Node.js security fixes.
-Node 26 is Current through 2026-10-28 and is scheduled to enter Active LTS on
-that date. Release artifacts remain pinned to one exact toolchain even though
-source/npm engine ranges permit compatible 26.x updates. Substituting another
+Prefer 26.15.1 or newer on the host: earlier 26.x releases lack Node.js
+security fixes.
+Node 26 has been Active LTS since 2026-10-28. Release artifacts remain pinned
+to one exact toolchain even though source/npm engine ranges permit compatible
+26.x updates. Substituting another
 Node major into release artifacts is unsupported. Alpine/musl Linux, Linux
 armv7, and Windows arm64 are not in the release matrix; installers fail before
 the runtime download rather than attempting a best-effort install. Exact
-release inputs live in `release-toolchain.json` (currently Node.js 26.12.1, ABI
+release inputs live in `release-toolchain.json` (currently Node.js 26.15.1, ABI
 147, Node-API 10, and npm 11.17.0).
 
 Lifecycle sources: [Node.js releases](https://nodejs.org/en/about/previous-releases)
@@ -506,7 +512,7 @@ HTTPS redirect, exact byte-count, checksum, and archive checks still apply.
 
 The launcher's postinstall resolves the same runtime contract via
 `packages/agenc/lib/runtime-manager.mjs`. Prefer a version that resolves
-runtime 0.19.38 when you need parity with this doc set. npm itself still
+runtime 0.19.39 when you need parity with this doc set. npm itself still
 requires a compatible host Node; use the standalone installer or Homebrew
 formula when you want a self-contained installation.
 
@@ -568,7 +574,7 @@ brew install tetsuo-ai/agenc/agenc
 ```
 
 When an owner publishes the tap, the formula installs the architecture-specific
-macOS runtime artifact and its bundled Node 26.12.1. Homebrew upgrades AgenC
+macOS runtime artifact and its bundled Node 26.15.1. Homebrew upgrades AgenC
 and that Node together with `brew upgrade agenc`; `agenc update` is not the
 update path for formula installs.
 
@@ -973,7 +979,7 @@ closed if source visibility changes. The installers default to
 `releases/latest/download/agenc-runtime-manifest-v2.json` there. A regression
 test pins that default.
 
-Release builds require exactly Node.js 26.12.1 and npm 11.17.0 as declared by
+Release builds require exactly Node.js 26.15.1 and npm 11.17.0 as declared by
 `release-toolchain.json` and the root `packageManager`. Start with `npm ci`;
 the committed lockfile and reviewed lifecycle-script allowlist are the
 dependency authority. Before assembling a release, run

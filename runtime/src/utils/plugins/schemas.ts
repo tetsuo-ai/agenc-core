@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
 import { lazySchema } from '../lazySchema.js'
+import { urlSchema } from '../urlSchema.js'
 
 /**
  * First-layer defense against official marketplace impersonation.
@@ -245,7 +246,7 @@ export const MarketplaceSourceSchema = lazySchema(() =>
   z.discriminatedUnion('source', [
     z.object({
       source: z.literal('url'),
-      url: z.string().url().describe('Direct URL to marketplace.json file'),
+      url: urlSchema().describe('Direct URL to marketplace.json file'),
       headers: z
         .record(z.string(), z.string())
         .optional()
@@ -377,9 +378,7 @@ export const PluginSourceSchema = lazySchema(() =>
           .string()
           .optional()
           .describe('Specific version or version range (e.g., ^1.0.0, ~2.1.0)'),
-        registry: z
-          .string()
-          .url()
+        registry: urlSchema()
           .optional()
           .describe(
             'Custom NPM registry URL (defaults to using system default, likely npmjs.org)',
@@ -396,9 +395,7 @@ export const PluginSourceSchema = lazySchema(() =>
           .string()
           .optional()
           .describe('Version specifier (e.g., ==1.0.0, >=2.0.0, <3.0.0)'),
-        registry: z
-          .string()
-          .url()
+        registry: urlSchema()
           .optional()
           .describe(
             'Custom PyPI registry URL (defaults to using system default, likely pypi.org)',

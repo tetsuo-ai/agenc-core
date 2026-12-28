@@ -17,6 +17,7 @@ import { resolveRegisteredModelCatalogEntry } from "../llm/registry/model-catalo
 import { openRouterModelHasZdrEndpoint } from "../llm/registry/openrouter-zdr-endpoints.js";
 import { openRouterZeroDataRetentionEnabled } from "../llm/zero-data-retention.js";
 import type { ProviderSlug } from "../config/provider-model-authority.js";
+import type { RemovedProviderSlug } from "../provider-identity.js";
 import {
   providerCredentialEnvironmentLabel,
   resolveBuiltInProviderInfo,
@@ -70,7 +71,7 @@ export type ProvidersHubSignIn = {
 };
 
 export type ProvidersHubSnapshot = {
-  readonly currentProvider: ProviderSlug;
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly rows: readonly ProvidersHubRow[];
 };
@@ -121,14 +122,7 @@ function connectionFor(row: ProviderMenuRow): ProvidersHubConnection {
 }
 
 function notSetStatus(access: BuiltInProviderOnboardingAccess): string {
-  switch (access) {
-    case "environment":
-      return "needs AWS credentials";
-    case "local":
-      return "not running";
-    default:
-      return "not set";
-  }
+  return access === "local" ? "not running" : "not set";
 }
 
 function rank(connection: ProvidersHubConnection): number {

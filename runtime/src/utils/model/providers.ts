@@ -84,7 +84,6 @@ export function apiProviderForProvider(provider: string): APIProvider {
     case 'grok':
       return 'xai'
     case 'anthropic':
-    case 'amazon-bedrock':
       return 'firstParty'
     case 'gemini':
       return 'gemini'

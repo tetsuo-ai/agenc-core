@@ -664,95 +664,6 @@ describe("first-run onboarding wizard", () => {
     }
   });
 
-  test("checks complete Bedrock SigV4 structure without a network probe", async () => {
-    const incompleteFetch = vi.fn<typeof fetch>();
-    const incomplete = await checkOnboardingProviderConnection(
-      {
-        config: defaultConfig(),
-        env: { AWS_ACCESS_KEY_ID: "fallback-access" },
-        fetchImpl: incompleteFetch,
-      },
-      "amazon-bedrock",
-      "amazon.nova-pro-v1:0",
-    );
-
-    expect(incomplete).toMatchObject({
-      ok: false,
-      status: "credentials-required",
-      credentialLabel:
-        "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID and AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      credentialProvenance: {
-        kind: "environment",
-        fields: [{ role: "accessKeyId", envVar: "AWS_ACCESS_KEY_ID" }],
-      },
-    });
-    expect(incompleteFetch).not.toHaveBeenCalled();
-
-    const secretOnlyFetch = vi.fn<typeof fetch>();
-    const secretOnly = await checkOnboardingProviderConnection(
-      {
-        config: defaultConfig(),
-        env: { AWS_BEDROCK_SECRET_ACCESS_KEY: "bedrock-secret" },
-        fetchImpl: secretOnlyFetch,
-      },
-      "amazon-bedrock",
-      "amazon.nova-pro-v1:0",
-    );
-
-    expect(secretOnly).toMatchObject({
-      ok: false,
-      status: "credentials-required",
-      detail: expect.stringContaining(
-        "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID",
-      ),
-      credentialProvenance: {
-        kind: "environment",
-        fields: [
-          {
-            role: "secretAccessKey",
-            envVar: "AWS_BEDROCK_SECRET_ACCESS_KEY",
-          },
-        ],
-      },
-    });
-    expect(secretOnlyFetch).not.toHaveBeenCalled();
-
-    const completeFetch = vi.fn<typeof fetch>();
-    const complete = await checkOnboardingProviderConnection(
-      {
-        config: defaultConfig(),
-        env: {
-          AWS_ACCESS_KEY_ID: "fallback-access",
-          AWS_SECRET_ACCESS_KEY: "fallback-secret",
-          AWS_SESSION_TOKEN: "fallback-session",
-          AWS_REGION: "us-west-2",
-        },
-        fetchImpl: completeFetch,
-      },
-      "amazon-bedrock",
-      "amazon.nova-pro-v1:0",
-    );
-
-    expect(complete).toMatchObject({
-      ok: true,
-      status: "ready",
-      detail:
-        "Required AWS SigV4 credential fields are present. AgenC will verify them on the first signed Bedrock request.",
-      credentialLabel:
-        "AWS_BEDROCK_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID and AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      credentialProvenance: {
-        kind: "environment",
-        fields: [
-          { role: "accessKeyId", envVar: "AWS_ACCESS_KEY_ID" },
-          { role: "secretAccessKey", envVar: "AWS_SECRET_ACCESS_KEY" },
-          { role: "sessionToken", envVar: "AWS_SESSION_TOKEN" },
-          { role: "region", envVar: "AWS_REGION" },
-        ],
-      },
-    });
-    expect(completeFetch).not.toHaveBeenCalled();
-  });
-
   test("reaches every canonical built-in provider, eight rows at a time around the highlight", () => {
     const context = { config: defaultConfig(), env: {} };
     let state: FirstRunOnboardingState = {
@@ -793,7 +704,6 @@ describe("first-run onboarding wizard", () => {
     "nvidia-nim",
     "minimax",
     "github",
-    "amazon-bedrock",
   ] as const)("does not classify %s as keyless", async (provider) => {
     const info = listBuiltInProviderInfo().find(
       (candidate) => candidate.id === provider,
@@ -1165,76 +1075,6 @@ describe("first-run onboarding wizard", () => {
     result = await submitFirstRunOnboardingInput(state, "start coding", context);
     expect(result.completed).toBe(false);
     expect(result.state.error).toBe("Press Enter to start AgenC.");
-  });
-
-  test("rejects a pasted one-field key for Bedrock without verification", async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
-    const context = {
-      config: defaultConfig(),
-      env: {},
-      checkLocalProviders: false,
-      fetchImpl,
-    };
-    let state = createInitialFirstRunOnboardingState(context);
-    state = (await submitFirstRunOnboardingInput(state, "1", context)).state;
-    state = (
-      await submitFirstRunOnboardingInput(state, "amazon-bedrock", context)
-    ).state;
-
-    expect(state).toMatchObject({
-      currentStepId: "model-access",
-      selectedProvider: "amazon-bedrock",
-    });
-    const result = await submitFirstRunOnboardingInput(
-      state,
-      "bedrock-one-field-key",
-      context,
-    );
-
-    expect(result.state).toMatchObject({
-      currentStepId: "model-access",
-      selectedProvider: "amazon-bedrock",
-    });
-    expect(result.state.error).toContain(
-      "pasted one-field API keys cannot configure it",
-    );
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  test("checks Bedrock AWS credentials instead of asking for a pasted key", async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
-    const context = {
-      config: defaultConfig(),
-      env: {},
-      checkLocalProviders: false,
-      fetchImpl,
-    };
-    let state = createInitialFirstRunOnboardingState(context);
-    state = (await submitFirstRunOnboardingInput(state, "1", context)).state;
-    state = (
-      await submitFirstRunOnboardingInput(state, "amazon-bedrock", context)
-    ).state;
-
-    expect(detailLinesForStep(state, context).join("\n")).toContain(
-      "AWS credentials",
-    );
-    const result = await submitFirstRunOnboardingInput(state, "1", context);
-
-    expect(result.state).toMatchObject({
-      currentStepId: "model-access",
-      selectedProvider: "amazon-bedrock",
-      modelAccessInput: "result",
-      canPasteKey: false,
-      error: null,
-    });
-    expect(result.state.connection).toMatchObject({
-      ok: false,
-      status: "credentials-required",
-    });
-    expect(detailLinesForStep(result.state, context).join("\n")).not.toContain(
-      "Paste a key",
-    );
-    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   test("verifies a pasted BYOK key, saves it through local auth, and lists the models", async () => {
@@ -2073,9 +1913,10 @@ describe("model access checks in place", () => {
   });
 
   test("a bundled model past its retirement date is not offered", async () => {
-    // OpenRouter's bundled rows (issue #3447): two retire on 2026-12-31, seven earlier.
-    const retiring = ["dots-studio/dots-3-note-preview:free", "z-ai/glm-4.5"];
-    const retired = ["poolside/laguna-s-2.1", "bytedance-seed/seed-1.6", "bytedance-seed/seed-2.0-code"];
+    // OpenRouter's bundled rows (issue #3447): two retire on 2026-12-28, one
+    // on 2026-12-31 and thirteen in 2027.
+    const retiring = ["mistralai/codestral-2508"];
+    const retired = ["google/gemini-3.1-flash-lite-preview", "google/gemini-2.5-pro-preview"];
     const context = {
       config: defaultConfig(),
       env: { OPENROUTER_API_KEY: "sk-or-fixture-key" },
@@ -2095,24 +1936,24 @@ describe("model access checks in place", () => {
     };
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      const whole = await offeredOn("2026-10-20");
+      const whole = await offeredOn("2026-12-25");
       expect(whole).toMatchObject({ currentStepId: "model-access", modelAccessInput: "models" });
       expect(whole.modelChoices).toEqual(expect.arrayContaining([...retiring, ...retired]));
 
-      const today = await offeredOn("2026-11-12");
+      const today = await offeredOn("2026-12-29");
       expect(today.modelChoices).toEqual(expect.arrayContaining(retiring));
       for (const model of retired) expect(today.modelChoices, model).not.toContain(model);
-      expect(today.modelChoices).toHaveLength(whole.modelChoices.length - 7);
+      expect(today.modelChoices).toHaveLength(whole.modelChoices.length - 2);
 
       const nextYear = await offeredOn("2027-01-01");
       for (const model of [...retiring, ...retired]) expect(nextYear.modelChoices, model).not.toContain(model);
-      expect(nextYear.modelChoices).toHaveLength(whole.modelChoices.length - 9);
+      expect(nextYear.modelChoices).toHaveLength(whole.modelChoices.length - 3);
 
       // The configured model leads the list while it is offered at all.
-      const configured = { ...context.config, model_provider: "openrouter" as const, model: "z-ai/glm-4.5" };
-      expect((await offeredOn("2026-11-12", configured)).modelChoices[0]).toBe("z-ai/glm-4.5");
+      const configured = { ...context.config, model_provider: "openrouter" as const, model: "mistralai/codestral-2508" };
+      expect((await offeredOn("2026-12-20", configured)).modelChoices[0]).toBe("mistralai/codestral-2508");
       const afterItsDate = await offeredOn("2027-01-01", configured);
-      expect(afterItsDate.modelChoices).not.toContain("z-ai/glm-4.5");
+      expect(afterItsDate.modelChoices).not.toContain("mistralai/codestral-2508");
       expect(afterItsDate.modelChoices[0]).toBe("x-ai/grok-4.5");
     } finally {
       vi.useRealTimers();
@@ -2267,7 +2108,7 @@ describe("model access checks in place", () => {
     const states = [
       base,
       { ...base, currentStepId: "provider" as const, detectedLocalProviders: ["ollama" as const] },
-      ...(["grok", "deepseek", "ollama", "amazon-bedrock", "gemini"] as const).map(
+      ...(["grok", "deepseek", "ollama", "gemini"] as const).map(
         (selectedProvider) => ({
           ...base,
           currentStepId: "model-access" as const,

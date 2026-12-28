@@ -3,7 +3,7 @@
  *
  * Facts from platform.claude.com (models overview, Opus 5.5 overview and
  * migration guide, pricing, effort, fast mode; read 2026-09-22): model id
- * `claude-opus-5-5` (Bedrock `anthropic.claude-opus-5-5`), 1M context,
+ * `claude-opus-5-5`, 1M context,
  * 128K max output, $4/$20 per MTok with 5-minute cache writes at $5 and
  * cache reads at $0.20 (0.05x input), effort low through max with medium as
  * the API default, always-on adaptive thinking (`disabled` and

@@ -110,13 +110,19 @@ const DISCOVERY_TOOLS = Object.freeze(new Set([SYSTEM_SEARCH_TOOLS_NAME]));
 /**
  * Shell that may run: read-only by command, and confined to the workspace.
  *
- * Two independent gates, both already load-bearing elsewhere.
- * `checkReadOnlyConstraints` decides that the command does not modify
- * anything; on its own it says yes to `cat ~/.ssh/id_rsa`, because "read-only"
- * there means "does not write", not "stays here". `checkPathConstraints`
- * supplies the second half: it extracts each path argument and answers `ask`
- * for anything outside the session's working directories. Requiring both is
- * what makes `git log` proceed and `cat ~/.agenc/wallet.json` stop.
+ * Two independent gates. `checkReadOnlyConstraints` decides that the command
+ * does not modify anything; on its own it says yes to `cat ~/.ssh/id_rsa`,
+ * because "read-only" there means "does not write", not "stays here". The
+ * path gate supplies the second half and answers `passthrough` only when every
+ * file the command can open is named on its command line and lies inside the
+ * run's folder (`checkUnattendedPathConstraints`, tools/BashTool/
+ * pathValidation.ts). Requiring both is what makes `git log` proceed and
+ * `cat ~/.agenc/wallet.json` stop.
+ *
+ * The path gate must not be the interactive `checkPathConstraints` alone. That
+ * one answers `passthrough` for any command it has no path extractor for,
+ * meaning "nothing to check, ask as usual"; read here as "stays inside", it
+ * let `tac ~/.ssh/id_rsa` through while refusing `cat` of the same file.
  */
 export type ShellGateResult =
   | { readonly ok: true }
@@ -144,7 +150,12 @@ export function shellToolIsGrantable(name: string): boolean {
 export function readShellCommand(
   toolName: string,
   input: unknown,
-): { command: string; workdir?: string; unparsedOperands?: true } | null {
+): {
+  command: string;
+  workdir?: string;
+  unparsedOperands?: true;
+  ownShell?: true;
+} | null {
   if (typeof input !== "object" || input === null) return null;
   const record = input as {
     command?: unknown;
@@ -152,6 +163,8 @@ export function readShellCommand(
     args?: unknown;
     workdir?: unknown;
     cwd?: unknown;
+    shell?: unknown;
+    login?: unknown;
   };
   // system.bash keys it `command`; exec_command keys it `cmd`.
   const isExec = toolName === "exec_command";
@@ -171,6 +184,16 @@ export function readShellCommand(
     // are not in the string either gate parses, so the call is refused here.
     ...(!isExec && Array.isArray(record.args) && record.args.length > 0
       ? { unparsedOperands: true as const }
+      : {}),
+    // exec_command runs the command through `shell` when one is named, and
+    // through a login shell when asked. Both gates read the command as bash
+    // reads it; another parser splits the same text into other words, and a
+    // relative `shell` such as `./bash` runs a file from the project. A login
+    // shell first loads profiles that can redefine any command.
+    ...(isExec &&
+    ((typeof record.shell === "string" && record.shell.trim().length > 0) ||
+      record.login === true)
+      ? { ownShell: true as const }
       : {}),
   };
 }
@@ -234,6 +257,9 @@ export function shellCallIsGranted(
   }
   if (parsed.unparsedOperands === true) {
     return { ok: false, reason: "its arguments are not part of the command" };
+  }
+  if (parsed.ownShell === true) {
+    return { ok: false, reason: "it asks for a shell of its own" };
   }
   // A working directory of its own moves the ground the path check measures
   // against, so it has to stay inside the run's folder. A subdirectory is

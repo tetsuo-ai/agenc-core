@@ -4,31 +4,9 @@
  * made strict.
  */
 
-// Optional runtime dep — only needed when the user provisions Bedrock
-// for token-counting via tokenEstimation.ts. The literal-import gives
-// esbuild a chance to bundle it, but the package is not in our
-// dependencies list, so a real declaration would force every consumer
-// to install AWS SDK packages they don't need.
-declare module "@aws-sdk/client-bedrock-runtime" {
-  export const BedrockRuntimeClient: new (
-    config: Record<string, unknown>,
-  ) => unknown;
-  const mod: Record<string, unknown>;
-  export default mod;
-}
-
-declare module "@smithy/node-http-handler" {
-  export const NodeHttpHandler: new (...args: unknown[]) => unknown;
-}
-
-declare module "@smithy/core" {
-  export const NoAuthSigner: new (...args: unknown[]) => unknown;
-}
-
 // Optional native audio module (cpal-backed). Listed as an esbuild external and
 // loaded lazily via dynamic import in src/services/voice.ts; it is not a
-// package.json dependency, so declare its consumed surface loosely here —
-// same rationale as the optional AWS/Bedrock deps above.
+// package.json dependency, so declare its consumed surface loosely here.
 declare module "audio-capture-napi" {
   import type { Buffer } from "node:buffer";
 

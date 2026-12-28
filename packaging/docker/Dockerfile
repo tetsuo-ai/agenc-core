@@ -39,7 +39,7 @@
 ARG SOURCE_DATE_EPOCH
 
 # --- build stage --------------------------------------------------------------
-FROM node:26.12.1-bookworm@sha256:dc5ba49acad07ed5c0defe487a0f14726a8882064683460bcb8168e03e2f74f3 AS build
+FROM node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be AS build
 ARG AGENC_BUILD_COMMIT
 ARG SOURCE_DATE_EPOCH
 ARG AGENC_BUILD_TIME
@@ -86,7 +86,7 @@ RUN node --input-type=module -e \
        'const p=JSON.parse(await import("node:fs").then(m=>m.readFileSync("/opt/agenc/node_modules/@tetsuo-ai/runtime/dist/VERSION","utf8"))); if(p.commit!==process.env.AGENC_BUILD_COMMIT||p.buildTime!==process.env.AGENC_BUILD_TIME||p.runtimeVersion!==process.env.AGENC_VERSION) throw new Error("embedded runtime VERSION is detached from Docker metadata");'
 
 # --- runtime stage ------------------------------------------------------------
-FROM node:26.12.1-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG AGENC_BUILD_COMMIT
 ARG SOURCE_DATE_EPOCH
 ARG AGENC_BUILD_TIME

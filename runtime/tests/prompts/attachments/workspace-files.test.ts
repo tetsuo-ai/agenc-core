@@ -243,6 +243,7 @@ describe("workspace files producer", () => {
     expect(lightUsesDeepSeekWorkRules("deepseek", "deepseek-pro")).toBe(true);
     expect(lightUsesDeepSeekWorkRules("openrouter", "deepseek/deepseek-v4.1-flash-1017")).toBe(true);
     expect(lightUsesDeepSeekWorkRules("abliteration", "abliterated-model-large-flash")).toBe(false);
+    expect(lightUsesDeepSeekWorkRules("abliteration", "abliterated-model-large-flash-v2")).toBe(false);
     expect(lightUsesDeepSeekWorkRules("openai", "gpt-6-luna")).toBe(false);
     expect(lightUsesDeepSeekWorkRules("anthropic", "claude-opus-5-5")).toBe(false);
   });

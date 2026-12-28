@@ -14,9 +14,10 @@ import {
   AGENC_UNDO_PATHS,
   LIGHT_LOADED_INSTRUCTIONS_NOTE,
 } from "../product-help.js";
+import { DESKTOP_VISUAL_FORMATS } from "../client-rendering.js";
 import { attachmentsToMessages } from "./messages.js";
 import type { GetAttachmentsOptions } from "./orchestrator.js";
-import { asksAboutInstructionFiles, asksAboutUndo, productHelpProducer } from "./product-help.js";
+import { asksAboutInstructionFiles, asksAboutUndo, asksForVisual, productHelpProducer } from "./product-help.js";
 
 function makeOpts(text: string, partial?: Partial<GetAttachmentsOptions>): GetAttachmentsOptions {
   return {
@@ -173,5 +174,42 @@ describe("product-help attachment producer", () => {
     expect(await produce(text, {
       messages: [{ role: "user", content: [{ type: "text", text: retained.content as string }] }, { role: "user", content: text }],
     })).toEqual([]);
+  });
+
+  test.each([
+    "Draw a pie chart of the budget by team.",
+    "Show me the revenue per quarter as a graph",
+    "plot these numbers",
+    "Can you visualize how the services talk to each other?",
+    "Explain the release process with a diagram",
+    "flowchart of the login",
+    "Show BTC as candles",
+    "Zeig mir den Umsatz als Balkendiagramm",
+    "Mach daraus eine Grafik",
+    "Haz un gráfico de las ventas",
+    "Fais un schéma du déploiement",
+    "Нарисуй график продаж",
+    "把销售额画成柱状图",
+    "売上をグラフにして",
+  ])("a Desktop chat gets the full chart and diagram formats once for %j", async (text) => {
+    expect(asksForVisual(text)).toBe(true);
+    expect(await produce(text, { desktopRenderer: true })).toEqual([{ kind: "product_help", topic: "visuals" }]);
+    expect(await produce(text, { desktopRenderer: true, lightMode: false })).toEqual([{ kind: "product_help", topic: "visuals" }]);
+    // A client that draws nothing hears nothing of it.
+    expect(await produce(text)).toEqual([]);
+    const [message] = attachmentsToMessages(await produce(text, { desktopRenderer: true }));
+    expect(message?.content).toBe(`<system-reminder>\n${DESKTOP_VISUAL_FORMATS}\n</system-reminder>`);
+    expect(await produce(text, { desktopRenderer: true, messages: [message!, { role: "user", content: text }] })).toEqual([]);
+  });
+
+  test.each([
+    ...TASK_PROMPTS,
+    "Topologically sort the dependency graph and report cycles.",
+    "Fix the crash in plot.py when the file is empty.",
+    "The GraphQL schema is missing a field.",
+    "Walk the call graph and delete dead functions.",
+  ])("a task that draws nothing carries no formats: %j", async (text) => {
+    expect(asksForVisual(text)).toBe(false);
+    expect(await produce(text, { desktopRenderer: true })).toEqual([]);
   });
 });

@@ -10,6 +10,6 @@ Tiny live checks passed for all five efforts, streaming, a Responses tool-call/r
 
 The [OpenRouter live catalog](https://openrouter.ai/api/v1/models) lists `openai/gpt-6.1-sol`, with matching limits, image input, tools and the same five efforts. Its catalog prices remain estimates under the existing routed-price policy; this task did not make paid OpenRouter inference calls. No Pro or Batch sibling is added.
 
-GitHub's [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models) and [CLI model list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) did not list GPT-6.1 Sol. No Copilot or other unverified provider route is added. An authenticated Copilot list was unavailable.
+GitHub's [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models) and [CLI model list](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) did not list GPT-6.1 Sol then. The supported models page lists it on December 25, 2026, and AgenC offers it as `github:copilot:gpt-6.1-sol` since. An authenticated Copilot list was unavailable.
 
 Context and maximum output limits are documented, not experimentally exhausted. Image input and structured output are documented, not exercised by the tiny live requests. There is no protocol change. Desktop must package a Core revision containing this catalog, pricing and request-routing update; changing Desktop's generated catalog alone is insufficient. Defaults and previous model contracts are unchanged.

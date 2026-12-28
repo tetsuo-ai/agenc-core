@@ -189,7 +189,7 @@ describe("OpenRouter model compatibility", () => {
 
   test("uses a bounded default without lowering the documented or explicit output limit", async () => {
     const resolver = new ModelMetadataResolver({ env: {} });
-    const lookup = { provider: "openrouter", model: "xiaomi/mimo-v2.5-pro", config: {} as AgenCConfig };
+    const lookup = { provider: "openrouter", model: "xiaomi/mimo-v2.6-pro", config: {} as AgenCConfig };
     const defaults = resolver.resolveSync(lookup);
     expect(defaults.maxOutputTokens).toBe(32_000);
     expect(defaults.maxOutputTokensUpperLimit).toBeGreaterThan(32_000);
@@ -211,7 +211,8 @@ describe("OpenRouter model compatibility", () => {
     const explicit = resolver.resolveSync({ ...lookup, config: { providers: { openrouter: { max_output_tokens: 65_536 } } } as AgenCConfig });
     expect(explicit.maxOutputTokens).toBe(65_536);
     expect(explicit.maxOutputTokensExplicit).toBe(true);
-    const small = resolver.resolveSync({ ...lookup, model: "openai/gpt-3.5-turbo-0613" });
-    expect(small.maxOutputTokens).toBeLessThan(4_095);
+    // A small model keeps its own limit: 8,192 of a 36,864-token context.
+    const small = resolver.resolveSync({ ...lookup, model: "perceptron/perceptron-mk1.5" });
+    expect(small.maxOutputTokens).toBe(8_192);
   });
 });

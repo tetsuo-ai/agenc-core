@@ -596,7 +596,7 @@ async function runAdmittedModelAttempt(
   // "ollama:"-prefixed name outright), and it is the key for session
   // context-window and pricing lookups. Only an exact provider-name prefix is
   // stripped, so provider-local ids that legitimately contain colons (for
-  // example "amazon.nova-pro-v1:0" or "qwen3-coder:30b") pass through.
+  // example "deepseek-v4-pro:0813" or "qwen3-coder:30b") pass through.
   const requestedModel = providerLocalModelSlug(
     nonBlankString(params.model) ??
       nonBlankString(params.options.model) ??

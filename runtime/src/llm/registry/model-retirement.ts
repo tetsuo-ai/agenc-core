@@ -24,6 +24,7 @@ import {
   findBundledModelCatalogEntry,
   type RegisteredModelCatalogEntry,
 } from "./model-catalog.js";
+import { providerLocalModelIdFromCatalog } from "./provider-info.js";
 import {
   publishedModelCatalogEntry,
   publishedModelCatalogReadAt,
@@ -62,6 +63,8 @@ export interface RetiredBundledModel {
   readonly model: string;
   /** The date the provider announced, YYYY-MM-DD. */
   readonly retiredOn: string;
+  /** The model the provider names to take instead, when the row has one. */
+  readonly replacedBy?: string;
 }
 
 /**
@@ -87,11 +90,19 @@ export function retiredBundledModel(
   now: Date = new Date(),
 ): RetiredBundledModel | undefined {
   const providerId = provider.trim().toLowerCase();
-  const bundled = findBundledModelCatalogEntry({ provider: providerId, model });
+  const bundled = findBundledModelCatalogEntry({
+    provider: providerId,
+    // Copilot's catalog spells an id `github:copilot:<id>`; its rows carry the id.
+    model: providerId === "github" ? providerLocalModelIdFromCatalog("github", model) : model,
+  });
   const listed = publishedModelCatalogEntry(providerId, model);
   if (listed === undefined) {
     return bundled?.retiresOn !== undefined && isModelRetired(bundled, now)
-      ? { model: bundled.model, retiredOn: bundled.retiresOn }
+      ? {
+          model: bundled.model,
+          retiredOn: bundled.retiresOn,
+          ...(bundled.replacedBy === undefined ? {} : { replacedBy: bundled.replacedBy }),
+        }
       : undefined;
   }
   const listReadAt = publishedModelCatalogReadAt(providerId);

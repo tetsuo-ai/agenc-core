@@ -5,7 +5,7 @@ import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { MIN_TOOL_RESULT_BYTES, resolveOffloadThresholdBytes } from "../result-visibility.js";
 
 import type { ExecCommandToolOutput } from "../../unified-exec/types.js";
-import { recordSessionRead, resolveSessionId, safePathAllowingSessionPlanFile } from "./filesystem.js";
+import { recordSessionRead, resolveSessionId, safePathAllowingSessionPlanFile, type SessionReadSnapshot } from "./filesystem.js";
 
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -91,6 +91,7 @@ interface PrintedOutput {
   readonly words: readonly string[];
   readonly bases: readonly string[];
   readonly shown: string;
+  readonly startedAtMs: number;
 }
 
 /** Recent exec results per session, newest last. A Map keeps insertion order for the session bound. */
@@ -242,6 +243,8 @@ export function rememberPrintedOutput(params: {
   /** The exact text exec_command returns to the model for this call. */
   readonly visible: string;
   readonly cwd: string;
+  /** Wall-clock time just before the command started. */
+  readonly startedAtMs: number;
   readonly args: Record<string, unknown>;
 }): void {
   const { output, visible } = params;
@@ -264,7 +267,7 @@ export function rememberPrintedOutput(params: {
   if (words.length === 0) return;
   const list = printedOutputs.get(sessionId) ?? [];
   printedOutputs.delete(sessionId);
-  list.push({ words, bases, shown: visible.replace(/\r\n/gu, "\n") });
+  list.push({ words, bases, shown: visible.replace(/\r\n/gu, "\n"), startedAtMs: params.startedAtMs });
   if (list.length > PRINTED_OUTPUTS_PER_SESSION) list.splice(0, list.length - PRINTED_OUTPUTS_PER_SESSION);
   printedOutputs.set(sessionId, list);
   if (printedOutputs.size > PRINTED_OUTPUT_SESSIONS) printedOutputs.delete(printedOutputs.keys().next().value!);
@@ -312,6 +315,78 @@ export async function provePrintedRead(
     return true;
   }
   return false;
+}
+
+/** A line without what `grep -n`, `cat -n` and `nl` put before it: its number, and grep's file name. */
+function withoutLineNumber(line: string): string {
+  return line.replace(/^(?:\s*\d+\t|(?:[^\s:]+[:-])?\d+[:-])/u, "");
+}
+
+/** First and last line (from 0) of each occurrence of `part` in `text`. */
+function touchedLines(text: string, part: string): Array<readonly [first: number, last: number]> {
+  const ranges: Array<readonly [number, number]> = [];
+  const span = part.replace(/\n$/u, "").split("\n").length - 1;
+  let line = 0;
+  let newline = text.indexOf("\n");
+  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + part.length)) {
+    for (; newline >= 0 && newline < at; newline = text.indexOf("\n", newline + 1)) line += 1;
+    ranges.push([line, line + span]);
+  }
+  return ranges;
+}
+
+/** Whether `shown` has lines `first` to `last` of `file` in a run of its lines too long to be there by coincidence. */
+function showsLines(shown: readonly string[], file: readonly string[], first: number, last: number): boolean {
+  for (let at = shown.indexOf(file[first]!); at >= 0; at = shown.indexOf(file[first]!, at + 1)) {
+    const shift = at - first;
+    const same = (line: number): boolean => file[line] !== undefined && shown[line + shift] === file[line];
+    let bytes = 0;
+    const count = (line: number): void => { bytes += Buffer.byteLength(file[line]!, "utf8") + 1; };
+    let to = first;
+    for (; to <= last && same(to); to += 1) count(to);
+    if (to <= last) continue;
+    for (; bytes < PRINTED_READ_MIN_BYTES && same(to); to += 1) count(to);
+    for (let from = first - 1; bytes < PRINTED_READ_MIN_BYTES && same(from); from -= 1) count(from);
+    if (bytes >= PRINTED_READ_MIN_BYTES) return true;
+  }
+  return false;
+}
+
+/**
+ * What an edit of a file rests on when the session saw only a part of it through the shell (`sed -n`, `head`,
+ * `grep -A`): every line the edit replaces or anchors on stands, whole and as it is now, in a kept exec result whose
+ * command names the file and started after the file's last change. The result must show at least 64 bytes of the file
+ * in one run there, the bound {@link provePrintedRead} has for a whole file. The model has then seen exactly what it
+ * changes, as a FileRead of that window would show it. Without this the edit was refused and the model paid a FileRead
+ * and wrote the edit a second time (12 of 68 edits recorded on 2026-12-25).
+ *
+ * Nothing is recorded, so the lines around stay unread until the edit has succeeded, and a Write over the file or its
+ * deletion still needs a read of the whole file.
+ */
+export async function provePrintedLines(
+  sessionId: string,
+  file: string,
+  replaced: readonly string[],
+  allowedPaths: readonly string[],
+  args: Record<string, unknown>,
+): Promise<SessionReadSnapshot | undefined> {
+  const named = (printedOutputs.get(sessionId) ?? []).filter((entry) => namesFile(entry, file));
+  if (named.length === 0 || replaced.length === 0) return undefined;
+  const snapshot = await stableWorkspaceText(file, allowedPaths, args);
+  if (snapshot === undefined || PRINTED_READ_CONTROL.test(snapshot.text)) return undefined;
+  const text = snapshot.text.replace(/\r\n/gu, "\n");
+  const lines = text.split("\n");
+  // Date.now() has whole milliseconds, a modification time has fractions.
+  const outputs = named.filter((entry) => entry.startedAtMs >= Math.floor(snapshot.mtimeMs)).flatMap((entry) => {
+    const shown = entry.shown.split("\n");
+    return [shown, shown.map(withoutLineNumber)];
+  });
+  for (const part of replaced.map((value) => value.replace(/\r\n/gu, "\n"))) {
+    const touched = part.trim().length === 0 ? [] : touchedLines(text, part);
+    if (touched.length === 0) return undefined;
+    if (touched.some(([first, last]) => !outputs.some((shown) => showsLines(shown, lines, first, last)))) return undefined;
+  }
+  return { content: null, timestamp: snapshot.mtimeMs, viewKind: "partial" };
 }
 
 /** Test hook: forget every kept exec result. */

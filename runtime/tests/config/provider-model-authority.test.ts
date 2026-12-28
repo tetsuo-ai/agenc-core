@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   buildProviderModelCatalog,
   mergeProviderModelLayer,
+  resolveProviderModelInput,
   resolveProviderModelLayer,
   resolveProviderSlugOrThrow,
   UnknownProviderError,
@@ -95,8 +96,8 @@ describe("provider/model configuration authority", () => {
   test.each([
     ["gpt-5", "openai", "gpt-5"],
     ["claude-opus-4-7", "anthropic", "claude-opus-4-7"],
-    ["amazon.nova-pro-v1:0", "amazon-bedrock", "amazon.nova-pro-v1:0"],
-    ["github:copilot", "github", "gpt-5.3-codex"],
+    ["deepseek-v4-pro:0813", "ollama-cloud", "deepseek-v4-pro:0813"],
+    ["github:copilot", "github", "gpt-6.2-sol"],
   ])(
     "known model-only selection couples %s to %s",
     (model, provider, expectedModel) => {
@@ -131,6 +132,21 @@ describe("provider/model configuration authority", () => {
       model_provider: "openai",
       model: "gpt-5.3-codex",
     });
+  });
+
+  test("a model Copilot retired stays with Copilot when Copilot was selected", () => {
+    // Anthropic still sells claude-opus-5 under the same id.
+    for (const model of ["claude-opus-5", "claude-fable-5", "gpt-5.5", "github:copilot:claude-opus-5"]) {
+      const local = model.replace("github:copilot:", "");
+      expect(resolveProviderModelLayer(defaultConfig(), { model_provider: "github", model }))
+        .toMatchObject({ model_provider: "github", model: local });
+      expect(resolveProviderModelInput(defaultConfig(), "github", model)).toEqual({ provider: "github", model: local });
+    }
+    // Alone, or on its own provider, the id is the native provider's.
+    expect(resolveProviderModelLayer(defaultConfig(), { model: "claude-opus-5" }))
+      .toMatchObject({ model_provider: "anthropic", model: "claude-opus-5" });
+    expect(resolveProviderModelInput(defaultConfig(), "anthropic", "claude-opus-5"))
+      .toEqual({ provider: "anthropic", model: "claude-opus-5" });
   });
 
   test("unknown bare models stay on the inherited provider", () => {
@@ -266,32 +282,19 @@ describe("provider/model configuration authority", () => {
     });
   });
 
-  test.each([
-    ["opus", "us.anthropic.claude-opus-4-7-v1"],
-    ["sonnet", "us.anthropic.claude-sonnet-4-6"],
-    ["haiku", "us.anthropic.claude-haiku-4-5-20251001-v1:0"],
-  ])("projects the %s alias to its Amazon Bedrock model id", (model, expected) => {
-    expect(
-      resolveProviderModelLayer(defaultConfig(), {
-        model_provider: "amazon-bedrock",
-        model,
-      }),
-    ).toMatchObject({ model_provider: "amazon-bedrock", model: expected });
-  });
-
   test("applies model overrides while projecting an alias", () => {
-    const override = "arn:aws:bedrock:example:opus-4-7";
+    const override = "my-gateway-opus";
     const base = mergeConfigs(defaultConfig(), {
       modelOverrides: { "claude-opus-4-7": override },
     });
 
     expect(
       resolveProviderModelLayer(base, {
-        model_provider: "amazon-bedrock",
+        model_provider: "anthropic",
         model: "opus",
       }),
     ).toMatchObject({
-      model_provider: "amazon-bedrock",
+      model_provider: "anthropic",
       model: override,
     });
   });

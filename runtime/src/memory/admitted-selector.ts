@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { runAdmittedModelCall } from "../budget/admitted-model-call.js";
 import { readProviderFactoryOptions } from "../llm/provider.js";
 import { LLMCapabilityError } from "../llm/errors.js";
+import { resolveRegisteredModelCatalogEntry } from "../llm/registry/model-catalog.js";
 import { resolveProviderStructuredOutputMode } from "../llm/structured-output.js";
 import type {
   LLMMessage,
@@ -112,6 +113,11 @@ async function selectWithAdmission(
   const messages: LLMMessage[] = [
     { role: "user", content: JSON.stringify(request) },
   ];
+  // abliteration.ai's models reason inside the answer's token limit, and Large
+  // v2 runs at max when no level is sent. The lowest mode leaves room to answer.
+  const reasoningEffort = providerName === "abliteration"
+    ? resolveRegisteredModelCatalogEntry({ provider: providerName, model })?.supportedReasoningLevels[0]
+    : undefined;
   const options = {
     signal: controller.signal,
     timeoutMs: MAX_MEMORY_SELECTOR_MS,
@@ -121,6 +127,7 @@ async function selectWithAdmission(
     tools: [],
     toolRouting: { allowedToolNames: [] },
     parallelToolCalls: false,
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     structuredOutput: {
       enabled: true,
       schema: MEMORY_SELECTOR_SCHEMA,

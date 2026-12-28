@@ -7,7 +7,7 @@ import {
   resolveBuiltInProviderSlug,
   type BuiltInProviderSlug,
 } from "../llm/registry/provider-info.js";
-import { listRegisteredModelCatalogEntries } from "../llm/registry/model-catalog.js";
+import { findBundledModelCatalogEntry, listRegisteredModelCatalogEntries } from "../llm/registry/model-catalog.js";
 import type { AgenCConfig, ProviderModelPair } from "./schema.js";
 import {
   AmbiguousModelError,
@@ -16,6 +16,12 @@ import {
   UnknownModelError,
 } from "./schema.js";
 import { resolveProviderModelAlias } from "../utils/model/configs.js";
+import {
+  REMOVED_PROVIDER_MODEL,
+  RemovedProviderError,
+  removedProviderQualifiedModel,
+  removedProviderSlug,
+} from "../provider-identity.js";
 
 export type ProviderSlug = BuiltInProviderSlug;
 
@@ -97,7 +103,33 @@ export function buildProviderModelCatalog(
 export function resolveProviderSlugOrThrow(raw: string): ProviderSlug {
   const provider = resolveBuiltInProviderSlug(raw);
   if (provider !== undefined) return provider;
+  const removed = removedProviderSlug(raw);
+  if (removed !== undefined) throw new RemovedProviderError(removed);
   throw new UnknownProviderError(raw);
+}
+
+/**
+ * A layer that selects a provider AgenC no longer has keeps that choice, so
+ * the start can tell its owner and nothing is chosen in its place. Undefined
+ * for a layer that selects anything else.
+ */
+function removedProviderLayer(
+  base: AgenCConfig,
+  layer: AgenCConfig,
+): AgenCConfig | undefined {
+  const model = layer.model?.trim();
+  const named = removedProviderSlug(layer.model_provider);
+  const qualified = removedProviderQualifiedModel(model);
+  const provider = named ??
+    (layer.model_provider === undefined ? qualified?.provider : undefined);
+  if (provider === undefined) return undefined;
+  return Object.freeze({
+    ...layer,
+    model_provider: provider,
+    model: qualified?.model || model ||
+      (removedProviderSlug(base.model_provider) === provider ? base.model : undefined) ||
+      REMOVED_PROVIDER_MODEL,
+  });
 }
 
 function selectionConflict(
@@ -116,7 +148,11 @@ function explicitQualification(model: string):
   const separator = model.indexOf(":");
   if (separator <= 0) return undefined;
   const provider = resolveBuiltInProviderSlug(model.slice(0, separator));
-  if (provider === undefined) return undefined;
+  if (provider === undefined) {
+    const removed = removedProviderSlug(model.slice(0, separator));
+    if (removed !== undefined) throw new RemovedProviderError(removed);
+    return undefined;
+  }
   const qualifiedModel = model.slice(separator + 1).trim();
   if (qualifiedModel.length === 0) {
     throw new Error("provider-qualified model values must include a model");
@@ -180,6 +216,18 @@ function providerCatalogPair(
   });
 }
 
+/**
+ * A model this provider has retired, under its own id. The pair stays with the
+ * provider even where another one still sells a model of that name (Copilot's
+ * and Anthropic's claude-opus-5), so its owner is told about the retirement
+ * and is never moved to the other provider's key.
+ */
+function providerRetiredPair(provider: ProviderSlug, model: string): ProviderModelPair | undefined {
+  const local = providerLocalModelIdFromCatalog(provider, model);
+  const row = findBundledModelCatalogEntry({ provider, model: local });
+  return row?.retiresOn === undefined ? undefined : Object.freeze({ provider, model: row.model });
+}
+
 function resolveExplicitPair(
   provider: ProviderSlug,
   model: string,
@@ -197,6 +245,8 @@ function resolveExplicitPair(
   )) {
     return Object.freeze({ provider, model });
   }
+  const retiredPair = providerRetiredPair(provider, model);
+  if (retiredPair !== undefined) return retiredPair;
   const providerLocalModel = providerLocalModelIdFromCatalog(provider, model);
   if (providerLocalModel !== model) {
     return Object.freeze({ provider, model: providerLocalModel });
@@ -301,6 +351,8 @@ export function resolveProviderModelInput(
     catalog,
   );
   if (providerPair !== undefined) return providerPair;
+  const retiredPair = providerRetiredPair(fallbackProvider, model);
+  if (retiredPair !== undefined) return retiredPair;
 
   const projectedModel = resolveProviderModelAlias(
     fallbackProvider,
@@ -368,6 +420,8 @@ export function resolveProviderModelLayer(
   );
   const hasModel = Object.prototype.hasOwnProperty.call(layer, "model");
   if (!hasProvider && !hasModel) return layer;
+  const removed = removedProviderLayer(base, layer);
+  if (removed !== undefined) return removed;
 
   const combined = mergeConfigs(base, layer);
   const catalog = buildProviderModelCatalog(combined);
@@ -412,6 +466,9 @@ export function resolveProviderModelLayer(
             base.model_provider?.trim() ??
             combined.model_provider?.trim();
           if (!inheritedProvider) return layer;
+          // An unknown model on top of a removed provider stays there too.
+          const kept = removedProviderLayer(base, { ...layer, model_provider: inheritedProvider });
+          if (kept !== undefined) return kept;
           const provider = resolveProviderSlugOrThrow(inheritedProvider);
           selection = resolveExplicitPair(
             provider,

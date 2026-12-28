@@ -88,6 +88,7 @@ import {
 import { getClientRenderingSection } from "./client-rendering.js";
 import { isLightPrintRun } from "./light-print.js";
 import { escalationStaysConfined } from "../sandbox/escalation/confinement.js";
+import { pythonCommandLine } from "../utils/python-command.js";
 import { resourceLimitsLine } from "../utils/resource-limits.js";
 import {
   getLeanActionsSection,
@@ -1404,6 +1405,11 @@ export async function assembleSystemPrompt(
       // Light gets the same line on its own, only when a limit applies.
       () => light ? resourceLimitsLine() : null,
       "read once per process; absent unless a cgroup limit is stricter than the host",
+    ),
+    DANGEROUS_uncachedSystemPromptSection(
+      "python_command",
+      () => light ? pythonCommandLine() : null,
+      "read once per process; absent unless only python3 is installed",
     ),
     DANGEROUS_uncachedSystemPromptSection(
       "language",

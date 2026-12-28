@@ -121,13 +121,6 @@ export async function verifyApiKey(
     return { status: "error", error: `Unknown provider: ${params.provider}` };
   }
   const provider = providerInfo.id;
-  if (providerInfo.onboarding.access === "environment") {
-    return {
-      status: "error",
-      error:
-        "Amazon Bedrock uses an AWS SigV4 credential set and cannot be verified as a one-field API key.",
-    };
-  }
   if (PROVIDERS_WITHOUT_API_KEY_VERIFICATION.has(provider)) {
     return { status: "valid" };
   }

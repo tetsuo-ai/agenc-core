@@ -1706,47 +1706,6 @@ describe("provider credential authority", () => {
     });
   });
 
-  test("distinguishes complete and partial Bedrock SigV4 credentials", async () => {
-    const { providerOptions } = await loadCredentialModules();
-
-    const complete = providerOptions.resolveProviderCredentialAuthority(
-      "amazon-bedrock",
-      { model: "amazon.nova-pro-v1:0" },
-      {
-        AWS_ACCESS_KEY_ID: "bedrock-access",
-        AWS_SECRET_ACCESS_KEY: "bedrock-secret",
-        AWS_SESSION_TOKEN: "bedrock-session",
-        AWS_REGION: "us-west-2",
-      },
-    );
-    expect(complete.credential).toMatchObject({
-      status: "ready",
-      mode: "aws-sigv4",
-      source: "environment",
-    });
-    expect(complete.factoryOptions.extra).toMatchObject({
-      accessKeyId: "bedrock-access",
-      secretAccessKey: "bedrock-secret",
-      sessionToken: "bedrock-session",
-      region: "us-west-2",
-    });
-
-    const partial = providerOptions.resolveProviderCredentialAuthority(
-      "amazon-bedrock",
-      { model: "amazon.nova-pro-v1:0" },
-      { AWS_ACCESS_KEY_ID: "bedrock-access" },
-    );
-    expect(partial.credential).toMatchObject({
-      status: "missing",
-      mode: "none",
-      missingLabel: "AWS_BEDROCK_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY",
-      provenance: {
-        kind: "environment",
-        fields: [{ role: "accessKeyId", envVar: "AWS_ACCESS_KEY_ID" }],
-      },
-    });
-  });
-
   test("marks Ollama as credential-free and local OpenAI servers as optional", async () => {
     const { providerOptions } = await loadCredentialModules();
 
@@ -1882,14 +1841,14 @@ describe("provider credential authority", () => {
     const readSavedApiKey = vi.fn(async () => "wrong-key");
 
     const resolved = await providerOptions.resolveProviderRuntimeAuthority(
-      "amazon-bedrock",
-      { model: "amazon.nova-pro-v1:0" },
+      "ollama",
+      { model: "llama3.3" },
       {},
       { readSavedApiKey },
     );
 
     expect(readSavedApiKey).not.toHaveBeenCalled();
-    expect(resolved.credential.status).toBe("missing");
+    expect(resolved.credential.status).toBe("not-required");
   });
 
   test("never grants OpenRouter credentials from an account", async () => {

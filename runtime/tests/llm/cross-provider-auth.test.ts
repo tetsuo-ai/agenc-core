@@ -13,7 +13,6 @@ const SUPPORTED: ReadonlyArray<readonly [string, ChildAuthProfile]> = [
   ["ollama", "local"],
   ["lmstudio", "local"],
   ["openai-compatible", "local"],
-  ["amazon-bedrock", "aws_sigv4"],
 ];
 
 const REJECTED: ReadonlyArray<readonly [string, ChildAuthProfile]> = [
@@ -22,9 +21,7 @@ const REJECTED: ReadonlyArray<readonly [string, ChildAuthProfile]> = [
   ["anthropic", "sign_in"],
   ["ollama", "sign_in"],
   ["openai", "local"],
-  ["grok", "aws_sigv4"],
-  ["amazon-bedrock", "sign_in"],
-  ["openai", "aws_sigv4"],
+  ["deepseek", "sign_in"],
 ];
 
 describe("assertSupportedCrossProviderAuth", () => {

@@ -1,8 +1,7 @@
 /**
- * abliteration.ai catalog. Limits, modalities and prices come from
- * docs.abliteration.ai (models, pricing and thinking pages) and match the
- * authenticated `GET /v1/models` list. Large Flash was checked on 2026-10-23;
- * the other rows were checked on 2026-10-22.
+ * abliteration.ai catalog. Limits, modalities, features and prices are the
+ * ones the authenticated `GET /v1/models` lists; the reasoning modes come from
+ * the thinking page. All six rows were checked on 2026-12-25.
  * https://docs.abliteration.ai/models
  * https://docs.abliteration.ai/pricing
  * https://docs.abliteration.ai/capabilities/thinking
@@ -43,6 +42,10 @@ export interface AbliterationModel {
   readonly reasoningLevels: readonly ReasoningEffort[];
   /** The mode a session runs without a choice of its own. */
   readonly defaultReasoningLevel?: ReasoningEffort;
+  /** Takes a strict JSON schema as `response_format`. */
+  readonly structuredOutput: boolean;
+  /** Keeps that schema while tools are offered and in the call after a tool round. */
+  readonly structuredOutputWithTools: boolean;
   readonly cost?: ModelCostEntry;
 }
 
@@ -68,8 +71,14 @@ function rates(input: number, cachedInput: number, output: number): ModelCostEnt
  *   docs/reference/providers.md).
  * - abliterated-model-large: two modes. minimal through high run high; xhigh
  *   and max run max. The provider's default is high.
- * - abliterated-model-large-flash: none turns reasoning off; low, high and
- *   max are distinct modes. The provider's default is high.
+ * - arlen-1 and both abliterated-model-large-flash models: none turns
+ *   reasoning off; low, high and max are distinct modes. The provider's
+ *   default is high.
+ *
+ * Every model answers in a strict JSON schema when no tools are offered. With
+ * tools, asked live on 2026-12-25, Large v2 kept it in none of three answers
+ * and Large in one, and neither kept it after a tool round; the other four
+ * always did. The list publishes `structured_outputs` for all six.
  */
 export const ABLITERATION_MODELS: readonly AbliterationModel[] = Object.freeze([
   Object.freeze({
@@ -81,7 +90,35 @@ export const ABLITERATION_MODELS: readonly AbliterationModel[] = Object.freeze([
     thinking: true,
     reasoningLevels: Object.freeze(["low", "high", "max"] as const),
     defaultReasoningLevel: "high",
+    structuredOutput: true,
+    structuredOutputWithTools: false,
     cost: rates(3, 0.3, 5),
+  }),
+  Object.freeze({
+    model: "arlen-1",
+    displayName: "arlen-1",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 1_048_576,
+    vision: true,
+    thinking: true,
+    reasoningLevels: Object.freeze(["none", "low", "high", "max"] as const),
+    defaultReasoningLevel: "high",
+    structuredOutput: true,
+    structuredOutputWithTools: true,
+    cost: rates(3, 0.3, 10),
+  }),
+  Object.freeze({
+    model: "abliterated-model-large-flash-v2",
+    displayName: "Abliterated Large Flash v2",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 393_216,
+    vision: true,
+    thinking: true,
+    reasoningLevels: Object.freeze(["none", "low", "high", "max"] as const),
+    defaultReasoningLevel: "high",
+    structuredOutput: true,
+    structuredOutputWithTools: true,
+    cost: rates(1, 0.1, 2),
   }),
   Object.freeze({
     model: "abliterated-model",
@@ -91,6 +128,8 @@ export const ABLITERATION_MODELS: readonly AbliterationModel[] = Object.freeze([
     vision: true,
     thinking: true,
     reasoningLevels: Object.freeze(["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const),
+    structuredOutput: true,
+    structuredOutputWithTools: true,
     cost: rates(1, 0.1, 3),
   }),
   Object.freeze({
@@ -102,6 +141,8 @@ export const ABLITERATION_MODELS: readonly AbliterationModel[] = Object.freeze([
     thinking: true,
     reasoningLevels: Object.freeze(["high", "max"] as const),
     defaultReasoningLevel: "high",
+    structuredOutput: true,
+    structuredOutputWithTools: false,
     cost: rates(3, 0.3, 5),
   }),
   Object.freeze({
@@ -113,6 +154,8 @@ export const ABLITERATION_MODELS: readonly AbliterationModel[] = Object.freeze([
     thinking: true,
     reasoningLevels: Object.freeze(["none", "low", "high", "max"] as const),
     defaultReasoningLevel: "high",
+    structuredOutput: true,
+    structuredOutputWithTools: true,
     cost: rates(1, 0.1, 2),
   }),
 ]);
@@ -153,8 +196,10 @@ function publishedCost(pricing: Record<string, unknown> | null): ModelCostEntry 
  * key's project, not locked, ready, text out, and listing `tools` among their
  * features (a session depends on tool calls). A bundled model keeps its
  * reasoning modes and default; the provider does not publish levels, so a
- * model only the live list has gets no effort control. Limits, modalities,
- * reasoning and prices are the listed ones. The default model leads.
+ * model only the live list has gets no effort control. Nor does the list say
+ * whether a JSON schema holds beside tools, so such a model gets it only
+ * without them. Limits, modalities, reasoning, structured output and prices
+ * are the listed ones. The default model leads.
  */
 export function parseAbliterationModels(payload: unknown): readonly AbliterationModel[] {
   const data = asRecord(payload)?.data;
@@ -179,6 +224,7 @@ export function parseAbliterationModels(payload: unknown): readonly Abliteration
       : typeof row.name === "string" && row.name.trim().length > 0 ? row.name.trim() : known?.displayName ?? id;
     const cost = publishedCost(asRecord(row.pricing)) ?? known?.cost;
     const reasoningLevels = thinking ? known?.reasoningLevels ?? Object.freeze([]) : Object.freeze([]);
+    const structuredOutput = features?.includes("structured_outputs") ?? known?.structuredOutput ?? false;
     models.set(id, Object.freeze({
       model: id,
       displayName,
@@ -188,6 +234,8 @@ export function parseAbliterationModels(payload: unknown): readonly Abliteration
       thinking,
       reasoningLevels,
       ...(thinking && known?.defaultReasoningLevel !== undefined ? { defaultReasoningLevel: known.defaultReasoningLevel } : {}),
+      structuredOutput,
+      structuredOutputWithTools: structuredOutput && known?.structuredOutputWithTools === true,
       ...(cost === undefined ? {} : { cost }),
     }));
   }
@@ -222,10 +270,8 @@ export function abliterationCatalogEntry(entry: AbliterationModel, priority: num
     supportsToolUse: true,
     supportsThinking: entry.thinking,
     supportsParallelToolCalls: true,
-    // The models page lists JSON Schema output, the FAQ says response_format is
-    // ignored. Core does not request it until a live check settles that.
-    supportsStructuredOutput: false,
-    supportsStructuredOutputWithTools: false,
+    supportsStructuredOutput: entry.structuredOutput,
+    supportsStructuredOutputWithTools: entry.structuredOutputWithTools,
     supportsSearchTool: false,
     supportsVerbosity: false,
     webSearchToolType: "none",

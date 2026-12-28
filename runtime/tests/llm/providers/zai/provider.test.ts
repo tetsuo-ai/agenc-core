@@ -145,7 +145,7 @@ describe("ZaiProvider", () => {
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS["zai-coding-plan"])
       .toBe("glm-5.3");
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG["zai-coding-plan"])
-      .toEqual(["glm-5.3", "glm-5.3-flash"]);
+      .toEqual(["glm-5.3", "glm-5.4", "glm-5.3-flash"]);
     expect(resolveModelCatalogMetadata({
       provider: "zai-coding-plan",
       model: "glm-5.3",
@@ -359,7 +359,8 @@ describe("ZaiProvider", () => {
 
   test.each([
     ["glm-5.3", false, 0],
-    ["glm-5.3-flash", true, 1],
+    ["glm-5.4", true, 1],
+    ["glm-5.3-flash", true, 2],
   ] as const)(
     "registers %s with official limits and capabilities",
     (model, vision, priority) => {

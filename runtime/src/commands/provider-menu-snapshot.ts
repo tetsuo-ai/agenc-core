@@ -15,6 +15,7 @@ import {
 } from "./provider-command-access.js";
 import { readBuiltInSessionSelection } from "../session/provider-model-selection.js";
 import type { SlashCommandContext } from "./types.js";
+import type { RemovedProviderSlug } from "../provider-identity.js";
 import { readVeniceMenuModels } from "./venice-menu-models.js";
 import { readOllamaMenuModels } from "./ollama-menu-models.js";
 
@@ -45,7 +46,8 @@ export type ProviderMenuRow = {
 };
 
 export type ProviderMenuSnapshot = {
-  readonly currentProvider: ProviderSlug;
+  /** One AgenC no longer has while the session is still on it: then no row is current. */
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly rows: readonly ProviderMenuRow[];
   readonly activeIndex: number;
@@ -60,7 +62,7 @@ export type ProviderMenuSelectionResult = {
 function providerModel(params: {
   readonly config?: AgenCConfig;
   readonly provider: ProviderSlug;
-  readonly currentProvider: ProviderSlug;
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly requestedModel?: string;
 }): string {
@@ -85,7 +87,7 @@ function providerModel(params: {
 function rowStatus(params: {
   readonly config?: AgenCConfig;
   readonly provider: ProviderSlug;
-  readonly currentProvider: ProviderSlug;
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
 }): ProviderRowStatus {
   if (params.provider === params.currentProvider) return "current";
   if (
@@ -213,7 +215,7 @@ function providerRuntimeRank(state: ProviderRuntimeState): number {
 
 function sortProviderRows(
   rows: readonly ProviderMenuRow[],
-  currentProvider: ProviderSlug,
+  currentProvider: ProviderSlug | RemovedProviderSlug,
 ): readonly ProviderMenuRow[] {
   return [...rows].sort((left, right) => {
     if (left.provider === currentProvider) return -1;

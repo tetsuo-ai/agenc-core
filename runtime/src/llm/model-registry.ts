@@ -21,7 +21,6 @@ import {
 } from "./model-metadata.js";
 import { OPENAI_PERSONALITY_MESSAGES, resolveRegisteredModelCatalogEntry } from "./registry/model-catalog.js";
 import { gatewayFamilyDefaultEffort, gatewayModelFamily } from "./model-family.js";
-import { resolveBedrockModelIdentity } from "../utils/model/claudeModelId.js";
 import { modelSupportsPersonality } from "../context/personality-spec-instructions.js";
 import {
   DEFAULT_MODEL_COSTS,
@@ -48,13 +47,6 @@ export interface ModelRegistryCostEntry {
 export interface ModelRegistryEntry {
   readonly provider: string;
   readonly model: string;
-  /**
-   * The id catalog and capability lookups read, when it differs from
-   * `model`: on Bedrock, a configured `modelOverrides` value that names no
-   * model (an application inference profile ARN) resolves to the Claude
-   * model it serves.
-   */
-  readonly capabilityModel?: string;
   readonly metadata: ResolvedModelMetadata;
   readonly capabilities: ProviderCapabilityRegistryEntry;
   readonly cost: ModelRegistryCostEntry;
@@ -70,7 +62,7 @@ export interface ModelRegistryOptions {
 function catalogEntryFor(entry: ModelRegistryEntry) {
   return resolveRegisteredModelCatalogEntry({
     provider: entry.provider,
-    model: entry.capabilityModel ?? entry.model,
+    model: entry.model,
   });
 }
 
@@ -334,13 +326,11 @@ export class ModelRegistry {
     readonly model: string;
   }): ModelRegistryEntry {
     const selection = normalizeRegistrySelection(params);
-    const capabilityModel = this.capabilityModel(selection);
     return this.buildEntry({
       ...selection,
-      capabilityModel,
       metadata: this.metadataResolver.resolveSync({
         provider: selection.provider,
-        model: capabilityModel,
+        model: selection.model,
         config: this.config,
       }),
     });
@@ -351,37 +341,20 @@ export class ModelRegistry {
     readonly model: string;
   }): Promise<ModelRegistryEntry> {
     const selection = normalizeRegistrySelection(params);
-    const capabilityModel = this.capabilityModel(selection);
     if (selection.provider === "venice") await this.discoverVeniceModels();
     return this.buildEntry({
       ...selection,
-      capabilityModel,
       metadata: await this.metadataResolver.resolve({
         provider: selection.provider,
-        model: capabilityModel,
+        model: selection.model,
         config: this.config,
       }),
     });
   }
 
-  /**
-   * The id lookups read. On Bedrock a configured override that names no
-   * model (an application inference profile ARN) resolves to the Claude
-   * model it serves, as the Converse adapter resolves it.
-   */
-  private capabilityModel(selection: {
-    readonly provider: string;
-    readonly model: string;
-  }): string {
-    return selection.provider === "amazon-bedrock"
-      ? resolveBedrockModelIdentity(selection.model, this.config.modelOverrides)
-      : selection.model;
-  }
-
   private buildEntry(params: {
     readonly provider: string;
     readonly model: string;
-    readonly capabilityModel: string;
     readonly metadata: ResolvedModelMetadata;
   }): ModelRegistryEntry {
     const overrides = readProviderConfig(this.config, params.provider)
@@ -392,13 +365,10 @@ export class ModelRegistry {
       ...(veniceModel === undefined ? {} : { veniceModel }),
       provider: params.provider,
       model: params.model,
-      ...(params.capabilityModel !== params.model
-        ? { capabilityModel: params.capabilityModel }
-        : {}),
       metadata: params.metadata,
       capabilities: resolveProviderCapabilityEntry({
         provider: params.provider,
-        model: params.capabilityModel,
+        model: params.model,
         overrides: { ...(veniceModel ? {
           supportsToolUse: true,
           supportsImageInput: veniceModel.supportsVision,

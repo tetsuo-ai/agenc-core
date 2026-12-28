@@ -59,6 +59,10 @@ export function shouldUseGithubCopilotResponsesApi(
 
   if (normalized.includes("providercode")) return true;
 
+  // models.dev (2026-12-25) has these three on the Responses API, like the
+  // GPT models; GitHub's own page names no endpoint.
+  if (/^(?:mai-code-2(?:-flash)?|grok-4\.7)$/u.test(normalized)) return true;
+
   const match = /^gpt-(\d+)(?:[.-]|$)/u.exec(normalized);
   if (!match || Number(match[1]) < 5) return false;
   return !/(?:^|[.-])mini(?:[.-]|$)/u.test(normalized);

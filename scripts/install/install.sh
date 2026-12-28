@@ -61,7 +61,7 @@ PREFIX_EXPLICIT=0
 INSTALL_DAEMON=1
 SUPPORTED_NODE_MAJOR=26
 SUPPORTED_NODE_MINOR=5
-SUPPORTED_NODE_VERSION=26.12.1
+SUPPORTED_NODE_VERSION=26.15.1
 NODE_COMPAT_RELEASE_TAG="agenc-v0.11.2"
 LEGACY_BRIDGE_NODE_MAJOR=25
 LEGACY_BRIDGE_NODE_MINOR=9
@@ -219,12 +219,25 @@ node_contract() {
   ' "$OS" "$ARCH" "$2" >/dev/null 2>&1
 }
 
+# The pinned bootstrap downloads run on the trusted OS curl before fetch_to
+# exists, under the same deadline contract as fetch_to and the install.ps1
+# bootstrap. curl gives up when less than 1 byte per second arrives for 60s,
+# or when connecting and the TLS handshake take 60s. The total cap is the
+# pinned byte count at a 128 KiB/s minimum sustained rate plus 30s of grace,
+# never below 120s. A fixed 120s total failed every bootstrap on links under
+# about 4 Mbit/s while bytes were still arriving.
+bootstrap_max_seconds() {
+  BOOTSTRAP_MAX_SECONDS=$(( ($1 + 131071) / 131072 + 30 ))
+  [ "$BOOTSTRAP_MAX_SECONDS" -ge 120 ] || BOOTSTRAP_MAX_SECONDS=120
+  printf '%s' "$BOOTSTRAP_MAX_SECONDS"
+}
+
 bootstrap_modern_node() {
   case "${OS}-${ARCH}" in
     linux-x64)
-      NODE_DIST_FILE="node-v26.12.1-linux-x64.tar.gz"
-      NODE_DIST_SHA="0fd1eb7770598f52a21995edf6ed35fc690400fa437c2386af329519e9143132"
-      NODE_DIST_BYTES=62907493
+      NODE_DIST_FILE="node-v26.15.1-linux-x64.tar.gz"
+      NODE_DIST_SHA="1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"
+      NODE_DIST_BYTES=64168271
       NODE_COMPAT_FILE="agenc-node-bootstrap-libatomic-linux-x64.tar.gz"
       NODE_COMPAT_SHA="1f7bafeb33c504e59e0143d917354f70d40989e286e651ecabafbb9ad4c31833"
       NODE_COMPAT_BYTES=26074
@@ -232,9 +245,9 @@ bootstrap_modern_node() {
       NODE_COMPAT_LIBRARY_BYTES=28920
       ;;
     linux-arm64)
-      NODE_DIST_FILE="node-v26.12.1-linux-arm64.tar.gz"
-      NODE_DIST_SHA="a6c01af459dd8972ab3fb08ee5da81244d26ba8c4944a62d5bbba8c597ae154f"
-      NODE_DIST_BYTES=62602144
+      NODE_DIST_FILE="node-v26.15.1-linux-arm64.tar.gz"
+      NODE_DIST_SHA="445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5"
+      NODE_DIST_BYTES=63387939
       NODE_COMPAT_FILE="agenc-node-bootstrap-libatomic-linux-arm64.tar.gz"
       NODE_COMPAT_SHA="327f0db1f8b6f2c2d787a1d95e20a76f0b94146785d1499f1d23c50186ad9d13"
       NODE_COMPAT_BYTES=27660
@@ -242,14 +255,14 @@ bootstrap_modern_node() {
       NODE_COMPAT_LIBRARY_BYTES=70232
       ;;
     darwin-x64)
-      NODE_DIST_FILE="node-v26.12.1-darwin-x64.tar.gz"
-      NODE_DIST_SHA="b85c2ea4420ad0bc4abf2dc6cf1f55130ed681f1cabf60cf3f526e4c9e2712ff"
-      NODE_DIST_BYTES=59800211
+      NODE_DIST_FILE="node-v26.15.1-darwin-x64.tar.gz"
+      NODE_DIST_SHA="e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32"
+      NODE_DIST_BYTES=60010689
       ;;
     darwin-arm64)
-      NODE_DIST_FILE="node-v26.12.1-darwin-arm64.tar.gz"
-      NODE_DIST_SHA="1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8"
-      NODE_DIST_BYTES=58334853
+      NODE_DIST_FILE="node-v26.15.1-darwin-arm64.tar.gz"
+      NODE_DIST_SHA="61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515"
+      NODE_DIST_BYTES=58495756
       ;;
     *) fail "no pinned Node.js bootstrap distribution for ${OS}-${ARCH}" ;;
   esac
@@ -286,7 +299,8 @@ bootstrap_modern_node() {
         fail "the trusted operating-system curl executable is required to bootstrap Node.js"
       NODE_COMPAT_URL="https://github.com/tetsuo-ai/agenc-releases/releases/download/${NODE_COMPAT_RELEASE_TAG}/${NODE_COMPAT_FILE}"
       /usr/bin/curl --proto '=https' --tlsv1.2 --location --fail --silent --show-error \
-        --max-time 120 --max-filesize "$NODE_COMPAT_BYTES" \
+        --connect-timeout 60 --speed-limit 1 --speed-time 60 \
+        --max-time "$(bootstrap_max_seconds "$NODE_COMPAT_BYTES")" --max-filesize "$NODE_COMPAT_BYTES" \
         --output "$NODE_COMPAT_ARCHIVE" "$NODE_COMPAT_URL" ||
         fail "could not download pinned Node.js compatibility payload"
     fi
@@ -363,7 +377,8 @@ EOF
       fail "the trusted operating-system curl executable is required to bootstrap Node.js"
     NODE_DIST_URL="https://nodejs.org/dist/v${SUPPORTED_NODE_VERSION}/${NODE_DIST_FILE}"
     /usr/bin/curl --proto '=https' --tlsv1.2 --location --fail --silent --show-error \
-      --max-time 120 --max-filesize "$NODE_DIST_BYTES" \
+      --connect-timeout 60 --speed-limit 1 --speed-time 60 \
+      --max-time "$(bootstrap_max_seconds "$NODE_DIST_BYTES")" --max-filesize "$NODE_DIST_BYTES" \
       --output "$NODE_DIST_ARCHIVE" "$NODE_DIST_URL" ||
       fail "could not download pinned Node.js ${SUPPORTED_NODE_VERSION} bootstrap"
   fi
@@ -383,7 +398,7 @@ EOF
   BOOTSTRAP_NODE="${BOOTSTRAP_WORK}/${NODE_DIST_FILE%.tar.gz}/bin/node"
   [ -x "$BOOTSTRAP_NODE" ] || fail "pinned Node.js bootstrap executable is missing"
   "$BOOTSTRAP_NODE" -e '
-    if (process.versions.node !== "26.12.1" || process.versions.modules !== "147" ||
+    if (process.versions.node !== "26.15.1" || process.versions.modules !== "147" ||
         process.versions.napi !== "10" || process.platform !== process.argv[1] ||
         process.arch !== process.argv[2]) process.exit(1);
   ' "$OS" "$ARCH" >/dev/null 2>&1 ||

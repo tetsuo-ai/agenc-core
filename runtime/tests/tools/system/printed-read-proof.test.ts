@@ -42,7 +42,7 @@ function finished(stdout: string): ExecCommandToolOutput {
 
 async function record(cmd: string, output: ExecCommandToolOutput): Promise<void> {
   rememberPrintedOutput({
-    cmd, output, visible: formatUnifiedExecToolContent(output), cwd: root,
+    cmd, output, visible: formatUnifiedExecToolContent(output), cwd: root, startedAtMs: Date.now(),
     args: { [SESSION_ID_ARG]: session },
   });
 }

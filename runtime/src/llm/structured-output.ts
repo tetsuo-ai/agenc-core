@@ -172,7 +172,7 @@ export function resolveProviderStructuredOutputMode(input: {
     }
     return "chat_json_object";
   }
-  if (provider === "kimi") {
+  if (provider === "kimi" || provider === "abliteration") {
     if (
       input.api !== "chat_completions" ||
       resolveModelCapabilityHints({

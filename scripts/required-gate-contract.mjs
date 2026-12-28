@@ -19,10 +19,10 @@ if (
 }
 export const NEXT_REQUIRED_GATE_CONTEXT =
   `agenc-local-required-v${REQUIRED_GATE_CONTEXT_EPOCH + 1}`;
-export const REQUIRED_NODE_VERSION = "v26.12.1";
+export const REQUIRED_NODE_VERSION = "v26.15.1";
 export const REQUIRED_NPM_VERSION = "11.17.0";
 export const REQUIRED_DOCKER_IMAGE =
-  "node:26.12.1-bookworm@sha256:dc5ba49acad07ed5c0defe487a0f14726a8882064683460bcb8168e03e2f74f3";
+  "node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be";
 
 export const REQUIRED_GATES = Object.freeze([
   Object.freeze({
@@ -179,10 +179,12 @@ export const REQUIRED_GATE_POLICY_PATHS = Object.freeze([
   "scripts/local-gatekeeper.test.mjs",
   "scripts/local-gate-ruleset.mjs",
   "scripts/local-gate-ruleset.test.mjs",
+  "scripts/release_candidate_policy.py",
   "scripts/required-gate-contract.mjs",
   "scripts/run-required-gates.mjs",
   "scripts/run-required-gates.test.mjs",
   "scripts/systemd-worker-sandbox.mjs",
+  "scripts/test_release_candidate_policy.py",
   "scripts/verify-required-gate-check.mjs",
 ]);
 

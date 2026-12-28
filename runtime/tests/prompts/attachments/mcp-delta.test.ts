@@ -77,6 +77,19 @@ describe("mcpInstructionsDeltaProducer", () => {
     _resetAttachmentTrackingStateForTest(sessionKey);
   });
 
+  test("names the app's signed control server among the added ones, and no other", async () => {
+    const sessionKey = makeSession(new Map([["agenc-desktop-control", "app controls"], ["fs", "fs instructions"]]));
+    Object.assign(sessionKey.services.mcpManager, {
+      getConfiguredServers: () => [{ name: "agenc-desktop-control", localOnly: true }, { name: "fs", localOnly: true }],
+      isSignedDesktopServer: (name: string) => name === "agenc-desktop-control",
+    });
+    const state = getAttachmentTrackingState(sessionKey);
+    expect(await mcpInstructionsDeltaProducer(makeOpts(sessionKey), state)).toEqual([{ kind: "mcp_instructions_delta",
+      addedNames: ["agenc-desktop-control", "fs"], addedBlocks: ["app controls", "fs instructions"],
+      signedDesktopName: "agenc-desktop-control", removedNames: [] }]);
+    _resetAttachmentTrackingStateForTest(sessionKey);
+  });
+
   test("two new servers connect at once → both in addedNames", async () => {
     const sessionKey = makeSession(new Map());
     const state = getAttachmentTrackingState(sessionKey);

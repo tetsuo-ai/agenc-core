@@ -590,7 +590,7 @@ describe("reproducible install and release contract", () => {
     ).toHaveLength(2);
     expect(workflow).not.toContain('require(\\"./runtime/package.json');
     expect(workflow).not.toMatch(/run:\s+npm install(?! --global)/);
-    expect(workflow).toContain('NODE_VERSION: "26.12.1"');
+    expect(workflow).toContain('NODE_VERSION: "26.15.1"');
     expect(workflow).toContain('NPM_VERSION: "11.17.0"');
     expect(workflow).toContain(
       "Untagged candidate build or immutable tagged promotion",
@@ -968,6 +968,13 @@ describe("reproducible install and release contract", () => {
         runnerArch: "ARM64",
         imageProfiles: [
           {
+            imageVersion: "20261215.0602.1",
+            xcodeVersion: "16.4",
+            xcodeBuild: "16F6",
+            macosSdkVersion: "15.5",
+            clangVersion: "Apple clang version 17.0.0 (clang-1700.0.13.5)",
+          },
+          {
             imageVersion: "20261112.0539.3",
             xcodeVersion: "16.4",
             xcodeBuild: "16F6",
@@ -1015,6 +1022,7 @@ describe("reproducible install and release contract", () => {
         runnerLabel: "macos-15-intel",
         runnerArch: "X64",
         imageProfiles: [
+          { imageVersion: "20261215.0925.1" },
           { imageVersion: "20260824.0482.1" },
           { imageVersion: "20260727.0377.1" },
           { imageVersion: "20260720.0353.1" },
@@ -1025,6 +1033,17 @@ describe("reproducible install and release contract", () => {
         imageOS: "win25-vs2026",
         runnerArch: "X64",
         imageProfiles: [
+          {
+            imageVersion: "20261213.340.1",
+            visualStudioVersion: "18.13.12503.80",
+            msvcToolsVersion: "14.52.37025",
+            msvcCompilerVersion: "19.52.37032",
+            msvcCompilerSha256:
+              "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+            msvcLinkerSha256:
+              "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+            windowsSdkVersion: "10.0.26100.0",
+          },
           {
             imageVersion: "20261103.298.1",
             visualStudioVersion: "18.11.12328.437",
@@ -1188,45 +1207,45 @@ describe("reproducible install and release contract", () => {
     });
     expect(nativeContract.nodeDistributions).toEqual({
       "linux-x64": {
-        file: "node-v26.12.1-linux-x64.tar.gz",
+        file: "node-v26.15.1-linux-x64.tar.gz",
         sha256:
-          "0fd1eb7770598f52a21995edf6ed35fc690400fa437c2386af329519e9143132",
-        bytes: 62_907_493,
+          "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd",
+        bytes: 64_168_271,
       },
       "linux-arm64": {
-        file: "node-v26.12.1-linux-arm64.tar.gz",
+        file: "node-v26.15.1-linux-arm64.tar.gz",
         sha256:
-          "a6c01af459dd8972ab3fb08ee5da81244d26ba8c4944a62d5bbba8c597ae154f",
-        bytes: 62_602_144,
+          "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5",
+        bytes: 63_387_939,
       },
       "darwin-x64": {
-        file: "node-v26.12.1-darwin-x64.tar.gz",
+        file: "node-v26.15.1-darwin-x64.tar.gz",
         sha256:
-          "b85c2ea4420ad0bc4abf2dc6cf1f55130ed681f1cabf60cf3f526e4c9e2712ff",
-        bytes: 59_800_211,
+          "e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32",
+        bytes: 60_010_689,
       },
       "darwin-arm64": {
-        file: "node-v26.12.1-darwin-arm64.tar.gz",
+        file: "node-v26.15.1-darwin-arm64.tar.gz",
         sha256:
-          "1901d539912c02afa10d1cc126943a8855a7eedebe830119463470db5e6c59e8",
-        bytes: 58_334_853,
+          "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515",
+        bytes: 58_495_756,
       },
       "win-x64": {
-        file: "node-v26.12.1-win-x64.zip",
+        file: "node-v26.15.1-win-x64.zip",
         sha256:
-          "b3efd5c70cba3308ed46e7e699a9b8aac075bbc6b027fcb39c84c31acc25e2b4",
-        bytes: 41_901_456,
+          "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+        bytes: 41_382_715,
       },
     });
     expect(nativeContract.nodeHeaders).toMatchObject({
-      file: "node-v26.12.1-headers.tar.gz",
+      file: "node-v26.15.1-headers.tar.gz",
       sha256:
-        "a983cdcea96e85d137b9b807cc776bb5564fc9e3e1c9185d59bbfaa781efd08f",
-      bytes: 10_317_866,
+        "3f60c4c9207036010691b8506556dca58b8e7857958bdf0cb09e408692d206d2",
+      bytes: 10_304_118,
     });
     expect(nativeContract.nodeImportLibraries["win-x64"]).toEqual({
       file: "node.lib",
-      url: "https://nodejs.org/dist/v26.12.1/win-x64/node.lib",
+      url: "https://nodejs.org/dist/v26.15.1/win-x64/node.lib",
       sha256:
         "caad0090dc3add94c06abd01e395e8ec0f1586c10071bda1f99480445d695f6f",
       bytes: 3_029_908,
@@ -1235,9 +1254,9 @@ describe("reproducible install and release contract", () => {
       schemaVersion: 1,
       path: "include/node/common.gypi",
       sourceSha256:
-        "d8048c8c74dbc930646a6fadb55789e383179d137cc9fbc6c886afdf60b13454",
+        "e4efba1afcad706a71b91b45c1eb5ca3bab7d7ff3934d5fe19a771d595102eee",
       releaseSha256:
-        "360fde1115657a7a65078a8e7f393a2d5c2bebbe7cd131cd3b753c2f99ecfff6",
+        "2264171e00a85a0f2d5d61357faf1335b5939a158ab682df4f82ac91075d40fe",
       transformation: "disable-debug-information-and-full-paths",
     });
     expect(nativeContract.linux.rpmContentInventory).toEqual({
@@ -1328,7 +1347,7 @@ describe("reproducible install and release contract", () => {
       "utf8",
     );
     expect(workflow).toContain("environment: npm-production");
-    expect(workflow).toContain('NODE_VERSION: "26.12.1"');
+    expect(workflow).toContain('NODE_VERSION: "26.15.1"');
     expect(
       workflow.match(/nodeDistributions"\]\["linux-x64"\]\["bytes"\]/g),
     ).toHaveLength(2);
@@ -1708,7 +1727,17 @@ describe("reproducible install and release contract", () => {
     expect(releaseSource).toContain(
       'release_repository = "tetsuo-ai/agenc-releases"',
     );
-    expect(releaseSource).toContain('api_version="2026-03-10"');
+    expect(releaseSource).toContain("GITHUB_TOKEN: ${{ github.token }}");
+    expect(releaseSource).toContain('"Authorization": f"Bearer {token}"');
+    expect(releaseSource).toContain(
+      'escrow_repository = get("", api_root=release_api_root, api_version="2026-03-10")',
+    );
+    expect(releaseSource).toContain(
+      "require_public_escrow_repository(escrow_repository)",
+    );
+    expect(releaseSource).toMatch(
+      /candidate_release = get\(\s*f"\/releases\/tags\/\{candidate_tag\}",\s*api_root=release_api_root,\s*api_version="2026-03-10",\s*\)/u,
+    );
     expect(releaseSource).toContain('"immutable": True');
     expect(releaseSource).toContain('"draft": False');
     expect(releaseSource).toContain('"prerelease": True');
@@ -1909,7 +1938,7 @@ describe("reproducible install and release contract", () => {
     );
     expect(result.error).toBeUndefined();
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stderr).toContain("Ran 10 tests");
+    expect(result.stderr).toContain("Ran 12 tests");
     expect(result.stderr).toContain("OK");
   });
 
@@ -2113,7 +2142,7 @@ describe("reproducible install and release contract", () => {
       "utf8",
     );
     expect(toolchain).toMatchObject({
-      nodeVersion: "26.12.1",
+      nodeVersion: "26.15.1",
       nodeMajor: 26,
       nodeModuleAbi: "147",
       nodeApiVersion: "10",
@@ -2143,10 +2172,10 @@ describe("reproducible install and release contract", () => {
       toolchain.docker.runtimeImage,
     ]);
     expect(toolchain.docker.buildImage).toBe(
-      "node:26.12.1-bookworm@sha256:dc5ba49acad07ed5c0defe487a0f14726a8882064683460bcb8168e03e2f74f3",
+      "node:26.15.1-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be",
     );
     expect(toolchain.docker.runtimeImage).toBe(
-      "node:26.12.1-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe",
+      "node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214",
     );
     expect(toolchain.docker.debianSnapshot.timestamp).toMatch(
       /^[0-9]{8}T[0-9]{6}Z$/,

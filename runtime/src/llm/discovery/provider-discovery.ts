@@ -219,11 +219,7 @@ async function resolveProviderAvailabilityEntry(params: {
     });
   }
 
-  if (
-    ["api-key", "environment"].includes(
-      BUILT_IN_PROVIDER_DEFINITIONS[params.provider].onboarding.access,
-    )
-  ) {
+  if (BUILT_IN_PROVIDER_DEFINITIONS[params.provider].onboarding.access === "api-key") {
     if (credentialReady) {
       return buildEntry({
         provider: params.provider,

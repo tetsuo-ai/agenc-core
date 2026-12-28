@@ -333,6 +333,7 @@ const WEB_SEARCH_SOURCE_LABELS: Readonly<Record<string, string>> = {
   "ollama-cloud_web_search": "Ollama web search",
   openrouter_web_search: "OpenRouter web search",
   venice_web_search: "Venice web search",
+  abliteration_web_search: "abliteration.ai web search",
   duckduckgo_html: "DuckDuckGo",
   duckduckgo_instant_answer: "DuckDuckGo",
 };

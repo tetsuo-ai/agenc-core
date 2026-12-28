@@ -7,7 +7,7 @@ fail-closed permissions), state auditability, and engineering rigor (typed
 daemon protocol, eval-regression gate, large test suite). This guide maps the
 surfaces, including what AgenC does not have yet.
 
-**AgenC 0.19.38.** Related: [quickstart](quickstart.md) ·
+**AgenC 0.19.39.** Related: [quickstart](quickstart.md) ·
 [onboarding](onboarding.md) · [gateway](gateway.md) ·
 [OpenClaw migrate](migrate-from-openclaw.md).
 
@@ -34,7 +34,7 @@ agenc onboard autonomy     # budget → heartbeat → cron → hooks
 |---|---|---|
 | `hermes gateway` | `agenc daemon` + `agenc gateway` | Daemon is loopback-only by default; channel gateway is a separate always-on client (`install-service`) |
 | Ink TUI / curses CLI | TUI (`agenc`) | Custom react-reconciler TUI |
-| Model providers (~30 plugins) | 17 built-in providers | Anthropic/OpenAI/Grok/Meta/Gemini/Bedrock/OpenRouter/Groq/DeepSeek/…, local via Ollama/LM Studio/openai-compatible; OpenRouter including free `:free` routes with your own key; per-session `--provider`/`--model` |
+| Model providers (~30 plugins) | 25 built-in providers | Anthropic/OpenAI/Grok/Meta/Gemini/OpenRouter/Groq/DeepSeek/…, local via Ollama/LM Studio/openai-compatible; OpenRouter including free `:free` routes with your own key; per-session `--provider`/`--model` |
 | Skills + Skills Hub | Skills + plugins | Local + bundled skills, plugin marketplaces via `agenc plugin`; no public hub until publishing is signed + attested (deliberate) |
 | Curator (self-created skills) | Roadmap — auditable by design | Planned as reviewed, git-versioned, eval-gated proposals; never silent self-modification. The eval harness that gates it already ships |
 | FTS session search | Roadmap | Sessions already persist to SQLite; cross-session search is planned |

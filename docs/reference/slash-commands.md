@@ -177,7 +177,7 @@ endpoint, so with a different `base_url` their usage shows
 refused and keys are never printed. Providers whose APIs need an admin or
 management key for billing (OpenAI, Anthropic, xAI, Mistral) or document no
 balance API for API keys (Gemini, Groq, Cerebras, NVIDIA NIM, Meta, Qwen, Z.AI, MiniMax, GitHub
-Copilot, Amazon Bedrock) are not listed. There is no AgenC account model-usage section.
+Copilot) are not listed. There is no AgenC account model-usage section.
 
 ## `/swarm`
 

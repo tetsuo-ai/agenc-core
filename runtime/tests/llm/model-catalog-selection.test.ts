@@ -29,8 +29,8 @@ const select = (model: string, now: Date) => () =>
   assertModelCatalogSelection({}, "openrouter", model, {}, now);
 
 // Bundled row dated 2026-12-31 (issue #3447).
-const MODEL = "z-ai/glm-4.5";
-const REFUSAL = "OpenRouter retired 'z-ai/glm-4.5' on 2026-12-31. Pick another model.";
+const MODEL = "mistralai/codestral-2508";
+const REFUSAL = "OpenRouter retired 'mistralai/codestral-2508' on 2026-12-31. Pick another model.";
 
 describe("a model the bundled catalog says is retired", () => {
   test("is selectable the day before its date and refused on it and after", () => {
@@ -46,7 +46,7 @@ describe("a model the bundled catalog says is retired", () => {
     expect(openRouterSelectionNotice("future/new-model")).toContain("unverified");
     expect(select(MODEL, late)).toThrow(REFUSAL);
     // Letter case does not get a retired model through.
-    expect(select("Z-AI/GLM-4.5", late)).toThrow(REFUSAL);
+    expect(select("MistralAI/Codestral-2508", late)).toThrow(REFUSAL);
     // A different id is a different model: it stays unverified, not retired.
     expect(select(`${MODEL}:nitro`, late)).not.toThrow();
     expect(select("bad id", late)).toThrow("Invalid OpenRouter");
@@ -106,8 +106,8 @@ describe("the bundled snapshot with the clock at 2026-11-12", () => {
       .toThrow(new Error(`OpenRouter retired '${model}' on ${date}. Pick another model.`));
   });
 
-  test.each(["dots-studio/dots-3-note-preview:free", "z-ai/glm-4.5"])(
-    "still accepts %s, which retires on 2026-12-31", (model) => {
+  test.each([["fireworks/ember-1", "2027-01-19"], ["mistralai/codestral-2508", "2026-12-31"]])(
+    "still accepts %s, which retires on %s", (model) => {
       expect(select(model, today)).not.toThrow();
     },
   );

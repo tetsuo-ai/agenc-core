@@ -36,6 +36,7 @@ import {
 import { createConnection, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { AGENC_PORTAL_DEFAULT_LOCAL_DAEMON_ENDPOINT } from "../app-server-protocol/index.js";
 import { flushAgenCCompileCache } from "../bin/compile-cache.js";
 import type { AgenCSignalProcess } from "../lifecycle/signal-handlers.js";
@@ -74,6 +75,7 @@ import {
   readDaemonRuntimeInfo,
   removeDaemonRuntimeInfo,
   resolveAgenCDaemonRuntimeInfoPath,
+  type DaemonRuntimeInfo,
 } from "./daemon-runtime-info.js";
 import {
   AGENC_DAEMON_STARTUP_GUARD_ENV,
@@ -1366,6 +1368,54 @@ export async function discoverUntrackedAgenCDaemonSingleton(
 }
 
 
+/**
+ * Whether the recorded daemon is gone although its number is in use, for example
+ * after a restart of the computer.
+ */
+async function isRecordedDaemonGone(
+  host: AgenCDaemonCliHost,
+  pidPath: string,
+  pid: number | null,
+  info: DaemonRuntimeInfo,
+): Promise<boolean> {
+  // The start alone does not decide. macOS prints it in local time, so a daemon
+  // that still runs gets another one when the time zone changes. Ask its socket.
+  if (await controlSocketMayAnswer(host)) return false;
+  // After a hard stop, the same number can belong to a different process.
+  // Never contact or signal that process. An unreadable start proves nothing.
+  if (info.pid !== host.pid && host.isPidRunning(info.pid)) {
+    if (!info.processStart) return false;
+    const start = await readAgenCDaemonProcessStart(info.pid, host.readProcessIdentity).catch(() => null);
+    if (start === info.processStart || (start === null && host.isPidRunning(info.pid))) return false;
+  }
+  const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
+  return (await readAgenCDaemonPid(pidPath)) === pid && isDeepStrictEqual(readDaemonRuntimeInfo(path), info);
+}
+
+async function controlSocketMayAnswer(host: AgenCDaemonCliHost): Promise<boolean> {
+  try {
+    return await canConnectToUnixSocket(resolveAgenCDaemonSocketPath(host.env, host.userHome));
+  } catch {
+    // A socket that cannot be asked can still belong to a daemon.
+    return true;
+  }
+}
+
+/** Called under the lifecycle lock. Removes the record only if its daemon is gone. */
+export async function clearStaleDaemonRecord(
+  host: AgenCDaemonCliHost,
+  pidPath: string,
+  pid: number | null,
+  info: DaemonRuntimeInfo,
+): Promise<boolean> {
+  if (!await isRecordedDaemonGone(host, pidPath, pid, info)) return false;
+  if (pid === info.pid) await removeAgenCDaemonPid(pidPath, pid);
+  const path = resolveAgenCDaemonRuntimeInfoPath(dirname(pidPath));
+  if (!isDeepStrictEqual(readDaemonRuntimeInfo(path), info)) return false;
+  removeDaemonRuntimeInfo(path, info.instanceId);
+  return readDaemonRuntimeInfo(path) === null;
+}
+
 export async function startAgenCDaemon(
   host: AgenCDaemonCliHost,
   io: AgenCDaemonCliIo,
@@ -1448,10 +1498,14 @@ export async function startAgenCDaemon(
           binding: { kind: "modern", bound },
         };
       } catch (error) {
-        return {
-          kind: "identity-conflict",
-          message: formatCleanupError(error),
-        };
+        if (!await clearStaleDaemonRecord(host, pidPath, pidSnapshot, runtimeInfo!)) {
+          return {
+            kind: "identity-conflict",
+            message: formatCleanupError(error),
+          };
+        }
+        if (existingPid === recorded.pid) existingPid = null;
+        runtimeInfo = null;
       }
     }
 
@@ -2017,10 +2071,13 @@ export async function stopAgenCDaemon(
         pid = bound.identity.pid;
       } catch (error) {
         if (host.isPidRunning(recorded.pid)) {
-          io.stderr.write(
-            `agenc: refusing to stop pid ${recorded.pid} without a complete authenticated daemon identity: ${formatCleanupError(error)}\n`,
-          );
-          return 1;
+          if (!await clearStaleDaemonRecord(host, pidPath, pidSnapshot, runtimeInfo!)) {
+            io.stderr.write(
+              `agenc: refusing to stop pid ${recorded.pid} without a complete authenticated daemon identity: ${formatCleanupError(error)}\n`,
+            );
+            return 1;
+          }
+          if (pid === recorded.pid) pid = null;
         }
         removeDaemonRuntimeInfo(runtimeInfoPath, recorded.instanceId);
       }
@@ -2543,6 +2600,7 @@ export async function statusAgenCDaemon(
   const recorded = daemonInstanceIdentityFromRuntimeInfo(runtimeInfo);
   let pid: number | null = null;
   let authenticatedSocketReady = false;
+  let gonePid: number | null = null;
 
   if (recorded !== null && host.isPidRunning(recorded.pid)) {
     try {
@@ -2557,17 +2615,21 @@ export async function statusAgenCDaemon(
       // is accepting requests, even when daemon.pid is stale or missing.
       authenticatedSocketReady = true;
     } catch (error) {
-      io.stderr.write(
-        `agenc: refusing daemon status for unverified pid ${recorded.pid}: ${formatCleanupError(error)}\n`,
-      );
-      return 1;
+      if (!await isRecordedDaemonGone(host, pidPath, pidSnapshot, runtimeInfo!)) {
+        io.stderr.write(
+          `agenc: refusing daemon status for unverified pid ${recorded.pid}: ${formatCleanupError(error)}\n`,
+        );
+        return 1;
+      }
+      gonePid = recorded.pid;
     }
-  } else {
+  }
+  if (pid === null) {
     const legacySidecarPid = recorded === null ? runtimeInfo?.pid : undefined;
     const legacyPid =
       legacySidecarPid !== undefined && host.isPidRunning(legacySidecarPid)
         ? legacySidecarPid
-        : pidSnapshot !== null && host.isPidRunning(pidSnapshot)
+        : pidSnapshot !== null && pidSnapshot !== gonePid && host.isPidRunning(pidSnapshot)
           ? pidSnapshot
           : null;
     const daemonHome = resolveAgenCDaemonHome(host.env, host.userHome);

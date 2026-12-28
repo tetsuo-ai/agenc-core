@@ -264,7 +264,7 @@ test("refuses input that exceeds the byte room left by a bounded fixed envelope"
 });
 
 
-test.each(["anthropic", "gemini", "bedrock"])("preserves local byte-cap refusal before persistence with an unmarked %s counter", async provider => {
+test.each(["anthropic", "gemini", "openai"])("preserves local byte-cap refusal before persistence with an unmarked %s counter", async provider => {
   const { session, ctx, chat, events } = setup(provider === "gemini" ? "gemini-3.8-flash" : undefined);
   const capability = session.services.provider.tokenCountCapability!;
   const remote = vi.fn(capability.countTokens);
@@ -282,7 +282,7 @@ test.each(["anthropic", "gemini", "bedrock"])("preserves local byte-cap refusal 
   expect(remote).not.toHaveBeenCalled();
 });
 
-test.each(["anthropic", "gemini", "bedrock"])("an unmarked %s counter preserves fixed-envelope byte-cap attribution", async provider => {
+test.each(["anthropic", "gemini", "openai"])("an unmarked %s counter preserves fixed-envelope byte-cap attribution", async provider => {
   const { session, ctx, chat, events } = setup(provider === "gemini" ? "gemini-3.8-flash" : undefined);
   const capability = session.services.provider.tokenCountCapability!;
   const remote = vi.fn(capability.countTokens);
@@ -299,7 +299,7 @@ test.each(["anthropic", "gemini", "bedrock"])("an unmarked %s counter preserves 
   expect(remote).not.toHaveBeenCalled();
 });
 
-test.each(["anthropic", "gemini", "bedrock"])("an unmarked %s counter refuses input beyond the fixed envelope's remaining byte room", async provider => {
+test.each(["anthropic", "gemini", "openai"])("an unmarked %s counter refuses input beyond the fixed envelope's remaining byte room", async provider => {
   const { session, ctx, chat, events } = setup(provider === "gemini" ? "gemini-3.8-flash" : undefined);
   const capability = session.services.provider.tokenCountCapability!;
   const remote = vi.fn(capability.countTokens);

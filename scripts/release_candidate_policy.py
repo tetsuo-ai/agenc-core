@@ -90,6 +90,11 @@ def _fail(message: str) -> None:
     raise CandidatePolicyError(message)
 
 
+def require_public_escrow_repository(repository: Mapping[str, Any]) -> None:
+    if repository.get("visibility") != "public" or repository.get("private") is not False:
+        _fail("candidate escrow repository must report visibility=public and private=false")
+
+
 def _require_fullmatch(pattern: re.Pattern[str], value: str, label: str) -> str:
     if not isinstance(value, str) or pattern.fullmatch(value) is None:
         _fail(f"{label} is not canonical")
@@ -214,7 +219,7 @@ def _candidate_metadata(
         "sourceCommit": identity["sha"],
         "sha256": hashlib.sha256(archive_payload).hexdigest(),
         "bytes": len(archive_payload),
-        "nodeVersion": "v26.12.1",
+        "nodeVersion": "v26.15.1",
         "nodeMajor": 26,
         "nodeModuleAbi": "147",
         "releaseCandidate": {

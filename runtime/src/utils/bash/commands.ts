@@ -17,21 +17,19 @@ import { quote, tryParseShellCommand } from './shellQuote.js'
  * Security: This is critical for preventing attacks where a command like
  * `sort __SINGLE_QUOTE__ hello --help __SINGLE_QUOTE__` could inject arguments.
  */
-function generatePlaceholders(): {
+type Placeholders = {
   SINGLE_QUOTE: string
   DOUBLE_QUOTE: string
   NEW_LINE: string
-  ESCAPED_OPEN_PAREN: string
-  ESCAPED_CLOSE_PAREN: string
-} {
+}
+
+function generatePlaceholders(): Placeholders {
   // Generate 8 random bytes as hex (16 characters) for salt
   const salt = randomBytes(8).toString('hex')
   return {
     SINGLE_QUOTE: `__SINGLE_QUOTE_${salt}__`,
     DOUBLE_QUOTE: `__DOUBLE_QUOTE_${salt}__`,
     NEW_LINE: `__NEW_LINE_${salt}__`,
-    ESCAPED_OPEN_PAREN: `__ESCAPED_OPEN_PAREN_${salt}__`,
-    ESCAPED_CLOSE_PAREN: `__ESCAPED_CLOSE_PAREN_${salt}__`,
   }
 }
 
@@ -82,9 +80,147 @@ function isStaticRedirectTarget(target: string): boolean {
 
 export type { CommandPrefixResult, CommandSubcommandPrefixResult }
 
-export function splitCommandWithOperators(command: string): string[] {
-  const parts: (ParseEntry | null)[] = []
+/**
+ * Characters a word can carry outside quotes only when escaped: whitespace and
+ * quote characters end or open a span, a backslash escapes, `#` starts a comment for
+ * shell-quote even in mid-word, and the rest are operators.
+ */
+const UNQUOTED_NEEDS_ESCAPE = /[\s\\'"#;&|<>()]/
 
+const preserveVariable = (varName: string): string => `$${varName}`
+
+type SplitPiece =
+  | { kind: 'words'; words: string[] }
+  // An operator, or a comment kept verbatim.
+  | { kind: 'text'; text: string }
+  // An unquoted newline: the end of the command before it.
+  | null
+
+/**
+ * One parsed word written back as command text that parses to the same word.
+ *
+ * shell-quote returns each word with its quotes and escapes already removed.
+ * The placeholders added before parsing record where every quote character
+ * stood: a bare marker is a quote that opened or closed a quoted span, and a
+ * quote character directly followed by its marker is a literal quote inside
+ * the word. Putting the bare text back between the original quote characters
+ * (what this used to do) dropped every escape: the word `"a\\"` (for the
+ * shell, `a` and one backslash) came back as `"a\"`, the next parse read on
+ * past the closing quote, and the words after it were never examined. This
+ * walks the markers and escapes what each span needs instead.
+ *
+ * Characters that expand (`$`, a backquote, glob characters, `~`, braces) are
+ * written back unescaped even where the input escaped them. A literal one then
+ * reads as an expansion, which every check downstream treats more strictly
+ * than the literal, never less.
+ *
+ * `ok` is false when the markers do not describe a well-formed word, which
+ * means shell-quote dropped or misplaced a quote; the text cannot be vouched for.
+ */
+function rewriteParsedWord(
+  word: string,
+  placeholders: Placeholders,
+): { text: string; ok: boolean } {
+  const quotedNewLine = `\n${placeholders.NEW_LINE}\n`
+  let text = ''
+  let ok = true
+  let span: 'none' | 'double' | 'single' = 'none'
+  let i = 0
+  while (i < word.length) {
+    if (word.startsWith(placeholders.DOUBLE_QUOTE, i)) {
+      if (span === 'single') ok = false
+      else span = span === 'double' ? 'none' : 'double'
+      text += '"'
+      i += placeholders.DOUBLE_QUOTE.length
+      continue
+    }
+    if (word.startsWith(placeholders.SINGLE_QUOTE, i)) {
+      if (span === 'double') ok = false
+      else span = span === 'single' ? 'none' : 'single'
+      text += "'"
+      i += placeholders.SINGLE_QUOTE.length
+      continue
+    }
+    if (word.startsWith(quotedNewLine, i)) {
+      // Only a quoted newline stays inside a word; an unquoted one separates
+      // commands and never reaches here.
+      if (span === 'none') ok = false
+      text += span === 'none' ? "'\n'" : '\n'
+      i += quotedNewLine.length
+      continue
+    }
+    const char = word[i]!
+    i += 1
+    if (char === '"' || char === "'") {
+      // Every quote character in the input carries its marker, so a literal
+      // one is always followed by it. One without a marker was never typed.
+      const marker =
+        char === '"' ? placeholders.DOUBLE_QUOTE : placeholders.SINGLE_QUOTE
+      if (word.startsWith(marker, i)) i += marker.length
+      else ok = false
+    }
+    if (span === 'double') {
+      text += char === '\\' || char === '"' ? `\\${char}` : char
+    } else if (span === 'single') {
+      if (char === "'") {
+        // A single-quoted span cannot hold a single quote.
+        ok = false
+        text += "'\\''"
+      } else {
+        text += char
+      }
+    } else if (char === '\n') {
+      ok = false
+      text += "'\n'"
+    } else {
+      text += UNQUOTED_NEEDS_ESCAPE.test(char) ? `\\${char}` : char
+    }
+  }
+  if (span !== 'none') ok = false
+  return { text, ok }
+}
+
+/** shell-quote's words in order, tagged by kind; operators and comments are not words. */
+function parsedWords(tokens: readonly ParseEntry[]): string[] {
+  const words: string[] = []
+  for (const token of tokens) {
+    if (typeof token === 'string') words.push(`s:${token}`)
+    else if ('op' in token && token.op === 'glob') words.push(`g:${token.pattern}`)
+  }
+  return words
+}
+
+/**
+ * Whether the texts written for the subcommands parse, one by one, to exactly
+ * the words the whole command parses to. Each text must read back as words
+ * alone: an operator or a comment inside one means it no longer says what the
+ * command said.
+ */
+function subcommandTextsMatch(
+  command: string,
+  texts: readonly string[],
+): boolean {
+  const whole = tryParseShellCommand(command, preserveVariable)
+  if (!whole.success) return false
+  const expected = parsedWords(whole.tokens)
+  const actual: string[] = []
+  for (const text of texts) {
+    const reparsed = tryParseShellCommand(text, preserveVariable)
+    if (!reparsed.success) return false
+    const words = parsedWords(reparsed.tokens)
+    if (words.length !== reparsed.tokens.length) return false
+    actual.push(...words)
+  }
+  return (
+    expected.length === actual.length &&
+    expected.every((word, index) => word === actual[index])
+  )
+}
+
+function splitCommandWithOperatorsDetailed(
+  command: string,
+  verify: boolean,
+): { parts: string[]; faithful: boolean } {
   // Generate unique placeholders for this parse to prevent injection attacks
   // Security: Using random salt prevents malicious commands from containing
   // literal placeholder strings that would be replaced during parsing
@@ -100,7 +236,7 @@ export function splitCommandWithOperators(command: string): string[] {
   // `tr aceroute` (two tokens) while shell executes `traceroute` (one token).
   // SECURITY: We must only join when there's an ODD number of backslashes before the newline.
   // With an even number (e.g., `\\<newline>`), the backslashes pair up as escape sequences,
-  // and the newline is a command separator, not a continuation. Joining would cause us to
+  // and the newline is a command separator, not continuation. Joining would cause us to
   // miss checking subsequent commands (e.g., `echo \\<newline>rm -rf /` would be parsed as
   // one command but shell executes two).
   const commandWithContinuationsJoined = processedCommand.replace(
@@ -143,10 +279,8 @@ export function splitCommandWithOperators(command: string): string[] {
     commandWithContinuationsJoined
       .replaceAll('"', `"${placeholders.DOUBLE_QUOTE}`) // parse() strips out quotes :P
       .replaceAll("'", `'${placeholders.SINGLE_QUOTE}`) // parse() strips out quotes :P
-      .replaceAll('\n', `\n${placeholders.NEW_LINE}\n`) // parse() strips out new lines :P
-      .replaceAll('\\(', placeholders.ESCAPED_OPEN_PAREN) // parse() converts \( to ( :P
-      .replaceAll('\\)', placeholders.ESCAPED_CLOSE_PAREN), // parse() converts \) to ) :P
-    varName => `$${varName}`, // Preserve shell variables
+      .replaceAll('\n', `\n${placeholders.NEW_LINE}\n`), // parse() strips out new lines :P
+    preserveVariable,
   )
 
   // If parse failed due to malformed syntax (e.g., shell-quote throws
@@ -156,7 +290,7 @@ export function splitCommandWithOperators(command: string): string[] {
   if (!parseResult.success) {
     // SECURITY: Return the CONTINUATION-JOINED original, not the raw original.
     // See commandOriginalJoined definition above for the exploit rationale.
-    return [commandOriginalJoined]
+    return { parts: [commandOriginalJoined], faithful: false }
   }
 
   const parsed = parseResult.tokens
@@ -164,88 +298,103 @@ export function splitCommandWithOperators(command: string): string[] {
   // If parse returned empty array (empty command)
   if (parsed.length === 0) {
     // Special case: empty or whitespace-only string should return empty array
-    return []
+    return { parts: [], faithful: true }
   }
 
   try {
-    // 1. Collapse adjacent strings and globs
-    for (const part of parsed) {
-      if (typeof part === 'string') {
-        if (parts.length > 0 && typeof parts[parts.length - 1] === 'string') {
-          if (part === placeholders.NEW_LINE) {
-            // If the part is NEW_LINE, we want to terminate the previous string and start a new command
-            parts.push(null)
-          } else {
-            parts[parts.length - 1] += ' ' + part
-          }
-          continue
+    // 1. Group the words of each command; operators and comments stand alone.
+    const pieces: SplitPiece[] = []
+    const addWord = (word: string): void => {
+      const last = pieces.at(-1)
+      if (last?.kind === 'words') last.words.push(word)
+      else pieces.push({ kind: 'words', words: [word] })
+    }
+    for (const token of parsed) {
+      if (typeof token === 'string') {
+        if (token === placeholders.NEW_LINE) {
+          // An unquoted newline ends the command before it. It is never a
+          // word, also not right after an operator.
+          if (pieces.at(-1)?.kind === 'words') pieces.push(null)
+        } else {
+          addWord(token)
         }
-      } else if ('op' in part && part.op === 'glob') {
-        // If the previous part is a string (not an operator), collapse the glob with it
-        if (parts.length > 0 && typeof parts[parts.length - 1] === 'string') {
-          parts[parts.length - 1] += ' ' + part.pattern
-          continue
-        }
+        continue
       }
-      parts.push(part)
+      if ('op' in token && token.op === 'glob') {
+        addWord(token.pattern)
+        continue
+      }
+      if ('comment' in token) {
+        // shell-quote preserves comment text verbatim, including our
+        // injected `"PLACEHOLDER` / `'PLACEHOLDER` markers from above. The
+        // original quote was NOT stripped (comments are literal), so each
+        // quote-and-marker pair is one quote. (Doubling them instead grew the
+        // text on every recursive splitCommand call until shell-quote's
+        // chunker regex catastrophically backtracked: ReDoS.)
+        const restored = token.comment
+          .replaceAll(`"${placeholders.DOUBLE_QUOTE}`, '"')
+          .replaceAll(`'${placeholders.SINGLE_QUOTE}`, "'")
+          .replaceAll(`\n${placeholders.NEW_LINE}\n`, '\n')
+        pieces.push({ kind: 'text', text: '#' + restored })
+        continue
+      }
+      if ('op' in token) {
+        pieces.push({ kind: 'text', text: token.op })
+      }
     }
 
-    // 2. Map tokens to strings
-    const stringParts = parts
-      .map(part => {
-        if (part === null) {
-          return null
-        }
-        if (typeof part === 'string') {
-          return part
-        }
-        if ('comment' in part) {
-          // shell-quote preserves comment text verbatim, including our
-          // injected `"PLACEHOLDER` / `'PLACEHOLDER` markers from step 0.
-          // Since the original quote was NOT stripped (comments are literal),
-          // the un-placeholder step below would double each quote (`"` → `""`).
-          // On recursive splitCommand calls this grows exponentially until
-          // shell-quote's chunker regex catastrophically backtracks (ReDoS).
-          // Strip the injected-quote prefix so un-placeholder yields one quote.
-          const cleaned = part.comment
-            .replaceAll(
-              `"${placeholders.DOUBLE_QUOTE}`,
-              placeholders.DOUBLE_QUOTE,
-            )
-            .replaceAll(
-              `'${placeholders.SINGLE_QUOTE}`,
-              placeholders.SINGLE_QUOTE,
-            )
-          return '#' + cleaned
-        }
-        if ('op' in part && part.op === 'glob') {
-          return part.pattern
-        }
-        if ('op' in part) {
-          return part.op
-        }
-        return null
-      })
-      .filter(_ => _ !== null)
+    // 2. Write each command's words back as text that parses to those words.
+    let wordsOk = true
+    const quotedParts: string[] = []
+    const commandTexts: string[] = []
+    for (const piece of pieces) {
+      if (piece === null) continue
+      if (piece.kind === 'text') {
+        quotedParts.push(piece.text)
+        continue
+      }
+      const rewritten = piece.words.map(word =>
+        rewriteParsedWord(word, placeholders),
+      )
+      if (rewritten.some(result => !result.ok)) wordsOk = false
+      const text = rewritten.map(result => result.text).join(' ')
+      quotedParts.push(text)
+      commandTexts.push(text)
+    }
 
-    // 3. Map quotes and escaped parentheses back to their original form
-    const quotedParts = stringParts.map(part => {
-      return part
-        .replaceAll(`${placeholders.SINGLE_QUOTE}`, "'")
-        .replaceAll(`${placeholders.DOUBLE_QUOTE}`, '"')
-        .replaceAll(`\n${placeholders.NEW_LINE}\n`, '\n')
-        .replaceAll(placeholders.ESCAPED_OPEN_PAREN, '\\(')
-        .replaceAll(placeholders.ESCAPED_CLOSE_PAREN, '\\)')
-    })
-
-    // Restore heredocs that were extracted before parsing
-    return restoreHeredocs(quotedParts, heredocs)
+    return {
+      // Restore heredocs that were extracted before parsing
+      parts: restoreHeredocs(quotedParts, heredocs),
+      faithful:
+        verify &&
+        wordsOk &&
+        subcommandTextsMatch(commandWithContinuationsJoined, commandTexts),
+    }
   } catch (_error) {
     // If shell-quote fails to parse (e.g., malformed variable substitutions),
     // treat the entire command as a single string to avoid crashing
     // SECURITY: Return the CONTINUATION-JOINED original (same rationale as above).
-    return [commandOriginalJoined]
+    return { parts: [commandOriginalJoined], faithful: false }
   }
+}
+
+export function splitCommandWithOperators(command: string): string[] {
+  return splitCommandWithOperatorsDetailed(command, false).parts
+}
+
+/**
+ * Whether the subcommands splitCommandWithOperators returns can be read again
+ * as the shell will read the command.
+ *
+ * Every check that takes a command apart through splitCommand_DEPRECATED
+ * parses each subcommand's text a second time. That is only sound when the
+ * second parse yields the words the first one did. This answers exactly that:
+ * the whole command and its subcommand texts parse to the same words, in the
+ * same order, and every word was written back from well-formed quoting. A
+ * check that gets false must not vouch for the command.
+ */
+export function commandSplitIsFaithful(command: string): boolean {
+  return splitCommandWithOperatorsDetailed(command, true).faithful
 }
 
 export function filterControlOperators(

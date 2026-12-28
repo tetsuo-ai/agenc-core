@@ -16,7 +16,6 @@ import { anthropicEffortLevels } from "../utils/model/anthropicThinkingControl.j
 import { normalizeProviderIdentity } from "../provider-identity.js";
 import { gatewayFamilyDefaultEffort } from "./model-family.js";
 import {
-  bedrockConverseEffortLevels,
   resolveRegisteredModelCatalogEntry,
 } from "./registry/model-catalog.js";
 import type { ReasoningEffort } from "../session/turn-context.js";
@@ -110,6 +109,11 @@ const ZAI_GLM_53_REASONING_EFFORT_VALUES = new Set([
   "max",
 ]);
 const KIMI_K3_REASONING_EFFORT_VALUES = new Set(["low", "high", "max"]);
+
+/** MiniMax M4, M4 Highspeed and M3.1 Flash: thinking cannot be switched off, five efforts, `tool_choice` auto only. */
+export function isMinimaxAlwaysThinkingModel(model: string | undefined): boolean {
+  return /(?:^|[/:])minimax-m(?:4(?:-highspeed)?|3\.1-flash)$/i.test(model?.trim() ?? "");
+}
 /** The same OpenAI reasoning family that capability gating uses. */
 function isUpstreamReasoningModel(model: string | undefined): boolean {
   return model !== undefined && isOpenAiReasoningFamilyModel(model);
@@ -178,7 +182,7 @@ export function resolveReasoningEffort(input: {
     acceptsReasoningEffort = true;
   } else if (
     isZai &&
-    /(?:^|[/:])glm-5\.3(?:-flashx?)?$/i.test(model ?? "")
+    /(?:^|[/:])glm-5\.(?:3(?:-flashx?)?|4)$/i.test(model ?? "")
   ) {
     reasoningEffortAllowedValues = ZAI_GLM_53_REASONING_EFFORT_VALUES;
     acceptsReasoningEffort = true;
@@ -195,6 +199,15 @@ export function resolveReasoningEffort(input: {
     reasoningEffortAllowedValues =
       CEREBRAS_QWEN_GEMMA_REASONING_EFFORT_VALUES;
     acceptsReasoningEffort = true;
+  } else if (slug === "cerebras" && /(?:^|[/:])inkling-2-small$/i.test(model ?? "")) {
+    reasoningEffortAllowedValues = new Set(resolveRegisteredModelCatalogEntry(input)?.supportedReasoningLevels ?? []);
+    acceptsReasoningEffort = reasoningEffortAllowedValues.size > 0;
+  } else if (slug === "minimax" && isMinimaxAlwaysThinkingModel(model)) {
+    // They run at max when no effort is sent, so max itself stays off the wire.
+    reasoningEffortAllowedValues = new Set(
+      (resolveRegisteredModelCatalogEntry(input)?.supportedReasoningLevels ?? []).filter(level => level !== "max"),
+    );
+    acceptsReasoningEffort = reasoningEffortAllowedValues.size > 0;
   } else if (slug === "ollama" && isOllamaGptOssModel(model)) {
     reasoningEffortAllowedValues = new Set(OLLAMA_GPT_OSS_REASONING_LEVELS);
     acceptsReasoningEffort = true;
@@ -206,15 +219,6 @@ export function resolveReasoningEffort(input: {
     const current = resolveNvidiaCurrentModel(model);
     reasoningEffortAllowedValues = current ? (current.efforts.length ? new Set(current.efforts) : undefined) : nimReasoningEffortValues(model);
     acceptsReasoningEffort = (reasoningEffortAllowedValues?.size ?? 0) > 0;
-  } else if (
-    slug === "amazon-bedrock" &&
-    model !== undefined &&
-    bedrockConverseEffortLevels(model).length > 0
-  ) {
-    // The Converse adapter sends effort only for models with a registered
-    // Bedrock contract that has levels, so only those offer levels here.
-    reasoningEffortAllowedValues = new Set(bedrockConverseEffortLevels(model));
-    acceptsReasoningEffort = true;
   }
 
   const entry = resolveRegisteredModelCatalogEntry(input);

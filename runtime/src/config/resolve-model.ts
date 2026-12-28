@@ -6,6 +6,7 @@ import {
   type ProviderSlug,
 } from "./resolve-provider.js";
 import type { AgenCConfig } from "./schema.js";
+import { removedProviderSlug } from "../provider-identity.js";
 import {
   registeredModelCatalogProviderIds,
   resolveRegisteredModelCatalogEntry,
@@ -47,7 +48,9 @@ export function configuredModelForProvider(
 ): string | undefined {
   const providerDefault = readProviderConfig(config, provider)?.default_model?.trim();
   const configuredModel = config.model?.trim();
-  const configuredProvider = resolveProviderSlug(config.model_provider);
+  // A model saved beside a provider AgenC no longer has is no other provider's.
+  const configuredProvider = resolveProviderSlug(config.model_provider) ??
+    removedProviderSlug(config.model_provider);
 
   // An explicit top-level `model` that is unambiguously selected for THIS
   // provider (i.e. `model_provider` is set and resolves to it) is the user's

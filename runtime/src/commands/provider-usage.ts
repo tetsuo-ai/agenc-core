@@ -10,6 +10,7 @@
  * dim line and never holds up the others.
  */
 
+import { removedProviderNotice, removedProviderSlug } from "../provider-identity.js";
 import { readLocalByokCredential } from "../auth/native-credentials.js";
 import { defaultConfig } from "../config/schema.js";
 import { resolveProviderCredentialAuthority } from "../llm/provider-options.js";
@@ -714,6 +715,8 @@ export async function readProviderUsageDetail(
 ): Promise<SlashCommandResult> {
   const layout = resolveLayout(ctx, options);
   const resolved = resolveUsageArgument(argument);
+  const removed = removedProviderSlug(argument);
+  if (removed !== undefined) return { kind: "error", message: removedProviderNotice(removed) };
   if (resolved.kind === "unknown") {
     const shown = displayText(argument, 40) ?? "";
     return {

@@ -38,6 +38,5 @@ export const PROVIDERS = [
   'nvidia-nim',
   'minimax',
   'github',
-  'amazon-bedrock',
   'agenc',
 ] as const

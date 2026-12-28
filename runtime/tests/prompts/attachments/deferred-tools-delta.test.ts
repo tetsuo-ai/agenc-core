@@ -91,6 +91,17 @@ describe("deferredToolsDeltaProducer", () => {
     _resetAttachmentTrackingStateForTest(sessionKey);
   });
 
+  test("an MCP tool is announced by name: its description is in the request's own tool list", async () => {
+    const sessionKey = {};
+    const state = getAttachmentTrackingState(sessionKey);
+    const tools = [tool("mcp.desk.open", "A long description. ".repeat(200)), tool("baz", "the baz tool")];
+    await deferredToolsDeltaProducer(makeOpts(sessionKey, tools, new Set()), state);
+    const out = await deferredToolsDeltaProducer(makeOpts(sessionKey, tools, new Set(["mcp.desk.open", "baz"])), state);
+    expect(out).toEqual([{ kind: "deferred_tools_delta", addedNames: ["baz", "mcp.desk.open"],
+      addedLines: ["baz: the baz tool", "mcp.desk.open"], removedNames: [] }]);
+    _resetAttachmentTrackingStateForTest(sessionKey);
+  });
+
   test("removing a discovered tool emits a delta with removedNames", async () => {
     const sessionKey = {};
     const state = getAttachmentTrackingState(sessionKey);

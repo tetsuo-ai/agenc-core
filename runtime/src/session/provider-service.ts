@@ -18,9 +18,9 @@ import {
   type ReadSavedProviderApiKey,
 } from "../llm/provider-options.js";
 import type { LLMProvider } from "../llm/types.js";
+import { RemovedProviderError, removedProviderSlug } from "../provider-identity.js";
 import {
   resolveBuiltInProviderInfo,
-  resolveBuiltInProviderRegionalEndpoint,
 } from "../llm/registry/provider-info.js";
 import { canonicalProviderApiKeyEnvVar, resolveProviderBaseURLEnvironment } from "../llm/registry/provider-ingress.js";
 import { readGeminiRuntimeOptions } from "../llm/providers/gemini/runtime-options.js";
@@ -51,7 +51,7 @@ export interface PreparedProviderBinding {
   readonly binding: ProviderBinding;
   readonly expectedRevision: number;
   readonly billingSource?: "byok" | "sign_in" | "managed" | "local";
-  readonly authProfile?: "api_key" | "sign_in" | "managed" | "local" | "aws_sigv4";
+  readonly authProfile?: "api_key" | "sign_in" | "managed" | "local";
   readonly signInModelCapabilities?: SignInChildModelCapabilities;
 }
 
@@ -323,7 +323,7 @@ export class SessionProviderService {
    * refreshed, vended, or sent to a provider from this method. */
   async previewChildDestination(selection: ProviderSelection): Promise<{
     readonly endpoint: string;
-    readonly authProfile: "api_key" | "sign_in" | "managed" | "local" | "aws_sigv4";
+    readonly authProfile: "api_key" | "sign_in" | "managed" | "local";
     readonly billingSource: "byok" | "sign_in" | "managed" | "local";
   }> {
     return this.#previewChildDestination(selection, false);
@@ -351,11 +351,11 @@ export class SessionProviderService {
   async #previewChildDestination(selection: ProviderSelection,
     requireConnected: boolean): Promise<{
       readonly endpoint: string;
-      readonly authProfile: "api_key" | "sign_in" | "managed" | "local" | "aws_sigv4";
+      readonly authProfile: "api_key" | "sign_in" | "managed" | "local";
       readonly billingSource: "byok" | "sign_in" | "managed" | "local";
     }> {
     const provider = resolveBuiltInProviderSlug(selection.provider);
-    if (provider === undefined) throw new Error(`unknown provider "${selection.provider}"`);
+    if (provider === undefined) throw unknownProviderError(selection.provider);
     const info = resolveBuiltInProviderInfo(provider)!;
     const preparation = await this.#resolvePreparationRequest?.(selection);
     if (preparation === undefined) throw new Error(`${provider} provider switch has no canonical preparation request`);
@@ -370,7 +370,6 @@ export class SessionProviderService {
     if (requireConnected) requireProviderRuntimeCredential(provider, authority);
     const authProfile = authority.managedCredential ? "managed" as const
       : authority.factoryOptions.extra?.authMode === "oauth" ? "sign_in" as const
-      : provider === "amazon-bedrock" ? "aws_sigv4" as const
       : provider === "ollama" || provider === "lmstudio" ||
         (provider === "openai-compatible" && !authority.factoryOptions.apiKey)
         ? "local" as const : "api_key" as const;
@@ -394,13 +393,6 @@ export class SessionProviderService {
         throw new Error("Cross-provider Gemini child requires its default endpoint");
       }
     }
-    if (provider === "amazon-bedrock") {
-      const region = typeof requested.extra?.region === "string" ? requested.extra.region : undefined;
-      const regional = resolveBuiltInProviderRegionalEndpoint(provider, region);
-      if (regional !== undefined && normalize(regional.baseURL) !== normalize(info.baseURL)) {
-        throw new Error("Cross-provider Bedrock child requires its default endpoint");
-      }
-    }
     assertSupportedCrossProviderAuth(provider, authProfile);
     return { endpoint, authProfile, billingSource: authProfile === "sign_in" ? "sign_in"
       : authProfile === "managed" ? "managed" : authProfile === "local" ? "local" : "byok" };
@@ -415,6 +407,16 @@ export class SessionProviderService {
         (selection.provider !== this.#destinationLock.provider ||
          selection.model !== this.#destinationLock.model)) {
       throw new Error(`This child is bound to ${this.#destinationLock.provider}/${this.#destinationLock.model}; a new execution plan is required to switch provider or model.`);
+    }
+    // A settings reload prepares the live pair again. A session still on a
+    // provider AgenC no longer has stays on it, refusing requests as before.
+    const live = this.#binding;
+    if (removedProviderSlug(live.provider) !== undefined &&
+        selection.provider === live.provider && selection.model === live.model) {
+      return Object.freeze({
+        expectedRevision: live.revision,
+        binding: Object.freeze({ ...live, revision: live.revision + 1 }),
+      });
     }
     return this.#prepare(selection, requested, runtime, false);
   }
@@ -440,9 +442,7 @@ export class SessionProviderService {
     approvedAuthority?: ApprovedChildAuthority,
   ): Promise<PreparedProviderBinding> {
     const provider = resolveBuiltInProviderSlug(selection.provider);
-    if (provider === undefined) {
-      throw new Error(`unknown provider "${selection.provider.trim()}"`);
-    }
+    if (provider === undefined) throw unknownProviderError(selection.provider);
     const model = selection.model.trim();
     if (model.length === 0) {
       throw new Error(`${provider} provider switch requires an explicit model`);
@@ -491,22 +491,6 @@ export class SessionProviderService {
           `Remove it, or use ${info.name} as the main session's provider.`,
         );
       };
-      if (provider === "amazon-bedrock" && info.credentials.kind === "aws-sigv4") {
-        const regionEnvVar = info.credentials.regionEnvVars.find((name) =>
-          firstNonEmpty(this.#environment[name]) !== undefined
-        );
-        const explicitRegion = requestedOptions.extra?.region;
-        const region = firstNonEmpty(
-          typeof explicitRegion === "string" ? explicitRegion : undefined,
-          regionEnvVar === undefined ? undefined : this.#environment[regionEnvVar],
-        );
-        const endpoint = resolveBuiltInProviderRegionalEndpoint(provider, region);
-        if (endpoint !== undefined && normalize(endpoint.baseURL) !== normalize(info.baseURL)) {
-          rejectOtherEndpoint(typeof explicitRegion === "string" && explicitRegion.trim()
-            ? "provider region option"
-            : regionEnvVar ?? "provider region");
-        }
-      }
       if (provider === "gemini") {
         const geminiRuntime = readGeminiRuntimeOptions(requestedOptions.extra);
         if (geminiRuntime !== undefined &&
@@ -542,11 +526,9 @@ export class SessionProviderService {
       ? "managed" as const
       : localAuthority.factoryOptions.extra?.authMode === "oauth"
         ? "sign_in" as const
-        : provider === "amazon-bedrock"
-          ? "aws_sigv4" as const
-          : provider === "ollama" || provider === "lmstudio" ||
-            (provider === "openai-compatible" && !localAuthority.factoryOptions.apiKey)
-            ? "local" as const : "api_key" as const;
+        : provider === "ollama" || provider === "lmstudio" ||
+          (provider === "openai-compatible" && !localAuthority.factoryOptions.apiKey)
+          ? "local" as const : "api_key" as const;
     const billingSource = authProfile === "managed" ? "managed" as const
       : authProfile === "sign_in" ? "sign_in" as const
       : authProfile === "local" ? "local" as const : "byok" as const;
@@ -593,13 +575,6 @@ export class SessionProviderService {
         }
         if (runtimePlan?.credentialPlan.kind === "adc") {
           throw new Error("Cross-provider Gemini child cannot use ADC token refresh outside the pinned transport");
-        }
-      }
-      if (provider === "amazon-bedrock") {
-        const region = typeof effective.extra?.region === "string" ? effective.extra.region : undefined;
-        const endpoint = resolveBuiltInProviderRegionalEndpoint(provider, region);
-        if (endpoint !== undefined && normalize(endpoint.baseURL) !== normalize(info.baseURL)) {
-          throw new Error("Cross-provider Bedrock child requires its default regional endpoint after credential resolution");
         }
       }
       if (provider === "grok" && isGrokComposerModel(model)) {
@@ -693,7 +668,7 @@ export class SessionProviderService {
         "provider switch rejected because the session provider changed while the switch was being prepared",
       );
     }
-    assertBuiltInProviderBinding(prepared.binding);
+    if (prepared.binding.instance !== this.#binding.instance) assertBuiltInProviderBinding(prepared.binding);
     this.#binding = prepared.binding;
     return this.#binding;
   }
@@ -719,6 +694,13 @@ export class SessionProviderService {
     this.#binding = restored;
     return restored;
   }
+}
+
+function unknownProviderError(provider: string): Error {
+  const removed = removedProviderSlug(provider);
+  return removed !== undefined
+    ? new RemovedProviderError(removed)
+    : new Error(`unknown provider "${provider.trim()}"`);
 }
 
 export function assertBuiltInProviderBinding(

@@ -186,7 +186,7 @@ export function modelSupportsThinking(model: string): boolean {
   ) {
     return true
   }
-  // 3P (Bedrock/Vertex): Opus 4+, Sonnet 4+, and the always-on-thinking
+  // 3P (Vertex): Opus 4+, Sonnet 4+, and the always-on-thinking
   // Fable 5 family (thinking cannot be turned off there at all).
   return (
     canonical.includes('sonnet-4') ||

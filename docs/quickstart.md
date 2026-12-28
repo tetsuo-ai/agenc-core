@@ -1,12 +1,12 @@
 # AgenC in 5 minutes (your agent in 15)
 
-**Current version in tree: 0.19.38.** Standalone and npm installations resolve
+**Current version in tree: 0.19.39.** Standalone and npm installations resolve
 the same reviewed immutable runtime contract.
 
 Prerequisites: `tar` and access to a model through your own provider key,
 provider sign-in, or local Ollama, LM Studio, or compatible server. OpenRouter
 free models also require your own OpenRouter key. The standalone installer
-supplies its own verified Node 26.12.1 runtime; npm and SDK installs require
+supplies its own verified Node 26.15.1 runtime; npm and SDK installs require
 host Node **>=26.5 <27**.
 
 Related: [INDEX](INDEX.md) · [install](install.md) · [onboarding](onboarding.md) ·
@@ -119,6 +119,6 @@ Coming from another assistant?
 
 ## Not shipped (do not expect these yet)
 
-Signal, WhatsApp, and email channels are not in 0.19.38.
+Signal, WhatsApp, and email channels are not in 0.19.39.
 Telegram, Discord, Slack, WebChat, and stdio **are** shipped via
 `agenc gateway`.

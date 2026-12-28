@@ -11,16 +11,27 @@ import { normalizeProviderMetadataIdentity } from "../provider-identity.js";
 /** A provider's billing hours, by UTC weekday (0 is Sunday) and UTC hour. */
 export interface OffPeakSchedule {
   readonly isPeakHour: (weekdayUtc: number, hourUtc: number) => boolean;
+  readonly isHoliday?: (date: Date) => boolean;
 }
 
 /**
  * DeepSeek API: peak 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday, and
  * every other hour bills half (docs/reference/providers.md;
- * https://api-docs.deepseek.com/quick_start/pricing/, read 2026-10-21).
- * DeepSeek also bills Chinese public holidays off-peak. Those dates are not
- * recorded, so display estimates can overstate charges on those days.
+ * https://api-docs.deepseek.com/quick_start/pricing/, read 2026-12-14).
+ * All peak hours fall on the same calendar day in UTC and Beijing.
+ * Inclusive holiday ranges (MMDD). Weekends stay off-peak even on make-up workdays.
+ * https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html
+ * https://www.gov.cn/zhengce/content/202611/content_7085101.htm
  */
+const DEEPSEEK_HOLIDAYS: Readonly<Record<number, readonly [number, number][]>> = {
+  2026: [[101, 103], [215, 223], [404, 406], [501, 505], [619, 621], [925, 927], [1001, 1007]],
+  2027: [[101, 103], [205, 213], [403, 405], [501, 505], [609, 609], [915, 915], [1001, 1007]],
+};
 const DEEPSEEK_API_HOURS: OffPeakSchedule = Object.freeze({
+  isHoliday: (date: Date) => {
+    const day = (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+    return DEEPSEEK_HOLIDAYS[date.getUTCFullYear()]?.some(([start, end]) => day >= start && day <= end) ?? false;
+  },
   isPeakHour: (weekday: number, hour: number) =>
     weekday >= 1 && weekday <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10)),
 });
@@ -60,7 +71,7 @@ export function offPeakScheduleFor(
 /** Whether a call made at `nowMs` bills at the off-peak rate. */
 export function isOffPeakAt(schedule: OffPeakSchedule, nowMs: number): boolean {
   const now = new Date(nowMs);
-  return !schedule.isPeakHour(now.getUTCDay(), now.getUTCHours());
+  return !schedule.isPeakHour(now.getUTCDay(), now.getUTCHours()) || schedule.isHoliday?.(now) === true;
 }
 
 const HOUR_MS = 3_600_000;

@@ -73,6 +73,7 @@ test.each([
   ["ollama-cloud", "deepseek-v4.1-flash:1017"],
   ["venice", "deepseek-v4-1-flash-1017"],
   ["abliteration", "abliterated-model-large-flash"],
+  ["abliteration", "abliterated-model-large-flash-v2"],
 ])("%s %s gets the batch Edit DeepSeek's own API gets", (provider, model) => {
   const session = gatewayOwner(provider, model);
   const registry = buildToolRegistry({ workspaceRoot: "/tmp", lightMode: true, getSession: () => session });
@@ -95,6 +96,7 @@ test.each([
   ["venice", "zai-org-glm-5-2"],
   ["abliteration", "abliterated-model-large"],
   ["abliteration", "abliterated-model"],
+  ["abliteration", "arlen-1"],
 ])("other gateway models keep the canonical Light editors: %s %s", (provider, model) => {
   const session = gatewayOwner(provider, model);
   const registry = buildToolRegistry({ workspaceRoot: "/tmp", lightMode: true, getSession: () => session });

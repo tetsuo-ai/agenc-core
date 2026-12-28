@@ -8,7 +8,6 @@ import { GrokAcpProvider } from "../../src/llm/providers/grok/acp-adapter.js";
 import { GeminiProvider } from "../../src/llm/providers/gemini/index.js";
 import { createGeminiEndpointPlan } from "../../src/llm/providers/gemini/endpoint-plan.js";
 import { OllamaProvider } from "../../src/llm/providers/ollama/adapter.js";
-import { BedrockProvider } from "../../src/llm/providers/bedrock/index.js";
 
 const messages: LLMMessage[] = [{ role: "user", content: "Choose the relevant entry." }];
 const tool: LLMTool = { type: "function", function: {
@@ -39,7 +38,8 @@ describe("auxiliary capability preflight", () => {
     ["qwen-token-plan", "qwen3.8-max", false],
     ["openrouter", "openai/gpt-5.4", false],
     ["venice", "qwen3-235b", false],
-    ["abliteration", "abliterated-model", false],
+    ["abliteration", "abliterated-model", true],
+    ["abliteration", "abliterated-model-large-v2", true],
     ["groq", "llama-3.3-70b-versatile", false],
     ["ollama-cloud", "qwen3-coder:480b", false],
     ["mistral", "mistral-large-latest", false],
@@ -61,10 +61,10 @@ describe("auxiliary capability preflight", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  test.each(["cerebras", "kimi"])("rejects %s combined schema and tool requests locally", async (providerName) => {
-    const provider = new OpenAIProvider({ providerName,
-      model: providerName === "cerebras" ? "gpt-oss-120b" : "kimi-k3",
-      apiKey: "test-only", useResponsesApi: false });
+  test.each([
+    ["cerebras", "gpt-oss-120b"], ["kimi", "kimi-k3"], ["abliteration", "abliterated-model-large-v2"],
+  ])("rejects %s combined schema and tool requests locally", async (providerName, model) => {
+    const provider = new OpenAIProvider({ providerName, model, apiKey: "test-only", useResponsesApi: false });
     await expect(validate(provider, { structuredOutput: schema, tools: [tool] }))
       .rejects.toBeInstanceOf(LLMCapabilityError);
   });
@@ -109,13 +109,11 @@ describe("auxiliary capability preflight", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  test.each(["ollama", "amazon-bedrock", "grok-acp"])("does not silently drop a schema on %s", async (name) => {
+  test.each(["ollama", "grok-acp"])("does not silently drop a schema on %s", async (name) => {
     const fetchImpl = vi.fn<typeof fetch>();
     const provider: LLMProvider = name === "ollama"
       ? new OllamaProvider({ model: "llama3.3", fetchImpl })
-      : name === "amazon-bedrock"
-        ? new BedrockProvider({ model: "amazon.nova-pro-v1:0", fetchImpl })
-        : new GrokAcpProvider({ model: "grok-composer", env: {} });
+      : new GrokAcpProvider({ model: "grok-composer", env: {} });
     await expect(validate(provider, { structuredOutput: schema, tools: [] }))
       .rejects.toMatchObject({ capability: "structured_output" });
     await expect(validate(provider, { structuredOutput: { ...schema, enabled: false }, tools: [] }))
@@ -124,11 +122,9 @@ describe("auxiliary capability preflight", () => {
     await provider.dispose?.();
   });
 
-  test.each(["ollama", "amazon-bedrock"])("validates %s named tool choice without dispatch", async (name) => {
+  test("validates ollama named tool choice without dispatch", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    const provider = name === "ollama"
-      ? new OllamaProvider({ model: "llama3.3", fetchImpl })
-      : new BedrockProvider({ model: "amazon.nova-pro-v1:0", fetchImpl });
+    const provider = new OllamaProvider({ model: "llama3.3", fetchImpl });
     await expect(validate(provider, { tools: [tool], toolChoice: { type: "function", name: "missing" } }))
       .rejects.toMatchObject({ capability: "request_features" });
     expect(fetchImpl).not.toHaveBeenCalled();

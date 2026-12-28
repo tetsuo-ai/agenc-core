@@ -36,6 +36,12 @@ describe('semver utilities', () => {
     }
   })
 
+  test('answers a range of 40,000 characters in well under a second', () => {
+    const started = performance.now()
+    expect(narrowed.satisfies('1.2.3', `${'='.repeat(40_000)}!`)).toBe(false)
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
+
   test('loads the npm fallback from a native Node ESM source import', () => {
     const source = [
       'import { satisfies } from "./src/utils/semver.ts";',

@@ -2,6 +2,7 @@ import {
   resolveProviderSlug,
 } from "../config/resolve-provider.js";
 import type { AgenCConfig } from "../config/schema.js";
+import { removedProviderSlug } from "../provider-identity.js";
 import {
   ModelRegistry,
   modelRegistryEntryToModelInfo,
@@ -27,7 +28,9 @@ export class StaticModelsManager implements ModelsManager {
     readonly fallbackProvider?: string;
     readonly metadata?: ModelMetadataResolverOptions;
   }) {
-    this.fallbackProvider = resolveProviderSlug(params.fallbackProvider);
+    // A session still on a provider AgenC no longer has asks no other one.
+    this.fallbackProvider = resolveProviderSlug(params.fallbackProvider) ??
+      removedProviderSlug(params.fallbackProvider);
     this.configDefaultProvider = resolveProviderSlug(
       params.config.model_provider,
     );

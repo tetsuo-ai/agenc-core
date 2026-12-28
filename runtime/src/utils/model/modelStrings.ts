@@ -33,7 +33,7 @@ function getBuiltinModelStrings(provider: string): ModelStrings {
  * Layer user-configured modelOverrides (from config.toml) on top of the
  * provider-derived model strings. Overrides are keyed by canonical first-party
  * model ID (e.g. "claude-opus-4-6") and map to arbitrary provider-specific
- * strings — typically Bedrock inference profile ARNs.
+ * strings, typically the ids of private deployments.
  */
 function applyModelOverrides(ms: ModelStrings): ModelStrings {
   const overrides = getExecutionAuthoritySettings().modelOverrides
@@ -51,7 +51,7 @@ function applyModelOverrides(ms: ModelStrings): ModelStrings {
 }
 
 /**
- * Resolve an overridden model ID (e.g. a Bedrock ARN) back to its canonical
+ * Resolve an overridden model ID (e.g. a private deployment) back to its canonical
  * first-party model ID. If the input doesn't match any current override value,
  * it is returned unchanged. Safe to call during module init (no-ops if settings
  * aren't loaded yet).

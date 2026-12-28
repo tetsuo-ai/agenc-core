@@ -4,7 +4,7 @@
  *
  * When AGENC_PROVIDER_MANAGED_BY_HOST is truthy in the spawn env, these
  * are stripped from settings-sourced env so the host's routing config isn't
- * overridden by canonical user configuration — e.g. a Bedrock setup for
+ * overridden by canonical user configuration — e.g. a gateway setup for
  * terminal CLI that would break a host that only supports first-party auth.
  *
  * @[MODEL LAUNCH]: Add new provider routing inputs here when host-managed

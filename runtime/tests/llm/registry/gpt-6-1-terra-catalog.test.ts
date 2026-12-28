@@ -52,7 +52,7 @@ describe("GPT-6.1 Terra, official docs and live API reviewed 2026-10-28", () => 
     expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.openai).toBe("gpt-5");
     expect(openai[0]).toBe("gpt-5");
     expect(openrouter[0]).toBe("x-ai/grok-4.5");
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).not.toContain(`github:copilot:${model}`);
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.github).toContain(`github:copilot:${model}`);
     expect(resolveRegisteredModelCatalogEntry({ provider: "openai", model: `${model}-pro` })).toBeUndefined();
     expect(resolveRegisteredModelCatalogEntry({ provider: "openai", model: `${model}-unverified` })).toBeUndefined();
     expect(resolveRegisteredModelCatalogEntry({ provider: "other", model })).toBeUndefined();

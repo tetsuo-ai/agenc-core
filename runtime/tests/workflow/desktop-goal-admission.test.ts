@@ -17,7 +17,7 @@ const discovered = {
 
 describe("Desktop Goal provider, model and effort release admission gate", () => {
   it("enumerates every provider including discovered-model fixtures", () => {
-    expect(fixture.rows).toHaveLength(25);
+    expect(fixture.rows).toHaveLength(24);
     expect(fixture.rows.map(row => row.provider)).toEqual(expect.arrayContaining(Object.keys(discovered)));
   });
   for (const row of [...fixture.rows, ...fixture.catalogRows]) {
@@ -27,8 +27,7 @@ describe("Desktop Goal provider, model and effort release admission gate", () =>
       it(`${row.provider} / ${row.model} / ${effort ?? "no effort dial"}`, async () => {
         const model = selected.model!;
         const providerName = selected.provider as ProviderName;
-        const overrides = selected.key ? { [selected.key]: "test-current-credential", ...(row.provider === "venice" ? { OPENAI_COMPATIBLE_BASE_URL: "https://api.venice.ai/api/v1" } : {}) } : row.provider === "amazon-bedrock"
-          ? { AWS_ACCESS_KEY_ID: "test-access", AWS_SECRET_ACCESS_KEY: "test-secret", AWS_REGION: "us-east-1" } : {};
+        const overrides = selected.key ? { [selected.key]: "test-current-credential", ...(row.provider === "venice" ? { OPENAI_COMPATIBLE_BASE_URL: "https://api.venice.ai/api/v1" } : {}) } : {};
         const env = mergeDaemonClientEnvironment({}, overrides)!;
         if (providerName === "agenc") {
           // The AgenC account provider is retired with the account sign-in:

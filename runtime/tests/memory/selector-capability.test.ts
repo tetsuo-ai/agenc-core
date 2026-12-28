@@ -67,6 +67,21 @@ describe("memory selector capability selection", () => {
     expect(validateRequest).toHaveBeenCalledTimes(4);
   });
 
+  it.each([
+    ["abliterated-model-large-v2", "low"], ["abliterated-model-large", "high"], ["arlen-1", "none"],
+  ])("asks abliteration.ai's %s for the schema at its lowest reasoning mode", async (model, effort) => {
+    const chat = vi.fn(async () => ({ content: '{"selected_candidate_ids":[]}', toolCalls: [], model,
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }, finishReason: "stop" as const }));
+    const session = { conversationId: "session", modelInfo: { slug: model },
+      services: { admissionRequired: false, provider: { name: "abliteration", chat } }, emit: vi.fn(), nextInternalSubId: () => "selector",
+    } as unknown as Session;
+    await expect(createAdmittedMemorySelector(session).select(request, new AbortController().signal))
+      .resolves.toEqual({ kind: "selected", candidateIds: [] });
+    expect(chat.mock.calls[0]).toMatchObject([expect.anything(), {
+      reasoningEffort: effort, tools: [], structuredOutput: { enabled: true, schema: { type: "json_schema", strict: true } },
+    }]);
+  });
+
   it("does not cache a transient validation failure", async () => {
     const validateRequest = vi.fn(() => { throw new Error("temporarily unavailable"); });
     const session = { modelInfo: { slug: "test" }, services: {

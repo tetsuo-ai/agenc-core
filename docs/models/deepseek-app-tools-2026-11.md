@@ -2,7 +2,7 @@
 
 Verified against the [launch announcement](https://api-docs.deepseek.com/news/news261113/),
 [chatbot guide](https://api-docs.deepseek.com/guides/build_a_chatbot), and the linked official guides on 2026-11-13.
-These are server tools on `deepseek-flash` (V4.1-Flash-1017), available through Chat Completions,
+These are server tools on `deepseek-flash` (1017 at launch, 1214 since December 14), available through Chat Completions,
 Responses and Messages. They are separate from the standalone Search and Fetch APIs already used by Core.
 
 | Capability | Published contract |
@@ -34,18 +34,17 @@ Declaring either tool makes Chat Completions ignore `temperature`, `top_p`, `fre
 `tool_choice: "none"` disables all tools, `required` behaves as `auto`, and neither server tool can be forced by name.
 These restrictions also apply when high safety review or title generation activates the App service.
 
-[Pricing](https://api-docs.deepseek.com/quick_start/pricing#web-tools-pricing): each billed text search,
-image search or page fetch costs $0.00075, in addition to tokens. A successful search bills each query;
-empty/failed searches do not bill. Reopening cached pages and find-in-page are free. Use the final
-`usage.server_tool_use.tool_search`, `tool_fetch`, and `tool_image_search` counts. The Messages-format
-`web_search_requests` and `web_fetch_requests` count displayed result blocks, including errors, and are
-**not** billing counters. Final token usage sums all inference steps, not just the final answer.
+[Pricing](https://api-docs.deepseek.com/quick_start/pricing/) changed on November 18, 2026.
+Server search, image search and page fetch now cost only the tokens they add.
+The final `usage.server_tool_use.tool_search`, `tool_fetch` and `tool_image_search`
+counts describe operations. Final token usage sums all inference steps.
+Standalone Search and Fetch still cost $0.75 per 1,000 successful requests.
 File parsing/OCR costs $0.225 per 1,000 successfully parsed pages, once at upload; referenced content also
 incurs input tokens on each chat request.
 
 Flash token prices per million are $0.006 cache hits, $0.30 misses and $1.20 output at peak, half at off-peak.
 Peak is weekdays 01:00–04:00 and 06:00–10:00 UTC, excluding Chinese public holidays; all other hours are
-off-peak. Tool fees have no published off-peak discount. Core's existing native token estimates use peak rates.
+off-peak. Core's existing native token estimates use peak rates.
 
 ## Core opt-in
 

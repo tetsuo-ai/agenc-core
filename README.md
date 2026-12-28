@@ -1,7 +1,7 @@
 # AgenC Core
 
 ![status](https://img.shields.io/badge/status-stable-brightgreen)
-![version](https://img.shields.io/badge/version-0.19.38-blue)
+![version](https://img.shields.io/badge/version-0.19.39-blue)
 ![node](https://img.shields.io/badge/node-26.x-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict%20%E2%80%A2%200%20%40ts--nocheck-3178C6?logo=typescript&logoColor=white)
 
@@ -45,8 +45,8 @@ agents, and channel gateway are all clients of that daemon.
 
 | Package | Path | Role |
 | --- | --- | --- |
-| `@tetsuo-ai/agenc` `0.19.38` | `packages/agenc/` | Public launcher binary |
-| `@tetsuo-ai/runtime` `0.19.38` | `runtime/` | Daemon, TUI, tools, providers, tests |
+| `@tetsuo-ai/agenc` `0.19.39` | `packages/agenc/` | Public launcher binary |
+| `@tetsuo-ai/runtime` `0.19.39` | `runtime/` | Daemon, TUI, tools, providers, tests |
 | `@tetsuo-ai/agenc-sdk` `0.3.0` | `packages/agenc-sdk/` | Typed embedding SDK (daemon protocol) |
 
 Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
@@ -107,7 +107,7 @@ Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
   ([docs](docs/reference/mcp.md#sse-bearer-token-and-origins)).
 - **Layered safety** — permission modes, opt-in OS sandbox (bubblewrap/Landlock
   on Linux, Seatbelt on macOS), `agenc security audit [--fix]`.
-- **17 built-in providers** — default provider **grok**; fresh-config session
+- **25 built-in providers** — default provider **grok**; fresh-config session
   model **grok-4.6** (fresh config and direct-provider map). **Grok 4.6** has a
   500k context window, low/medium/high/xhigh reasoning (catalog
   `defaultReasoningLevel` is high; `defaultConfig().reasoning_effort` is
@@ -116,7 +116,7 @@ Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
   selectable in the catalog; also
   openai, anthropic, ollama, lmstudio, openai-compatible, openrouter, groq, venice,
   abliteration, trustedrouter, deepseek, meta, gemini, mistral, nvidia-nim, minimax, github,
-  amazon-bedrock, agenc.
+  agenc.
   See [`docs/reference/providers.md`](docs/reference/providers.md).
 - **Grok OAuth:** sign in with X during onboarding, via `/grok-login`, or `agenc grok-login` for
   subscription Grok access without an API key
@@ -129,8 +129,8 @@ Documentation map: [`docs/INDEX.md`](docs/INDEX.md). Architecture:
 
 ## Project status
 
-**Current version in tree: 0.19.38.** Runtime and launcher are versioned
-`0.19.38`; the embedding SDK package is `0.3.0`. The public launcher is
+**Current version in tree: 0.19.39.** Runtime and launcher are versioned
+`0.19.39`; the embedding SDK package is `0.3.0`. The public launcher is
 [`@tetsuo-ai/agenc`](https://www.npmjs.com/package/@tetsuo-ai/agenc). The root
 workspace is non-publishable (`"private": true`); the GitHub source repository
 is public so npm can issue verifiable provenance. Type-clean: **0**
@@ -144,7 +144,7 @@ Ledger verification, and the independently versioned SDK.
 
 ## Requirements
 
-- Standalone installations carry a private, verified **Node.js 26.12.1** runtime
+- Standalone installations carry a private, verified **Node.js 26.15.1** runtime
   (module ABI 147); no host Node installation is required. Source checkouts,
   the npm launcher, and the SDK require Node.js `>=26.5 <27`; see the
   [supported-host matrix](docs/install.md#supported-hosts).
@@ -370,7 +370,7 @@ check:e2e-all
 check:unused                # knip (informational)
 ```
 
-The full `npm test` release gate runs on a Linux Docker host in a pinned Node 26.12.1
+The full `npm test` release gate runs on a Linux Docker host in a pinned Node 26.15.1
 image with no external network interface (private loopback only), a recursively
 read-only checkout, private IPC/tmpfs state, and a seccomp/ptrace process-tree
 supervisor. Before repository code executes, both the client and a trusted

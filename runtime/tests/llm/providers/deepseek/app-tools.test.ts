@@ -119,14 +119,14 @@ describe("DeepSeek App tools", () => {
     expect(JSON.stringify(foreign)).not.toContain(call.signature);
   });
 
-  test("bills provider counts, including fetch/image units, once through cost tracking", () => {
+  test("counts server web operations but charges only the model tokens", () => {
     const parsed = parseChatCompletionsResponse(model, response, request);
     expect(parsed.usage.webSearchRequests).toBe(6);
     expect(parsed.providerEvidence?.serverSideToolUsage?.map(row => row.count)).toEqual([2, 1, 3]);
     const cost = computeUsdCost({ model, provider: "deepseek", inputTokens: 100, outputTokens: 20,
       cachedInputTokens: 64, cacheCreationInputTokens: 0, reasoningOutputTokens: 10,
       webSearchRequests: parsed.usage.webSearchRequests!, totalTokens: 120, turns: 1 }, DEFAULT_MODEL_COSTS);
-    expect(cost).toBeCloseTo((36 * 0.3 + 64 * 0.006 + 20 * 1.2) / 1e6 + 6 * 0.00075, 12);
+    expect(cost).toBeCloseTo((36 * 0.3 + 64 * 0.006 + 20 * 1.2) / 1e6, 12);
     const sidecar = new CostSidecar({ defaultProvider: "deepseek", defaultModel: model, exitSummary: false });
     sidecar.onEvent({ id: "web-usage", seq: 1, msg: { type: "token_count", payload: { ...parsed.usage, model, provider: "deepseek" } } });
     expect(sidecar.getTotalCostUsd()).toBeCloseTo(cost, 12);

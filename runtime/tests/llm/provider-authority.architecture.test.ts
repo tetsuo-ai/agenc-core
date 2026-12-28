@@ -26,7 +26,6 @@ describe("provider authority architecture", () => {
     expect(registry).not.toMatch(/BUILT_IN_PROVIDER_ONBOARDING/u);
     expect(registry).not.toMatch(/BUILT_IN_PROVIDER_API_KEY_ENVS/u);
     expect(registry).toMatch(/ProviderCredentialDefinition/u);
-    expect(registry).toMatch(/credentials:\s*awsSigV4Credentials/u);
 
     const configSchema = readFileSync(`${SRC}/config/schema.ts`, "utf8");
     const defaultConfigSource = configSchema.match(
@@ -63,22 +62,6 @@ describe("provider authority architecture", () => {
     expect(providerOptions).toMatch(/resolveProviderCredentialEnvironment/u);
     expect(providerOptions).not.toMatch(/resolveProviderApiKeyEnvironment/u);
     expect(providerOptions).toMatch(/resolveProviderBaseURLEnvironment/u);
-
-    const providerCredentialConsumers = [
-      "commands/provider-menu-snapshot.ts",
-      "commands/providers-hub-snapshot.ts",
-      "commands/providers-hub.tsx",
-      "llm/discovery/provider-discovery.ts",
-      "llm/provider-options.ts",
-      "onboarding/Onboarding.tsx",
-    ];
-    const awsCredentialAlias =
-      /\bAWS_(?:BEDROCK_)?(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|REGION)|\bAWS_DEFAULT_REGION\b/u;
-    const reauthoredAwsAliases = providerCredentialConsumers.filter(
-      (path) =>
-        awsCredentialAlias.test(readFileSync(`${SRC}/${path}`, "utf8")),
-    );
-    expect(reauthoredAwsAliases).toEqual([]);
 
     const geminiProvider = readFileSync(
       `${SRC}/llm/providers/gemini/index.ts`,
@@ -203,48 +186,12 @@ describe("provider authority architecture", () => {
     expect(modelMetadata).toMatch(/resolveProviderBaseURLEnvironment/u);
   });
 
-  test("the provider registry alone authors direct Bedrock regional endpoints", () => {
-    const registry = readFileSync(
-      `${SRC}/llm/registry/provider-info.ts`,
-      "utf8",
-    );
-    expect(registry).toMatch(/AMAZON_BEDROCK_REGIONAL_ENDPOINT/u);
-    expect(registry).toMatch(
-      /https:\/\/bedrock-runtime\.\{region\}\.amazonaws\.com/u,
-    );
-    expect(registry).toMatch(/defaultRegion:\s*"us-east-1"/u);
-
-    for (const path of [
-      "llm/provider.ts",
-      "llm/providers/bedrock/index.ts",
-      "utils/model/bedrock.ts",
-    ]) {
-      const source = readFileSync(`${SRC}/${path}`, "utf8");
-      expect(source).toMatch(/resolveBuiltInProviderRegionalEndpoint/u);
-      expect(source).not.toMatch(/bedrockBaseURLForRegion/u);
-      expect(source).not.toMatch(/BEDROCK_RUNTIME_HOST_PREFIX/u);
-      expect(source).not.toMatch(/bedrock-runtime\./u);
-      expect(source).not.toMatch(/us-east-1/u);
-    }
-
-    const providerMenu = readFileSync(
-      `${SRC}/commands/provider-menu-snapshot.ts`,
-      "utf8",
-    );
-    expect(providerMenu).toMatch(/createProviderCommandAccessOverlay/u);
-    expect(providerMenu).not.toMatch(/resolveBuiltInProviderRegionalEndpoint/u);
-    expect(providerMenu).not.toMatch(/bedrock-runtime\.|us-east-1/u);
-
-    const production = sourceFiles(SRC).filter(
-      (path) => path.endsWith(".ts") || path.endsWith(".tsx"),
-    );
-    const retiredBedrockIngress =
-      /\b(?:ANTHROPIC_BEDROCK_BASE_URL|BEDROCK_BASE_URL|AGENC_SKIP_BEDROCK_AUTH)\b/u;
-    expect(
-      production
-        .filter((path) => retiredBedrockIngress.test(readFileSync(path, "utf8")))
-        .map((path) => relative(SRC, path)),
-    ).toEqual([]);
+  test("the list of removed providers alone names Amazon Bedrock as a provider", () => {
+    const named = sourceFiles(SRC)
+      .filter((path) => /\.tsx?$/u.test(path))
+      .filter((path) => /amazon-bedrock/u.test(readFileSync(path, "utf8")))
+      .map((path) => relative(SRC, path));
+    expect(named).toEqual(["provider-identity.ts"]);
   });
 
   test("provider adapters derive built-in endpoints from the registry", () => {
@@ -477,7 +424,7 @@ describe("provider authority architecture", () => {
     ]) {
       const source = readFileSync(`${SRC}/${path}`, "utf8");
       expect(source).not.toMatch(
-        /process\.env\.(?:OPENAI|OPENAI_COMPATIBLE|GITHUB|GEMINI|MISTRAL|NVIDIA|MINIMAX|AWS_BEDROCK|ANTHROPIC).*MODEL/u,
+        /process\.env\.(?:OPENAI|OPENAI_COMPATIBLE|GITHUB|GEMINI|MISTRAL|NVIDIA|MINIMAX|ANTHROPIC).*MODEL/u,
       );
     }
     expect(existsSync(`${SRC}/utils/status.tsx`)).toBe(false);
@@ -512,11 +459,11 @@ describe("provider authority architecture", () => {
       "utf8",
     );
     expect(startupSelection).not.toMatch(
-      /env\.(?:OPENAI_COMPATIBLE_MODEL|OPENAI_MODEL|AWS_BEDROCK_MODEL)/u,
+      /env\.(?:OPENAI_COMPATIBLE_MODEL|OPENAI_MODEL)/u,
     );
 
     const retiredModelSelector =
-      /\b(?:OPENAI_MODEL|OPENAI_COMPATIBLE_MODEL|ANTHROPIC_MODEL|OLLAMA_MODEL|LMSTUDIO_MODEL|OPENROUTER_MODEL|GROQ_MODEL|DEEPSEEK_MODEL|GEMINI_MODEL|MISTRAL_MODEL|NVIDIA_MODEL|MINIMAX_MODEL|GITHUB_MODEL|AWS_BEDROCK_MODEL|ANTHROPIC_DEFAULT_(?:HAIKU|OPUS|SONNET)_MODEL|ANTHROPIC_SMALL_FAST_MODEL|ANTHROPIC_CUSTOM_MODEL_OPTION|AGENC_SUBAGENT_MODEL|AGENC_AUTO_MODE_MODEL)\b/u;
+      /\b(?:OPENAI_MODEL|OPENAI_COMPATIBLE_MODEL|ANTHROPIC_MODEL|OLLAMA_MODEL|LMSTUDIO_MODEL|OPENROUTER_MODEL|GROQ_MODEL|DEEPSEEK_MODEL|GEMINI_MODEL|MISTRAL_MODEL|NVIDIA_MODEL|MINIMAX_MODEL|GITHUB_MODEL|ANTHROPIC_DEFAULT_(?:HAIKU|OPUS|SONNET)_MODEL|ANTHROPIC_SMALL_FAST_MODEL|ANTHROPIC_CUSTOM_MODEL_OPTION|AGENC_SUBAGENT_MODEL|AGENC_AUTO_MODE_MODEL)\b/u;
     const retiredSelectorOffenders = sourceFiles(SRC)
       .filter((path) => /\.(?:ts|tsx)$/.test(path))
       .filter((path) => !path.endsWith("/config/obsolete-environment.ts"))
@@ -526,7 +473,6 @@ describe("provider authority architecture", () => {
 
     const rejectionSource = readFileSync(`${SRC}/config/obsolete-environment.ts`, "utf8");
     expect(rejectionSource).toMatch(/OPENAI_MODEL: "AGENC_MODEL/u);
-    expect(rejectionSource).toMatch(/AWS_BEDROCK_MODEL: "AGENC_MODEL/u);
   });
 
   test("the test-only ambient provider binding cannot enter production code", () => {
@@ -643,7 +589,7 @@ describe("provider authority architecture", () => {
 
   test("provider and web request paths cannot rediscover client env from process globals", () => {
     const directSessionEnvironment =
-      /process\.env\.(?:(?:OPENAI|ANTHROPIC|GEMINI|MISTRAL|NVIDIA|MINIMAX|XAI|GROK|OLLAMA|LMSTUDIO|OPENROUTER|GROQ|DEEPSEEK|AWS_BEDROCK|GITHUB|GH|GOOGLE|AGENC_XAI)_[A-Z0-9_]+|(?:FIRECRAWL|BING|EXA|JINA|LINKUP|MOJEEK|TAVILY|YOU)_API_KEY|WEB_[A-Z0-9_]+)/u;
+      /process\.env\.(?:(?:OPENAI|ANTHROPIC|GEMINI|MISTRAL|NVIDIA|MINIMAX|XAI|GROK|OLLAMA|LMSTUDIO|OPENROUTER|GROQ|DEEPSEEK|GITHUB|GH|GOOGLE|AGENC_XAI)_[A-Z0-9_]+|(?:FIRECRAWL|BING|EXA|JINA|LINKUP|MOJEEK|TAVILY|YOU)_API_KEY|WEB_[A-Z0-9_]+)/u;
     const allowedIngress = new Set([
       "services/github/deviceFlow.ts",
       "utils/env.ts",

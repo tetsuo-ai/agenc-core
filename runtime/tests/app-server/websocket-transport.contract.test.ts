@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { connect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
@@ -782,6 +783,59 @@ describe("AgenC websocket app-server transport", () => {
     await expect(acceptedConnection.send({ ok: true })).rejects.toThrow(
       "connection is not open",
     );
+    await server.close();
+  });
+
+  it("answers every ping of a client that reads the replies", async () => {
+    const server = new AgenCWebSocketServer({ onMessage: () => {} });
+    const address = await server.listen();
+    const client = new WebSocket(address.url);
+    await once(client, "open");
+    for (let index = 0; index < 100; index += 1) {
+      const pong = once(client, "pong");
+      client.ping(String(index));
+      expect(String((await pong)[0])).toBe(String(index));
+    }
+    expect(client.readyState).toBe(WebSocket.OPEN);
+    client.close();
+    await nextClose(client);
+    await server.close();
+  });
+
+  it("closes a connection that leaves the replies to its pings unread", async () => {
+    const closed: number[] = [];
+    const server = new AgenCWebSocketServer({
+      onMessage: () => {},
+      onConnectionClosed: (connectionId) => { closed.push(connectionId); },
+    });
+    const address = await server.listen();
+    const peer = connect(address.port, address.host);
+    peer.on("error", () => {}); // Pings still on their way when the server closes.
+    const peerClosed = new Promise<void>((resolve) => { peer.once("close", () => resolve()); });
+    peer.write([
+      `GET ${address.path} HTTP/1.1`,
+      `Host: ${address.host}:${address.port}`,
+      "Connection: Upgrade",
+      "Upgrade: websocket",
+      "Sec-WebSocket-Version: 13",
+      `Sec-WebSocket-Key: ${Buffer.alloc(16).toString("base64")}`,
+      "\r\n",
+    ].join("\r\n"));
+    expect(String((await once(peer, "data"))[0])).toMatch(/^HTTP\/1\.1 101 /u);
+    peer.pause();
+
+    // A masked ping frame with a payload of 125 bytes, 500 to a write.
+    const ping = Buffer.concat([Buffer.from([0x89, 0x80 | 125, 0, 0, 0, 0]), Buffer.alloc(125)]);
+    const pings = Buffer.concat(Array.from({ length: 500 }, () => ping));
+    for (let writes = 0; writes < 400 && closed.length === 0 && !peer.destroyed; writes += 1) {
+      if (peer.write(pings)) continue;
+      await Promise.race([
+        new Promise<void>((resolve) => { peer.once("drain", () => resolve()); }),
+        peerClosed,
+      ]);
+    }
+    await vi.waitFor(() => { expect(closed).toEqual([1]); }, { timeout: 5_000 });
+    peer.destroy();
     await server.close();
   });
 

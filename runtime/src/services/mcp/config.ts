@@ -30,6 +30,7 @@ import {
 } from '../../utils/settings/settings.js'
 import type { ValidationError } from '../../utils/settings/validation.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
+import { isUrlAllowedBy, isUrlDeniedBy } from '../../utils/urlText.js'
 import { expandEnvVarsInString } from './envExpansion.js'
 import {
   type ConfigScope,
@@ -256,30 +257,6 @@ export function pluginMcpDuplicateSuppressionError(
 }
 
 /**
- * Convert a URL pattern with wildcards to a RegExp
- * Supports * as wildcard matching any characters
- * Examples:
- *   "https://example.com/*" matches "https://example.com/api/v1"
- *   "https://*.example.com/*" matches "https://api.example.com/path"
- *   "https://example.com:*\/*" matches any port
- */
-function urlPatternToRegex(pattern: string): RegExp {
-  // Escape regex special characters except *
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-  // Replace * with regex equivalent (match any characters)
-  const regexStr = escaped.replace(/\*/g, '.*')
-  return new RegExp(`^${regexStr}$`)
-}
-
-/**
- * Check if a URL matches a pattern with wildcard support
- */
-function urlMatchesPattern(url: string, pattern: string): boolean {
-  const regex = urlPatternToRegex(pattern)
-  return regex.test(url)
-}
-
-/**
  * Get the settings to use for MCP server allowlist policy.
  * When allowManagedMcpServersOnly is set in policySettings, only managed settings
  * control which servers are allowed. Otherwise, returns merged settings.
@@ -347,7 +324,7 @@ function isMcpServerDenied(
       for (const entry of settings.deniedMcpServers) {
         if (
           isMcpServerUrlEntry(entry) &&
-          urlMatchesPattern(serverUrl, entry.serverUrl)
+          isUrlDeniedBy(serverUrl, entry.serverUrl)
         ) {
           return true
         }
@@ -424,7 +401,7 @@ function isMcpServerAllowedByPolicy(
         for (const entry of settings.allowedMcpServers) {
           if (
             isMcpServerUrlEntry(entry) &&
-            urlMatchesPattern(serverUrl, entry.serverUrl)
+            isUrlAllowedBy(serverUrl, entry.serverUrl)
           ) {
             return true
           }

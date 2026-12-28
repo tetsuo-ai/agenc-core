@@ -8,7 +8,7 @@ import { ModelMetadataResolver } from "../../../src/llm/model-metadata.js";
 import { getOpenAICompatibleContextWindow, getOpenAICompatibleMaxOutputTokens } from "../../../src/llm/openai-compatible-token-limits.js";
 import type { LLMTool } from "../../../src/llm/types.js";
 
-const models = ["mistral-large-latest", "zai-glm-5-3", "zai-glm-5-2"] as const;
+const models = ["mistral-large-2512", "zai-glm-5-3", "zai-glm-5-2"] as const;
 const tool: LLMTool = { type: "function", function: {
   name: "echo", description: "Echo the value", parameters: {
     type: "object", properties: { value: { type: "string" } }, required: ["value"],
@@ -21,7 +21,7 @@ describe("current documented Mistral routes outside an account inventory", () =>
     expect(resolveProviderModelInput({}, "mistral", model)).toEqual({ provider: "mistral", model });
     expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model })).toMatchObject({
       supportsToolUse: true, supportsParallelToolCalls: true, supportsStructuredOutput: true,
-      inputModalities: model === "mistral-large-latest" ? ["text", "image"] : ["text"],
+      inputModalities: model === "mistral-large-2512" ? ["text", "image"] : ["text"],
       supportedReasoningLevels: [],
     });
     expect(resolveModelCatalogMetadata({ provider: "mistral", model })).toEqual({});
@@ -30,16 +30,18 @@ describe("current documented Mistral routes outside an account inventory", () =>
   });
 
   it("resolves only documented aliases and prices Mistral hosting independently", () => {
-    expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "mistral-large-2512" })?.model).toBe("mistral-large-latest");
+    expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "mistral-large-4" })?.model).toBe("mistral-large-4-0");
     expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "zai-glm-latest" })?.model).toBe("zai-glm-5-3");
     expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "zai-glm-5" })?.model).toBe("zai-glm-5-3");
-    expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "zai-glm-5-4" })).toBeUndefined();
+    expect(resolveRegisteredModelCatalogEntry({ provider: "mistral", model: "zai-glm-5-5" })).toBeUndefined();
     for (const model of ["mistral-large-latest", "mistral-large-2512"]) {
       expect(getOpenAICompatibleContextWindow(model, { provider: "mistral" })).toBeUndefined();
       expect(getOpenAICompatibleMaxOutputTokens(model, { provider: "mistral" })).toBeUndefined();
     }
-    expect(DEFAULT_MODEL_COSTS["mistral:mistral-large-latest"]).toMatchObject({ inputUsdPer1K: .0005, outputUsdPer1K: .0015 });
-    expect(DEFAULT_MODEL_COSTS["mistral:mistral-large-latest"]?.cachedInputUsdPer1K).toBeCloseTo(.00005);
+    expect(DEFAULT_MODEL_COSTS["mistral:mistral-large-2512"]).toMatchObject({ inputUsdPer1K: .0005, outputUsdPer1K: .0015 });
+    expect(DEFAULT_MODEL_COSTS["mistral:mistral-large-2512"]?.cachedInputUsdPer1K).toBeCloseTo(.00005);
+    // The alias follows the newest Large, at its price.
+    expect(DEFAULT_MODEL_COSTS["mistral:mistral-large-latest"]).toEqual(DEFAULT_MODEL_COSTS["mistral:mistral-large-4-0"]);
     expect(DEFAULT_MODEL_COSTS["mistral:zai-glm-5-3"]).toMatchObject({ inputUsdPer1K: .0014, outputUsdPer1K: .0044 });
     expect(DEFAULT_MODEL_COSTS["mistral:zai-glm-5-2"]?.cachedInputUsdPer1K).toBeCloseTo(.00014);
     expect(DEFAULT_MODEL_COSTS["mistral:zai-glm-5-3"]).toEqual(DEFAULT_MODEL_COSTS["mistral:zai-glm-latest"]);

@@ -1,6 +1,6 @@
 /**
- * WebSearch with an Ollama Cloud, OpenRouter or Venice session's own key
- * (jobs/pv owner request, 2026-10-20): the session's provider searches first,
+ * WebSearch with an Ollama Cloud, OpenRouter, Venice or abliteration.ai
+ * session's own key: the session's provider searches first,
  * with its own key only, and records the charge; a failure falls through to
  * the configured chain and says why.
  */
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModelFacingTools } from "../../src/bin/model-facing-tools.js";
 import { runOllamaWebFetch } from "../../src/llm/providers/gateway-web-search.js";
 import type { Session } from "../../src/session/session.js";
+import { attachToolRuntimeContext } from "../../src/tools/runtimes/context.js";
 import { summarizeWebSearchResult } from "../../src/tui/tool-result-routing.js";
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -15,7 +16,7 @@ const session = (name: string, config: Record<string, unknown>) =>
   ({ services: { provider: { name, config } } }) as unknown as Session;
 const webSearch = (s: Session, env: Record<string, string> = {}) =>
   createModelFacingTools({ workspaceRoot: process.cwd(), getSession: () => s, env }).find(t => t.name === "WebSearch")!;
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("WebSearch with the session provider's own search", () => {
   it("Ollama Cloud: Ollama's web search API with the session key, 0.008 USD per request", async () => {
@@ -133,6 +134,123 @@ describe("WebSearch with the session provider's own search", () => {
     expect(JSON.parse(result.content)).toMatchObject({ source: "venice_web_search", results: [{ url: "https://weather.example/paris" }] });
     // zai-org-glm-5-2 lists 1.4 / 4.4 USD per million tokens in the bundled snapshot.
     expect(result.admissionUsage?.costUsd).toBeCloseTo(0.01 + 1000 * 1.4e-6 + 10 * 4.4e-6, 9);
+  });
+
+  describe("abliteration.ai", () => {
+    const CHAT = "https://api.abliteration.ai/v1/chat/completions";
+    const OFF = "Web search is turned off in your organization's settings at abliteration.ai.";
+    const ddg = () => new Response('<a class="result__a" href="https://example.org/a">Example</a>');
+    const switchedOff = () => response({ error: { code: "web_search_organization_disabled", message: "Web search is disabled for this organization.",
+      type: "permission_error", param: "web_search_options" } }, 403);
+    const ablit = (model = "abliterated-model-large-v2", extra: Record<string, unknown> = {}) => session("abliteration", { apiKey: "ak_session", model, ...extra });
+    const hosts = (fetch: ReturnType<typeof vi.fn>) => fetch.mock.calls.map(call => new URL(String(call[0])).hostname);
+
+    it("searches with web_search_options on the session model, without tools, for 0.008 USD plus its tokens", async () => {
+      const fetch = vi.fn(async () => response({
+        choices: [{ finish_reason: "stop", message: { role: "assistant", content: "Node.js 26.15.1 is the latest release.", annotations: [
+          { type: "url_citation", url_citation: { url: "https://nodejs.org/en/blog/release", title: "Node.js releases", start_index: 0, end_index: 15 } },
+          { type: "url_citation", url_citation: { url: "https://nodejs.org/en/blog/release", title: "The same page again" } },
+          { type: "url_citation", url_citation: { url: "https://github.com/nodejs/node", title: "nodejs/node" } },
+        ] } }],
+        usage: { prompt_tokens: 2_000, completion_tokens: 60 },
+      }));
+      vi.stubGlobal("fetch", fetch);
+      const search = webSearch(ablit(), { VENICE_API_KEY: "independent" });
+      // 0.008 USD, 20,000 tokens in at $3 and 4,096 out at $5 per million.
+      expect(search.admissionEstimate?.({ query: "latest Node.js release" }).maxCostUsd).toBeCloseTo(0.008 + 0.06 + 0.02048, 9);
+      const result = await search.execute({ query: "latest Node.js release" });
+      expect(fetch).toHaveBeenCalledOnce();
+      const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe(CHAT);
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer ak_session");
+      // The two are refused together, so the search never carries tools.
+      expect(JSON.parse(String(init.body))).toEqual({
+        model: "abliterated-model-large-v2", messages: [{ role: "user", content: "latest Node.js release" }],
+        max_tokens: 4_096, reasoning_effort: "low", stream: false, web_search_options: {},
+      });
+      expect(JSON.parse(result.content)).toMatchObject({
+        source: "abliteration_web_search", provider: "abliteration", answer: "Node.js 26.15.1 is the latest release.",
+        results: [{ title: "Node.js releases", url: "https://nodejs.org/en/blog/release" }, { title: "nodejs/node", url: "https://github.com/nodejs/node" }],
+      });
+      expect(result.admissionUsage?.costUsd).toBeCloseTo(0.008 + 2_000 * 3e-6 + 60 * 5e-6, 9);
+      expect(summarizeWebSearchResult(result.content)).toMatchObject({ source: "abliteration.ai web search" });
+    });
+
+    it.each([
+      ["arlen-1", "none"], ["abliterated-model-large-flash-v2", "none"], ["abliterated-model", "none"], ["abliterated-model-large", "high"],
+    ])("asks %s at its lowest reasoning mode and reads a citations list too", async (model, effort) => {
+      const fetch = vi.fn(async () => response({ choices: [{ message: { role: "assistant", content: "x" } }], citations: ["https://example.org/a"], usage: {} }));
+      vi.stubGlobal("fetch", fetch);
+      const result = await webSearch(ablit(model)).execute({ query: "news" });
+      expect(JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ model, reasoning_effort: effort });
+      expect(JSON.parse(result.content).results).toEqual([{ title: "https://example.org/a", url: "https://example.org/a", snippet: "" }]);
+    });
+
+    it("keeps the answer out of filtered results", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => response({ choices: [{ message: { role: "assistant", content: "From both.", annotations: [
+        { type: "url_citation", url_citation: { url: "https://example.org/a", title: "A" } }, { type: "url_citation", url_citation: { url: "https://reddit.com/b", title: "B" } },
+      ] } }], usage: {} })));
+      const result = JSON.parse((await webSearch(ablit()).execute({ query: "news", blocked_domains: ["reddit.com"] })).content);
+      expect(result.results.map((entry: { url: string }) => entry.url)).toEqual(["https://example.org/a"]);
+      expect(result).not.toHaveProperty("answer");
+    });
+
+    it("a key whose organization has the search off keeps the other search, is told once and reserves nothing more", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const fetch = vi.fn(async (input: string) => input === CHAT ? switchedOff() : ddg());
+      vi.stubGlobal("fetch", fetch);
+      const warnings: unknown[] = [];
+      const own = ablit();
+      const search = createModelFacingTools({ workspaceRoot: process.cwd(), getSession: () => own, env: {}, emitWarning: warning => warnings.push(warning) })
+        .find(tool => tool.name === "WebSearch")!;
+      const first = await search.execute({ query: "news" });
+      expect(JSON.parse(first.content)).toMatchObject({
+        source: "duckduckgo_html", results: [{ url: "https://example.org/a" }], provider_search_fallback: OFF,
+      });
+      expect(first.admissionUsage?.costUsd).toBe(0);
+      expect(warnings).toEqual([{ cause: "provider_web_search_off", message: OFF }]);
+      // The next search goes straight to the chain, as it did without the provider's search.
+      expect(search.admissionEstimate?.({ query: "more" }).maxCostUsd).toBe(0);
+      expect(JSON.parse((await search.execute({ query: "more" })).content)).toMatchObject({ source: "duckduckgo_html" });
+      expect(hosts(fetch)).toEqual(["api.abliteration.ai", "html.duckduckgo.com", "html.duckduckgo.com"]);
+      // Switched on at the provider, it is found again without a new session.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      expect(search.admissionEstimate?.({ query: "later" }).maxCostUsd).toBeGreaterThan(0.008);
+    });
+
+    it("keeps a configured search provider and endpoint in charge", async () => {
+      const fetch = vi.fn(async () => ddg());
+      vi.stubGlobal("fetch", fetch);
+      await webSearch(ablit(), { WEB_SEARCH_PROVIDER: "ddg" }).execute({ query: "news" });
+      await webSearch(session("abliteration", { model: "arlen-1" })).execute({ query: "news" });
+      expect(hosts(fetch)).toEqual(["html.duckduckgo.com", "html.duckduckgo.com"]);
+    });
+
+    it("says the same when only the provider's own search was asked for", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => switchedOff()));
+      const result = await webSearch(ablit(), { WEB_SEARCH_PROVIDER: "native" }).execute({ query: "news" });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content)).toEqual({ error: OFF });
+    });
+
+    it("searches with the free chain when the cost limit cannot cover the provider's search", async () => {
+      const fetch = vi.fn(async () => ddg());
+      vi.stubGlobal("fetch", fetch);
+      const capped = ablit();
+      Object.assign(capped.services, { executionAdmission: { getRemainingCostUsd: () => 0.05 } });
+      const search = webSearch(capped);
+      const args = { query: "news" };
+      attachToolRuntimeContext(args, { callId: "call_1", toolName: "WebSearch", sandboxMode: "workspace_write", invocation: { session: capped } } as never);
+      expect(search.admissionEstimate?.(args).maxCostUsd).toBe(0);
+      const result = await search.execute(args);
+      expect(JSON.parse(result.content)).toMatchObject({
+        source: "duckduckgo_html", provider_search_fallback: "the cost limit leaves too little for the provider's own search",
+      });
+      expect(hosts(fetch)).toEqual(["html.duckduckgo.com"]);
+      // Enough left: the provider's search is reserved again.
+      Object.assign(capped.services, { executionAdmission: { getRemainingCostUsd: () => 1 } });
+      expect(search.admissionEstimate?.({ query: "news" }).maxCostUsd).toBeGreaterThan(0.05);
+    });
   });
 
   it("falls through to the chain when the provider search fails, says why, and never uses another provider's key", async () => {

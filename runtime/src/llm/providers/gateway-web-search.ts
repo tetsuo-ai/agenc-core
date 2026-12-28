@@ -1,6 +1,6 @@
 /**
- * Web search with an Ollama Cloud, OpenRouter or Venice session's own key,
- * for the model-facing WebSearch tool (a session-native step, like
+ * Web search with an Ollama Cloud, OpenRouter, Venice or abliteration.ai
+ * session's own key, for the model-facing WebSearch tool (a session-native step, like
  * DeepSeek's Search API). A session searches only with its own provider's
  * key; nothing here reads another provider's credential.
  *
@@ -16,6 +16,11 @@
  *   chat completion with the session's model; results arrive in
  *   `venice_parameters.web_search_citations`. 10 USD per 1,000 searches plus
  *   the model's tokens at its listed price.
+ * - abliteration.ai: `web_search_options: {}` on one chat completion with the
+ *   session's model and no tools (the two are refused together). The answer
+ *   cites its sources. 0.008 USD per billed search plus the model's tokens
+ *   (2026-12-25). An organization can switch the search off: 403
+ *   `web_search_organization_disabled`.
  *
  * Every failure is reported, never thrown, so the tool falls back to its
  * configured chain and says why.
@@ -23,6 +28,7 @@
  * @see https://docs.ollama.com/capabilities/web-search
  * @see https://openrouter.ai/docs/guides/features/plugins/web-search
  * @see https://docs.venice.ai/overview/pricing
+ * @see https://docs.abliteration.ai/pricing
  * @module
  */
 
@@ -37,6 +43,8 @@ const OLLAMA_WEB_SEARCH_RESULT_USD = 0.001;
 export const OPENROUTER_EXA_SEARCH_USD_PER_REQUEST = 0.007;
 /** Venice: USD per web search request. */
 export const VENICE_WEB_SEARCH_USD_PER_REQUEST = 0.01;
+/** abliteration.ai: USD per billed web search. */
+export const ABLITERATION_WEB_SEARCH_USD_PER_REQUEST = 0.008;
 /** Ollama's API returns at most ten results. */
 export const OLLAMA_WEB_SEARCH_MAX_RESULTS = 10;
 /** Fee for the result limit sent to Ollama, including the API's bounds. */
@@ -49,6 +57,11 @@ export function ollamaWebSearchCostUsd(maxResults: number): number {
 export const GATEWAY_SEARCH_PROMPT_TOKENS_CEILING = 20_000;
 /** The answer is not used: only the results are. */
 export const GATEWAY_SEARCH_MAX_OUTPUT_TOKENS = 256;
+/** abliteration.ai's sources are the answer's citations, and reasoning shares the limit. */
+export const ABLITERATION_SEARCH_MAX_OUTPUT_TOKENS = 4_096;
+/** What a person reads when the organization has the provider's search switched off. */
+const ABLITERATION_SEARCH_OFF =
+  "Web search is turned off in your organization's settings at abliteration.ai.";
 
 const SNIPPET_MAX_CHARS = 600;
 const TIMEOUT_MS = 30_000;
@@ -61,9 +74,21 @@ export interface GatewaySearchHit {
 }
 
 export type GatewaySearchOutcome =
-  | { readonly kind: "results"; readonly hits: readonly GatewaySearchHit[]; readonly costUsd: number | undefined }
+  | {
+      readonly kind: "results";
+      readonly hits: readonly GatewaySearchHit[];
+      readonly costUsd: number | undefined;
+      /** The provider's own answer, when the sources are citations of it. */
+      readonly answer?: string;
+    }
   | { readonly kind: "empty"; readonly costUsd: number | undefined }
-  | { readonly kind: "failed"; readonly reason: string; readonly costUsd: number | undefined };
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly costUsd: number | undefined;
+      /** The provider's search is switched off for this key: asking again soon is pointless. */
+      readonly switchedOff?: true;
+    };
 
 /** USD per token for a model's input and output, when its price is known. */
 export interface TokenRates {
@@ -129,7 +154,7 @@ async function postJson(
   apiKey: string,
   body: Readonly<Record<string, unknown>>,
   options: Pick<CallOptions, "signal" | "fetchImpl" | "fetchOptions">,
-): Promise<{ readonly status: number; readonly json?: unknown; readonly reason?: string }> {
+): Promise<{ readonly status: number; readonly json?: unknown; readonly reason?: string; readonly code?: string }> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   try {
@@ -152,7 +177,12 @@ async function postJson(
     }
     if (!response.ok) {
       const message = text(record(record(json)?.error)?.message) ?? text(record(json)?.error) ?? raw;
-      return { status: response.status, reason: `HTTP ${response.status}: ${message.replaceAll(apiKey, "[REDACTED]").slice(0, 160)}` };
+      const code = text(record(record(json)?.error)?.code);
+      return {
+        status: response.status,
+        reason: `HTTP ${response.status}: ${message.replaceAll(apiKey, "[REDACTED]").slice(0, 160)}`,
+        ...(code === undefined ? {} : { code }),
+      };
     }
     return { status: response.status, json };
   } catch (error) {
@@ -265,4 +295,46 @@ export async function runVeniceWebSearch(options: CallOptions & {
   const hits = unique((Array.isArray(citations) ? citations : []).map(entry =>
     hit(record(entry)?.title, record(entry)?.url, record(entry)?.content)), options.maxResults);
   return hits.length > 0 ? { kind: "results", hits, costUsd: cost } : { kind: "empty", costUsd: cost };
+}
+
+/**
+ * abliteration.ai's web search on one chat completion with the session's
+ * model and key. `effort` is the lowest mode the model has, so the answer and
+ * its citations fit the limit. No successful answer was seen when this was
+ * written (the account asked had the search switched off), so the citations
+ * are read as `url_citation` annotations, the shape `web_search_options` has
+ * on OpenAI's Chat Completions, or as a `citations` list, and one search is
+ * counted a call.
+ */
+export async function runAbliterationWebSearch(options: CallOptions & {
+  readonly baseURL: string;
+  readonly model: string;
+  readonly effort?: string;
+  readonly rates?: TokenRates;
+}): Promise<GatewaySearchOutcome> {
+  const answer = await postJson(`${options.baseURL.replace(/\/+$/, "")}/chat/completions`, options.apiKey, {
+    model: options.model,
+    messages: [{ role: "user", content: options.query }],
+    max_tokens: ABLITERATION_SEARCH_MAX_OUTPUT_TOKENS,
+    ...(options.effort === undefined ? {} : { reasoning_effort: options.effort }),
+    stream: false,
+    web_search_options: {},
+  }, options);
+  if (answer.code === "web_search_organization_disabled") {
+    return { kind: "failed", reason: ABLITERATION_SEARCH_OFF, costUsd: undefined, switchedOff: true };
+  }
+  if (answer.reason !== undefined) return { kind: "failed", reason: answer.reason, costUsd: undefined };
+  const body = record(answer.json);
+  const tokens = tokenCost(body?.usage, options.rates);
+  const cost = tokens === undefined ? undefined : ABLITERATION_WEB_SEARCH_USD_PER_REQUEST + tokens;
+  const message = record(record((Array.isArray(body?.choices) ? body!.choices : [])[0])?.message);
+  const cited = [message?.annotations, message?.citations, body?.citations].flatMap(list => Array.isArray(list) ? list : []);
+  const hits = unique(cited.map((entry) => {
+    if (typeof entry === "string") return hit(undefined, entry, undefined);
+    const citation = record(record(entry)?.url_citation) ?? record(entry);
+    return hit(citation?.title, citation?.url, citation?.content);
+  }), options.maxResults);
+  if (hits.length === 0) return { kind: "empty", costUsd: cost };
+  const reply = text(message?.content);
+  return { kind: "results", hits, costUsd: cost, ...(reply === undefined ? {} : { answer: reply }) };
 }

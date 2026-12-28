@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
@@ -144,5 +147,52 @@ describe("MCPWebSocketClientTransport", () => {
     await transport.start();
     await expect(error).resolves.toBeInstanceOf(Error);
     await transport.close();
+  });
+
+  it("closes when the server leaves the replies to its pings unread", async () => {
+    // An unmasked ping frame with a payload of 125 bytes, 500 to a write.
+    const ping = Buffer.concat([Buffer.from([0x89, 125]), Buffer.alloc(125)]);
+    const pings = Buffer.concat(Array.from({ length: 500 }, () => ping));
+    const server = createServer();
+    server.on("upgrade", (request, socket) => {
+      const accept = createHash("sha1")
+        .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.on("error", () => {}); // Pings still on their way when the client closes.
+      socket.write([
+        "HTTP/1.1 101 Switching Protocols",
+        "Connection: Upgrade",
+        "Upgrade: websocket",
+        `Sec-WebSocket-Accept: ${accept}`,
+        "Sec-WebSocket-Protocol: mcp",
+        "\r\n",
+      ].join("\r\n"));
+      let writes = 0;
+      const send = (): void => {
+        while (writes < 400 && !socket.destroyed) {
+          writes += 1;
+          if (!socket.write(pings)) {
+            socket.once("drain", send);
+            return;
+          }
+        }
+      };
+      send();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const transport = new MCPWebSocketClientTransport(
+      new URL(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`),
+    );
+    const onclose = vi.fn();
+    transport.onclose = onclose;
+    try {
+      await transport.start();
+      await vi.waitFor(() => { expect(onclose).toHaveBeenCalledOnce(); }, { timeout: 5_000 });
+    } finally {
+      await transport.close();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });

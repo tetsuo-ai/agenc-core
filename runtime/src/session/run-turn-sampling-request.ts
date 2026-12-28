@@ -1,4 +1,5 @@
 import { getAskRuleForTool, getDenyRuleForTool, getContentRulesForTool } from "../permissions/rules.js";
+import { isNativeDeepSeekModel } from "../llm/registry/deepseek-models.js";
 import { deepSeekAppToolsEnabled, DEEPSEEK_APP_TOOLS_INSTRUCTION } from "../llm/providers/deepseek/app-tools.js";
 import { resolveWebSearchMode, WEB_SEARCH_INITIAL_TOOLS, WEB_SEARCH_ON_INSTRUCTION } from "../tools/web-search-mode.js";
 import { leanLightResults } from "./light-request/results.js";
@@ -30,6 +31,9 @@ import type { Session } from "./session.js";
 import { modelContextWindow, type TurnContext } from "./turn-context.js";
 import type { TurnState } from "./turn-state.js";
 import { messageText } from "./run-turn-messages.js";
+import { catalogIncludesTool } from "./run-turn-attachments.js";
+import { getAttachmentTrackingState } from "./attachment-state.js";
+import { withDeferredCompanions } from "../tools/rare-tool-deferral.js";
 import type { ToolPermissionContext } from "../permissions/types.js";
 import { getEffectiveContextWindowSizeForEnvironment } from "../services/compact/thresholds.js";
 import { getSelectedProviderEnvironment } from "../utils/model/providers.js";
@@ -62,6 +66,11 @@ const KNOWN_PARALLEL_TOOL_CALL_PROVIDERS = new Set<string>([
 ]);
 
 function inferParallelToolCallSupport(ctx: TurnContext): boolean | undefined {
+  // Native DeepSeek can return several calls, but has no parallel request switch.
+  // Keep the historical false in the accounting prompt: even one byte can change
+  // the output reservation at the context limit.
+  if ((ctx.modelInfo.provider ?? ctx.modelProviderId)?.trim().toLowerCase() === "deepseek" &&
+      isNativeDeepSeekModel(ctx.modelInfo.slug)) return false;
   if (ctx.modelInfo.supportsParallelToolCalls !== undefined) {
     return ctx.modelInfo.supportsParallelToolCalls;
   }
@@ -127,6 +136,31 @@ function discoverDirectMcpToolMentions(
   const directMcpToolNames = extractDirectMcpToolNameMentions(text);
   if (directMcpToolNames.length === 0) return;
   session.services.registry.discoverToolNames?.(directMcpToolNames);
+}
+
+/**
+ * Tools the words of a composer mode name (AgenC Desktop's Plan, Swarm and TODO put them in front of the message):
+ * plan mode enters, asks and presents its plan with three of them, and spawn_agent brings the tools that wait for
+ * and talk to the agents it starts.
+ */
+const COMPOSER_MODE_TOOL_RE = /\b(?:EnterPlanMode|ExitPlanMode|AskUserQuestion|spawn_agent|TodoWrite)\b/gu;
+
+/**
+ * A mode's tools are in the request that carries its words. They start deferred, and a model that was told to use a
+ * tool it did not see wrote its plan as text or did the work alone. The message already names them, so the
+ * deferred-tools notice does not announce them again.
+ */
+function discoverComposerModeTools(session: Session, ctx: TurnContext, text: string | null): void {
+  if (ctx.depth !== 0) return;
+  const registry = session.services.registry;
+  const named = withDeferredCompanions([...new Set(text?.match(COMPOSER_MODE_TOOL_RE) ?? [])])
+    .filter((name) => catalogIncludesTool(registry, name));
+  if (named.length === 0) return;
+  registry.discoverToolNames?.(named);
+  const tracking = getAttachmentTrackingState(session);
+  if (tracking.lastDeferredToolsSet !== undefined) {
+    tracking.lastDeferredToolsSet = new Set([...tracking.lastDeferredToolsSet, ...named]);
+  }
 }
 
 export function builtTools(
@@ -337,6 +371,7 @@ function snapshotSamplingRequestContract(
 
 // Shared with run-turn.ts and its sibling modules.
 export {
+  discoverComposerModeTools,
   discoverDirectMcpToolMentions,
   buildSamplingRequestContract,
   snapshotSamplingRequestContract,

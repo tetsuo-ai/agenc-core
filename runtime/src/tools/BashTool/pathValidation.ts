@@ -4,10 +4,12 @@ import type { z } from 'zod/v4'
 import type { ToolPermissionContext } from '../Tool.js'
 import type { Redirect, SimpleCommand } from '../../utils/bash/ast.js'
 import {
+  commandSplitIsFaithful,
   extractOutputRedirections,
   splitCommand_DEPRECATED,
 } from '../../utils/bash/commands.js'
 import { tryParseShellCommand } from '../../utils/bash/shellQuote.js'
+import { getFsImplementation, safeResolvePath } from '../../utils/fsOperations.js'
 import { getDirectoryForPath } from '../../utils/path.js'
 import { allWorkingDirectories } from '../../utils/permissions/filesystem.js'
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
@@ -18,6 +20,7 @@ import {
   type FileOperationType,
   formatDirectoryList,
   isDangerousRemovalPath,
+  isPathAllowed,
   validatePath,
 } from '../../utils/permissions/pathValidation.js'
 import type { BashTool } from './BashTool.js'
@@ -61,6 +64,22 @@ export type PathCommand =
   | 'sha256sum'
   | 'sha1sum'
   | 'md5sum'
+  | 'tac'
+  | 'rev'
+  | 'fold'
+  | 'expand'
+  | 'unexpand'
+  | 'fmt'
+  | 'pr'
+  | 'comm'
+  | 'cmp'
+  | 'tsort'
+  | 'du'
+  | 'realpath'
+  | 'readlink'
+  | 'tree'
+  | 'test'
+  | 'look'
 
 /**
  * Checks if an rm/rmdir command targets dangerous paths that should always
@@ -296,6 +315,36 @@ export const PATH_EXTRACTORS: Record<
   sha256sum: filterOutFlags,
   sha1sum: filterOutFlags,
   md5sum: filterOutFlags,
+
+  // Read-only commands that open or name the files given to them. Without an
+  // entry here a path argument of theirs was never checked at all.
+  tac: filterOutFlags,
+  rev: filterOutFlags,
+  fold: filterOutFlags,
+  expand: filterOutFlags,
+  unexpand: filterOutFlags,
+  fmt: filterOutFlags,
+  pr: filterOutFlags,
+  comm: filterOutFlags,
+  cmp: filterOutFlags,
+  tsort: filterOutFlags,
+  realpath: filterOutFlags,
+  readlink: filterOutFlags,
+  du: args => {
+    const paths = filterOutFlags(args)
+    return paths.length > 0 ? paths : ['.']
+  },
+  tree: args => {
+    const paths = filterOutFlags(args)
+    return paths.length > 0 ? paths : ['.']
+  },
+  // test: the operands are paths; the comparison operators are not.
+  test: args =>
+    filterOutFlags(args).filter(
+      arg => !['=', '==', '!=', '!', '(', ')'].includes(arg),
+    ),
+  // look: the first operand is the prefix searched for, the second the file.
+  look: args => filterOutFlags(args).slice(1),
 
   // tr: special case - skip character sets
   tr: args => {
@@ -547,6 +596,22 @@ const ACTION_VERBS: Record<PathCommand, string> = {
   sha256sum: 'compute SHA-256 checksums for files in',
   sha1sum: 'compute SHA-1 checksums for files in',
   md5sum: 'compute MD5 checksums for files in',
+  tac: 'read files from',
+  rev: 'read files from',
+  fold: 'read files from',
+  expand: 'read files from',
+  unexpand: 'read files from',
+  fmt: 'read files from',
+  pr: 'read files from',
+  comm: 'compare files from',
+  cmp: 'compare files from',
+  tsort: 'read files from',
+  du: 'measure disk usage of files in',
+  realpath: 'resolve paths in',
+  readlink: 'resolve links in',
+  tree: 'list files in',
+  test: 'test files in',
+  look: 'search files in',
 }
 
 export const COMMAND_OPERATION_TYPE: Record<PathCommand, FileOperationType> = {
@@ -586,6 +651,22 @@ export const COMMAND_OPERATION_TYPE: Record<PathCommand, FileOperationType> = {
   sha256sum: 'read',
   sha1sum: 'read',
   md5sum: 'read',
+  tac: 'read',
+  rev: 'read',
+  fold: 'read',
+  expand: 'read',
+  unexpand: 'read',
+  fmt: 'read',
+  pr: 'read',
+  comm: 'read',
+  cmp: 'read',
+  tsort: 'read',
+  du: 'read',
+  realpath: 'read',
+  readlink: 'read',
+  tree: 'read',
+  test: 'read',
+  look: 'read',
 }
 
 /**
@@ -1087,6 +1168,20 @@ export function checkPathConstraints(
       }
     }
   } else {
+    // SECURITY: each subcommand below is parsed again from its text. When
+    // that parse would not yield the words the shell runs, a path between
+    // two quoted words is never seen here, so no answer but ask is sound.
+    if (!commandSplitIsFaithful(input.command)) {
+      return {
+        behavior: 'ask',
+        message:
+          'This command could not be split into the words the shell will run, so its paths cannot be checked',
+        decisionReason: {
+          type: 'other',
+          reason: 'Command could not be split unambiguously for path validation',
+        },
+      }
+    }
     const commands = splitCommand_DEPRECATED(input.command)
     for (const cmd of commands) {
       const result = validateSinglePathCommand(
@@ -1105,6 +1200,425 @@ export function checkPathConstraints(
   return {
     behavior: 'passthrough',
     message: 'All path commands validated successfully',
+  }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// The path gate for a run with nobody attached
+// ───────────────────────────────────────────────────────────────────────────
+
+/** Commands that open no file named on their command line: every argument is text. */
+const COMMANDS_WITHOUT_FILE_ARGUMENTS: ReadonlySet<string> = new Set([
+  'arch',
+  'basename',
+  'cal',
+  // df reports the file system a path is on; it opens no file.
+  'df',
+  'dirname',
+  'echo',
+  'expr',
+  'false',
+  'free',
+  'getconf',
+  'groups',
+  'id',
+  'locale',
+  'nproc',
+  'numfmt',
+  'printf',
+  'pwd',
+  'seq',
+  'sleep',
+  'tr',
+  'true',
+  'type',
+  'uname',
+  'uptime',
+  'which',
+  'whoami',
+])
+
+/** Commands that open files named by their input rather than their arguments. */
+const COMMANDS_READING_NAMES_FROM_INPUT: ReadonlySet<string> = new Set(['xargs'])
+
+/**
+ * Commands whose words are mostly patterns, scripts or filters. PATH_EXTRACTORS
+ * already finds their path operands, so only the options that name a file are
+ * read here: treating every word as a path would refuse a search for `/api/v1`.
+ * `valueLetters` are the short options that take a value; the first of them in
+ * a run of short options takes the rest of the word, or the next word.
+ */
+type FileValuedOptions = {
+  readonly valueLetters: string
+  readonly fileLetter: string
+  readonly fileLongOptions: readonly string[]
+}
+const GREP_FILE_OPTIONS: FileValuedOptions = {
+  valueLetters: 'efmABCdD',
+  fileLetter: 'f',
+  fileLongOptions: ['--file', '--exclude-from'],
+}
+const FILE_VALUED_OPTIONS: Readonly<Record<string, FileValuedOptions>> = {
+  grep: GREP_FILE_OPTIONS,
+  egrep: GREP_FILE_OPTIONS,
+  fgrep: GREP_FILE_OPTIONS,
+  rg: {
+    valueLetters: 'efgmtTrABCMjEd',
+    fileLetter: 'f',
+    fileLongOptions: ['--file', '--ignore-file'],
+  },
+  sed: { valueLetters: 'efl', fileLetter: 'f', fileLongOptions: ['--file'] },
+  jq: {
+    valueLetters: 'fL',
+    fileLetter: 'f',
+    fileLongOptions: ['--from-file', '--library-path', '--rawfile', '--slurpfile'],
+  },
+}
+
+/** git options whose value is text (a pattern, a message, a format), never a path. */
+const GIT_TEXT_OPTIONS: ReadonlySet<string> = new Set([
+  '-S',
+  '-G',
+  '-m',
+  '--grep',
+  '--author',
+  '--committer',
+  '--format',
+  '--pretty',
+  '--date',
+  '--since',
+  '--until',
+  '--after',
+  '--before',
+  '--message',
+])
+
+/**
+ * Options that make a command open files no argument names: a list of file
+ * names read from a file, or a recursive walk that follows symbolic links out
+ * of the folder. `letters` match inside a run of short options, `longOptions`
+ * also by the unambiguous prefixes GNU tools accept, `words` exactly.
+ */
+type DeniedOptions = {
+  readonly letters?: string
+  readonly longOptions?: readonly string[]
+  readonly words?: readonly string[]
+  /**
+   * Any word starting with `@`, also after `--`, names a file of further
+   * arguments (the response files of GNU binutils), so the files the command
+   * then opens are named only inside that file.
+   */
+  readonly responseFiles?: true
+  /** An option, given before `--`, that makes `letters` and `longOptions` safe. */
+  readonly unless?: string
+}
+const GREP_DENIED: DeniedOptions = {
+  letters: 'R',
+  longOptions: ['--dereference-recursive'],
+}
+const FOLLOW_DENIED: DeniedOptions = { letters: 'L', longOptions: ['--follow'] }
+const CHECKSUM_DENIED: DeniedOptions = { letters: 'c', longOptions: ['--check'] }
+const UNATTENDED_DENIED_OPTIONS: Readonly<Record<string, DeniedOptions>> = {
+  grep: GREP_DENIED,
+  egrep: GREP_DENIED,
+  fgrep: GREP_DENIED,
+  rg: FOLLOW_DENIED,
+  fd: FOLLOW_DENIED,
+  fdfind: FOLLOW_DENIED,
+  ls: { letters: 'L', longOptions: ['--dereference'] },
+  du: { letters: 'L', longOptions: ['--dereference', '--files0-from'] },
+  tree: { letters: 'l', longOptions: ['--fromfile'] },
+  wc: { longOptions: ['--files0-from'] },
+  sort: { longOptions: ['--files0-from'] },
+  file: { letters: 'f', longOptions: ['--files-from'] },
+  md5sum: CHECKSUM_DENIED,
+  sha1sum: CHECKSUM_DENIED,
+  sha224sum: CHECKSUM_DENIED,
+  sha256sum: CHECKSUM_DENIED,
+  sha384sum: CHECKSUM_DENIED,
+  sha512sum: CHECKSUM_DENIED,
+  b2sum: CHECKSUM_DENIED,
+  find: { words: ['-L', '-follow', '-files0-from'] },
+  // `cd -` goes to $OLDPWD, which no argument names.
+  cd: { words: ['-'] },
+  strings: { responseFiles: true },
+  // A recursive diff follows the links it meets on the way and prints the
+  // files they point at, unless told not to.
+  diff: { letters: 'r', longOptions: ['--recursive'], unless: '--no-dereference' },
+}
+/** Refused as exact options on any command. */
+const ALWAYS_DENIED_LONG_OPTIONS: ReadonlySet<string> = new Set([
+  '--files0-from',
+  '--fromfile',
+])
+
+/** Operators this gate follows; checkPathConstraints checks the output ones. */
+const UNATTENDED_OPERATORS: ReadonlySet<string> = new Set([
+  '|',
+  '||',
+  '&&',
+  ';',
+  '>',
+  '>>',
+  '>&',
+])
+
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+function deniedUnattendedOption(
+  name: string,
+  args: readonly string[],
+): string | undefined {
+  const denied = UNATTENDED_DENIED_OPTIONS[name]
+  if (denied?.responseFiles === true) {
+    const responseFile = args.find(arg => arg.startsWith('@'))
+    if (responseFile !== undefined) return responseFile
+  }
+  const options = args.indexOf('--') === -1 ? args : args.slice(0, args.indexOf('--'))
+  const relaxed = denied?.unless !== undefined && options.includes(denied.unless)
+  for (const arg of options) {
+    if (denied?.words?.includes(arg)) return arg
+    if (arg.startsWith('--')) {
+      const optionName = arg.split('=', 1)[0]!
+      if (ALWAYS_DENIED_LONG_OPTIONS.has(optionName)) return arg
+      if (
+        !relaxed &&
+        optionName.length > 2 &&
+        denied?.longOptions?.some(option => option.startsWith(optionName))
+      ) {
+        return arg
+      }
+      continue
+    }
+    const letters = denied?.letters
+    if (
+      !relaxed &&
+      letters !== undefined &&
+      arg.startsWith('-') &&
+      [...letters].some(letter => arg.slice(1).includes(letter))
+    ) {
+      return arg
+    }
+  }
+  return undefined
+}
+
+/** The values of the options that name a file, for a command of FILE_VALUED_OPTIONS. */
+function fileOptionValues(
+  spec: FileValuedOptions,
+  args: readonly string[],
+): string[] {
+  const files: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (arg === '--') break
+    if (arg.startsWith('--')) {
+      const equals = arg.indexOf('=')
+      const optionName = equals === -1 ? arg : arg.slice(0, equals)
+      if (
+        optionName.length > 2 &&
+        spec.fileLongOptions.some(option => option.startsWith(optionName))
+      ) {
+        if (equals !== -1) files.push(arg.slice(equals + 1))
+        else if (i + 1 < args.length) files.push(args[++i]!)
+      }
+      continue
+    }
+    if (!arg.startsWith('-') || arg.length < 2) continue
+    for (let j = 1; j < arg.length; j++) {
+      const letter = arg[j]!
+      if (!spec.valueLetters.includes(letter)) continue
+      const attached = arg.slice(j + 1)
+      if (letter === spec.fileLetter) {
+        if (attached.length > 0) files.push(attached)
+        else if (i + 1 < args.length) files.push(args[++i]!)
+      } else if (attached.length === 0) {
+        // Its value is the next word, which is then not an option.
+        i++
+      }
+      break
+    }
+  }
+  return files
+}
+
+/** No real run of short options is longer; a longer one is refused, not scanned. */
+const MAX_OPTION_LETTERS = 64
+
+/**
+ * Every word that could name a file: operands, the values of `--name=value`,
+ * and anything a short option may carry attached (`-fPATH`, `-rfPATH`).
+ * Undefined when a word cannot be read that way.
+ */
+function everyPathCandidate(
+  args: readonly string[],
+  textOptions?: ReadonlySet<string>,
+): string[] | undefined {
+  const candidates: string[] = []
+  let afterDoubleDash = false
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!
+    if (afterDoubleDash || arg === '-' || !arg.startsWith('-')) {
+      candidates.push(arg)
+      continue
+    }
+    if (arg === '--') {
+      afterDoubleDash = true
+      continue
+    }
+    if (arg.startsWith('--')) {
+      const equals = arg.indexOf('=')
+      const optionName = equals === -1 ? arg : arg.slice(0, equals)
+      if (textOptions?.has(optionName)) {
+        if (equals === -1) i++
+        continue
+      }
+      if (equals !== -1) candidates.push(arg.slice(equals + 1))
+      continue
+    }
+    if (textOptions?.has(arg.slice(0, 2))) {
+      if (arg.length === 2) i++
+      continue
+    }
+    // An attached value starts right after a run of option letters, so it
+    // can only begin inside that run or just past it: `-rf/x` is `-r -f /x`
+    // or `-r` with the value `f/x`.
+    let letters = 1
+    while (letters < arg.length && /[A-Za-z0-9]/.test(arg[letters]!)) letters++
+    if (letters > MAX_OPTION_LETTERS) return undefined
+    for (let start = 2; start <= letters && start < arg.length; start++) {
+      const suffix = arg.slice(start)
+      // `-d/` (cut, paste) names a delimiter, not the root directory.
+      if (suffix !== '/') candidates.push(suffix)
+    }
+  }
+  return candidates
+}
+
+/**
+ * Whether a word, read as a path the way the shell would (`~` expanded,
+ * relative to `cwd`, symbolic links followed), lands outside the allowed
+ * directories. Most words are not paths at all; resolved, they name an entry
+ * inside `cwd` and pass.
+ */
+function candidateLeavesAllowedDirectories(
+  candidate: string,
+  cwd: string,
+  toolPermissionContext: ToolPermissionContext,
+): boolean {
+  if (candidate.length === 0) return false
+  const expanded = expandTilde(candidate)
+  // ~user, ~+ and ~- name places only the shell knows.
+  if (expanded.startsWith('~')) return true
+  const absolutePath = isAbsolute(expanded) ? expanded : resolve(cwd, expanded)
+  const { resolvedPath, isCanonical } = safeResolvePath(
+    getFsImplementation(),
+    absolutePath,
+  )
+  return !isPathAllowed(
+    resolvedPath,
+    toolPermissionContext,
+    'read',
+    isCanonical ? [resolvedPath] : undefined,
+  ).allowed
+}
+
+/**
+ * The path gate for a run with nobody attached (permissions/read-only-grant.ts).
+ *
+ * checkPathConstraints answers passthrough for a command it has no path
+ * extractor for, which an interactive caller reads as "nothing to check here,
+ * ask as usual". With nobody to ask, the read-only grant took the same answer
+ * as "stays inside", so `tac ~/.ssh/id_rsa` was granted where `cat` of the
+ * same file was not. This answers passthrough only when every file the
+ * command can open is named on its command line and lies inside the allowed
+ * directories:
+ *
+ * - checkPathConstraints runs first, for output redirections and the path
+ *   operands of the commands it knows.
+ * - Comments, input redirection, here-documents, subshells and background
+ *   jobs are refused: this gate does not follow them.
+ * - A command that opens files named by its input (`xargs`), an option that
+ *   reads a list of file names from a file, and a recursive walk that follows
+ *   symbolic links are refused, because the files they open are named nowhere
+ *   on the command line.
+ * - Every other word that can name a file is resolved as the shell would and
+ *   must stay inside: the operands of every command (also those
+ *   PATH_EXTRACTORS does not know), option values (`--from-file=PATH`,
+ *   `-fPATH`), and git's arguments, since git compares any two paths when one
+ *   lies outside the repository (`git diff a.txt /etc/passwd`). The pattern,
+ *   script and filter words of grep, rg, sed and jq are left out, and so are
+ *   commands that open no file at all (echo, printf, basename).
+ */
+export function checkUnattendedPathConstraints(
+  input: z.infer<typeof BashTool.inputSchema>,
+  cwd: string,
+  toolPermissionContext: ToolPermissionContext,
+): PermissionResult {
+  const general = checkPathConstraints(input, cwd, toolPermissionContext)
+  if (general.behavior !== 'passthrough') return general
+
+  const refuse = (reason: string): PermissionResult => ({
+    behavior: 'ask',
+    message: `${reason}, so it cannot be confirmed to stay inside the allowed directories`,
+    decisionReason: { type: 'other', reason },
+  })
+
+  const parsed = tryParseShellCommand(input.command, env => `$${env}`)
+  if (!parsed.success) return refuse('The command cannot be parsed')
+  for (const token of parsed.tokens) {
+    if (typeof token === 'string') continue
+    if ('comment' in token) return refuse('The command contains a comment')
+    if (
+      'op' in token &&
+      token.op !== 'glob' &&
+      !UNATTENDED_OPERATORS.has(token.op)
+    ) {
+      return refuse(`The command uses the shell operator ${token.op}`)
+    }
+  }
+
+  for (const subcommand of splitCommand_DEPRECATED(input.command)) {
+    const [name, ...args] = parseCommandArguments(subcommand)
+    if (name === undefined) continue
+    if (ENV_ASSIGNMENT.test(name)) {
+      return refuse('The command sets an environment variable')
+    }
+    if (COMMANDS_READING_NAMES_FROM_INPUT.has(name)) {
+      return refuse(`${name} opens files named by its input`)
+    }
+    const denied = deniedUnattendedOption(name, args)
+    if (denied !== undefined) {
+      return refuse(`${name} ${denied} opens files that no argument names`)
+    }
+    if (COMMANDS_WITHOUT_FILE_ARGUMENTS.has(name) || name === 'find') continue
+    const fileOptions = FILE_VALUED_OPTIONS[name]
+    const candidates =
+      fileOptions !== undefined
+        ? fileOptionValues(fileOptions, args)
+        : everyPathCandidate(
+            args,
+            name === 'git' ? GIT_TEXT_OPTIONS : undefined,
+          )
+    if (candidates === undefined) {
+      return refuse(`${name} has an option word too long to read`)
+    }
+    for (const candidate of candidates) {
+      if (
+        candidateLeavesAllowedDirectories(
+          candidate,
+          cwd,
+          toolPermissionContext,
+        )
+      ) {
+        return refuse(`${name} names ${candidate}, outside the allowed directories`)
+      }
+    }
+  }
+
+  return {
+    behavior: 'passthrough',
+    message: 'Every file this command names is inside the allowed directories',
   }
 }
 

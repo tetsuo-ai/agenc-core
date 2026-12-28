@@ -90,7 +90,7 @@ function plural(count: number, one: string, many: string): string {
 function toolDiscoveryReceipt(record: Record<string, unknown>): string | undefined {
   if (!Array.isArray(record.results)) return undefined;
   const isDiscovery = Array.isArray(record.loaded) || typeof record.hint === "string" ||
-    typeof record.totalCatalogSize === "number" ||
+    typeof record.useHint === "string" || typeof record.totalCatalogSize === "number" ||
     record.results.some((item) => typeof (item as { useHint?: unknown } | null)?.useHint === "string");
   if (!isDiscovery) return undefined;
   const loaded = Array.isArray(record.loaded)

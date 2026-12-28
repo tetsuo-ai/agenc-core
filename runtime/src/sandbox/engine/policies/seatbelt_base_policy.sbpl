@@ -10,7 +10,9 @@
 (allow process-fork)
 (allow signal (target same-sandbox))
 
-; process-info
+; process-info: only of this sandbox's own processes. (deny default) alone does
+; not cover it.
+(deny process-info*)
 (allow process-info* (target same-sandbox))
 
 (allow file-write-data

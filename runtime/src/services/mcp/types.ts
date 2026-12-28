@@ -7,6 +7,7 @@ import { z } from 'zod/v4'
 import type { HomeContext } from '../../config/home.js'
 import type { ConfigScope as RepositoryConfigScope } from '../../config/repository.js'
 import { lazySchema } from '../../utils/lazySchema.js'
+import { urlSchema } from '../../utils/urlSchema.js'
 
 // Configuration schemas and types
 export const ConfigScopeSchema = lazySchema(() =>
@@ -75,9 +76,7 @@ const McpOAuthConfigSchema = lazySchema(() =>
     clientId: z.string().optional(),
     scopes: z.array(z.string().min(1)).optional(),
     callbackPort: z.number().int().min(1024).max(65535).optional(),
-    authServerMetadataUrl: z
-      .string()
-      .url()
+    authServerMetadataUrl: urlSchema()
       .startsWith('https://', {
         message: 'authServerMetadataUrl must use https://',
       })

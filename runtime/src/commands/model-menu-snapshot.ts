@@ -23,6 +23,7 @@ import { createProviderCommandAccessOverlay } from "./provider-command-access.js
 import type { SlashCommandContext } from "./types.js";
 import { readVeniceMenuModels } from "./venice-menu-models.js";
 import { readOllamaMenuModels } from "./ollama-menu-models.js";
+import type { RemovedProviderSlug } from "../provider-identity.js";
 
 export type ModelRowStatus =
   | "current"
@@ -48,10 +49,12 @@ type ModelMenuRow = {
 };
 
 export type ModelMenuSnapshot = {
-  readonly provider: ProviderSlug;
+  /** One AgenC no longer has while the session is still on it: then no row is current. */
+  readonly provider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly configuredModel?: string;
-  readonly defaultModel: string;
+  /** The current provider's; a removed provider has none. */
+  readonly defaultModel?: string;
   readonly rows: readonly ModelMenuRow[];
   readonly activeIndex: number;
   readonly catalogNote?: string;
@@ -66,7 +69,7 @@ export type ModelMenuSelectionResult = {
 function rowStatus(params: {
   readonly displayModel: string;
   readonly provider: ProviderSlug;
-  readonly currentProvider: ProviderSlug;
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly configuredModel?: string;
   readonly defaultModel: string;
@@ -118,7 +121,7 @@ function rowDetailForRoute(
 
 function providerOrder(
   catalog: Readonly<Record<string, readonly string[]>>,
-  currentProvider: ProviderSlug,
+  currentProvider: ProviderSlug | RemovedProviderSlug,
 ): readonly ProviderSlug[] {
   const ids = Object.keys(catalog)
     .map(provider => resolveProviderSlug(provider))
@@ -140,7 +143,7 @@ function isHiddenCatalogModel(provider: ProviderSlug, model: string): boolean {
 
 function providerRows(params: {
   readonly provider: ProviderSlug;
-  readonly currentProvider: ProviderSlug;
+  readonly currentProvider: ProviderSlug | RemovedProviderSlug;
   readonly currentModel: string;
   readonly config?: AgenCConfig;
   readonly catalogModels: readonly string[];
@@ -250,10 +253,12 @@ function readModelMenuSnapshotFromStorage(ctx: SlashCommandContext, now: Date): 
     ...(config !== undefined ? { fallbackConfig: config } : {}),
   });
   const provider = sessionSelection.provider;
-  const defaultModel = defaultModelForProvider(provider);
+  const offered = resolveProviderSlug(provider);
+  const defaultModel = offered === undefined ? undefined : defaultModelForProvider(offered);
   const currentModel = sessionSelection.model;
-  const configuredModel =
-    config !== undefined ? configuredModelForProvider(config, provider) : undefined;
+  const configuredModel = config !== undefined && offered !== undefined
+    ? configuredModelForProvider(config, offered)
+    : undefined;
   // Venice's own list replaces its bundled snapshot once the menu has read it,
   // and so do the models installed on the local Ollama server.
   const veniceModels = readVeniceMenuModels(ctx);
@@ -330,7 +335,7 @@ function readModelMenuSnapshotFromStorage(ctx: SlashCommandContext, now: Date): 
     provider,
     currentModel,
     ...(configuredModel !== undefined ? { configuredModel } : {}),
-    defaultModel,
+    ...(defaultModel !== undefined ? { defaultModel } : {}),
     rows,
     activeIndex,
     providerCounts,

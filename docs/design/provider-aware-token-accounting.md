@@ -34,7 +34,6 @@ not an admission contract.
 | Provider surface | Admission source | Rationale |
 | --- | --- | --- |
 | Anthropic Messages | Native `/messages/count_tokens`, high confidence | The endpoint accepts system, messages, tools, images, and documents. Anthropic notes that a preflight count can differ slightly from later billed usage. |
-| Amazon Bedrock Converse | Native `/model/{modelId}/count-tokens`, exact confidence | The CountTokens API accepts the Converse input and documents that its result matches the charged input count for that request. |
 | Google Gemini | Native `models.countTokens` with `generateContentRequest`, high confidence | `generateContentRequest` carries the complete prompt, system instruction, tools, and media instead of the incomplete text-only form. |
 | Vertex Gemini publisher paths | Native `models.countTokens` with the documented direct prompt fields, high confidence | Vertex accepts contents, system instruction, tools, and generation config directly. Requests using fields that Vertex CountTokens cannot represent, such as cached content or explicit tool configuration, fail closed to the conservative coverage result. |
 | xAI / Grok | Conservative fallback | The public tokenization endpoint is text-oriented and does not prove complete accounting for system, tools, media, and all inference framing. It is calibration input, not an exact complete-request capability. |
@@ -44,7 +43,6 @@ Primary provider contracts:
 
 - [Anthropic Messages token counting](https://platform.claude.com/docs/en/api/messages/count_tokens)
 - [Anthropic token-counting behavior](https://platform.claude.com/docs/en/build-with-claude/token-counting)
-- [Amazon Bedrock CountTokens](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_CountTokens.html)
 - [Google Gemini token counting](https://ai.google.dev/api/tokens)
 - [Vertex Gemini token counting](https://cloud.google.com/vertex-ai/generative-ai/docs/reference/rest/v1/projects.locations.publishers.models/countTokens)
 - [xAI tokenization API](https://docs.x.ai/developers/rest-api-reference/inference/other)

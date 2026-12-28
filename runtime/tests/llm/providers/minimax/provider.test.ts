@@ -62,9 +62,9 @@ function echoReasoningRound(options: {
 }
 
 describe("MiniMax catalog", () => {
-  test("lists the documented lineup with M3 as the default", () => {
-    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.minimax).toBe("MiniMax-M3");
-    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.minimax[0]).toBe("MiniMax-M3");
+  test("lists the documented lineup with M4 as the default", () => {
+    expect(BUILT_IN_PROVIDER_DEFAULT_MODELS.minimax).toBe("MiniMax-M4");
+    expect(BUILT_IN_PROVIDER_MODEL_CATALOG.minimax[0]).toBe("MiniMax-M4");
     expect(BUILT_IN_PROVIDER_MODEL_CATALOG.minimax).not.toContain(
       "MiniMax-Vision-01",
     );
@@ -76,7 +76,7 @@ describe("MiniMax catalog", () => {
     ).toMatchObject({ contextWindow: 204_800, maxOutputTokens: 131_072, maxOutputTokensUpperLimit: 204_800 });
     for (const model of BUILT_IN_PROVIDER_MODEL_CATALOG.minimax) {
       expect(resolveRegisteredModelCatalogEntry({ provider: "minimax", model })?.maxOutputTokensUpperLimit)
-        .toBe(model === "MiniMax-M3" ? 524_288 : 204_800);
+        .toBe(model.startsWith("MiniMax-M3") ? 524_288 : model.startsWith("MiniMax-M4") ? 262_144 : 204_800);
     }
   });
 

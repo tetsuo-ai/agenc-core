@@ -27,7 +27,14 @@ async function loadCliHighlight(): Promise<CliHighlight | null> {
     const highlightJs = await import('highlight.js')
     loadedGetLanguage = highlightJs.getLanguage
     return {
-      highlight: cliHighlight.highlight,
+      highlight: (code, options) => {
+        try {
+          return cliHighlight.highlight(code, options)
+        } catch {
+          // Code nested thousands of levels deep outgrows the stack.
+          return code
+        }
+      },
       supportsLanguage: cliHighlight.supportsLanguage,
     }
   } catch {

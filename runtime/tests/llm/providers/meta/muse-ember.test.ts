@@ -53,7 +53,7 @@ describe("Muse Ember", () => {
       expect(isRegisteredMetaChatModel(model)).toBe(true);
       expect(metaModelUsesResponsesApi(model)).toBe(false);
     }
-    for (const model of ["muse-ember-1.0-contributor", "muse-ember-1.1", `${MODEL}/extra`]) {
+    for (const model of ["muse-ember-1.0-contributor", "muse-ember-1.2", `${MODEL}/extra`]) {
       expect(isRegisteredMetaChatModel(model)).toBe(false);
       expect(BUILT_IN_PROVIDER_MODEL_CATALOG.meta).not.toContain(model);
     }

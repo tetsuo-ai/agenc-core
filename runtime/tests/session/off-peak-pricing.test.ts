@@ -29,6 +29,18 @@ describe("off-peak hours", () => {
     expect(offPeakScheduleFor("deepseek", "deepseek-v4-pro")).toBe(deepseek);
   });
 
+  test("DeepSeek applies Chinese holidays only to its own API", () => {
+    const native = offPeakScheduleFor("deepseek", "deepseek-v4-flash")!;
+    const qwen = offPeakScheduleFor("qwen", "deepseek-v4.1-flash")!;
+    for (const date of ["2026-10-01", "2026-10-07", "2027-01-01", "2027-02-08", "2027-09-15"]) {
+      const hour = at(`${date}T06:00:00Z`);
+      expect(isOffPeakAt(native, hour), date).toBe(true);
+      expect(isOffPeakAt(qwen, hour), date).toBe(false);
+    }
+    expect(isOffPeakAt(native, at("2026-10-08T06:00:00Z"))).toBe(false);
+    expect(isOffPeakAt(native, at("2027-02-15T06:00:00Z"))).toBe(false);
+  });
+
   test("QwenCloud's DeepSeek rows are busy 08:00-22:00 UTC+8 every day", () => {
     const qwen = offPeakScheduleFor("qwen", "deepseek-v4.1-flash")!;
     expect(qwen).not.toBeNull();

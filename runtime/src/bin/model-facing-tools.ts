@@ -101,11 +101,16 @@ import { deepSeekTimeoutReason } from "../llm/providers/deepseek/tool-api.js";
 import {
   resolveProviderBaseURLEnvironment,
 } from "../llm/registry/provider-ingress.js";
+import { ABLITERATION_BASE_URL } from "../llm/registry/abliteration-models.js";
+import { resolveReasoningEffort } from "../llm/reasoning-effort.js";
 import {
+  ABLITERATION_SEARCH_MAX_OUTPUT_TOKENS,
+  ABLITERATION_WEB_SEARCH_USD_PER_REQUEST,
   GATEWAY_SEARCH_MAX_OUTPUT_TOKENS,
   GATEWAY_SEARCH_PROMPT_TOKENS_CEILING,
   ollamaWebSearchCostUsd,
   OPENROUTER_EXA_SEARCH_USD_PER_REQUEST,
+  runAbliterationWebSearch,
   runOllamaWebSearch,
   runOpenRouterWebSearch,
   runVeniceWebSearch,
@@ -1726,9 +1731,9 @@ function takeWebFetchAdmission(
   return priced;
 }
 
-/** An Ollama Cloud, OpenRouter or Venice session's own search route. */
+/** An Ollama Cloud, OpenRouter, Venice or abliteration.ai session's own search route. */
 interface GatewayWebSearchBackend {
-  readonly provider: "ollama-cloud" | "openrouter" | "venice";
+  readonly provider: "ollama-cloud" | "openrouter" | "venice" | "abliteration";
   readonly apiKey: string;
   readonly baseURL: string;
   readonly model: string;
@@ -1741,13 +1746,23 @@ const GATEWAY_SEARCH_BASE_URLS: Readonly<Record<GatewayWebSearchBackend["provide
   "ollama-cloud": "https://ollama.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
   venice: "https://api.venice.ai/api/v1",
+  abliteration: ABLITERATION_BASE_URL,
 };
 
 /**
+ * When a provider last said its search is switched off for this session's
+ * key. Until it is asked again, WebSearch goes straight to the configured
+ * chain and reserves nothing for the provider's search.
+ */
+const providerSearchOffSince = new WeakMap<LLMProvider, number>();
+const PROVIDER_SEARCH_OFF_RECHECK_MS = 10 * 60_000;
+
+/**
  * The session's own provider search, used before the configured chain like
- * DeepSeek's: an Ollama Cloud, OpenRouter or Venice session searches with its
- * own key (never the managed route's, never another provider's). An explicit
- * search endpoint or a named search provider keeps priority.
+ * DeepSeek's: an Ollama Cloud, OpenRouter, Venice or abliteration.ai session
+ * searches with its own key (never the managed route's, never another
+ * provider's). An explicit search endpoint or a named search provider keeps
+ * priority.
  */
 function resolveGatewayWebSearchBackend(
   opts: ModelFacingToolOptions,
@@ -1757,7 +1772,9 @@ function resolveGatewayWebSearchBackend(
   const provider = sessionLLMProvider(session);
   if (provider === undefined) return undefined;
   const identity = readProviderIdentity(provider);
-  if (identity !== "ollama-cloud" && identity !== "openrouter" && identity !== "venice") return undefined;
+  if (identity !== "ollama-cloud" && identity !== "openrouter" && identity !== "venice" && identity !== "abliteration") return undefined;
+  const offSince = providerSearchOffSince.get(provider);
+  if (offSince !== undefined && Date.now() - offSince < PROVIDER_SEARCH_OFF_RECHECK_MS) return undefined;
   if (configuredWebSearchEndpoint(opts, environment) !== undefined) return undefined;
   const mode = configuredSearchChain(environment, opts.toolsConfig).mode;
   if (mode !== "auto" && mode !== "native") return undefined;
@@ -1793,9 +1810,13 @@ function ollamaWebFetchKey(provider: LLMProvider | undefined): string | undefine
 function gatewaySearchCeilingUsd(backend: GatewayWebSearchBackend, maxResults: number): number | null {
   if (backend.provider === "ollama-cloud") return ollamaWebSearchCostUsd(maxResults);
   if (backend.rates === undefined) return null;
-  const tokens = GATEWAY_SEARCH_PROMPT_TOKENS_CEILING * backend.rates.inputUsdPerToken +
-    GATEWAY_SEARCH_MAX_OUTPUT_TOKENS * backend.rates.outputUsdPerToken;
-  return (backend.provider === "openrouter" ? OPENROUTER_EXA_SEARCH_USD_PER_REQUEST : VENICE_WEB_SEARCH_USD_PER_REQUEST) + tokens;
+  const [searchUsd, maxOutputTokens] = backend.provider === "openrouter"
+    ? [OPENROUTER_EXA_SEARCH_USD_PER_REQUEST, GATEWAY_SEARCH_MAX_OUTPUT_TOKENS]
+    : backend.provider === "venice"
+      ? [VENICE_WEB_SEARCH_USD_PER_REQUEST, GATEWAY_SEARCH_MAX_OUTPUT_TOKENS]
+      : [ABLITERATION_WEB_SEARCH_USD_PER_REQUEST, ABLITERATION_SEARCH_MAX_OUTPUT_TOKENS];
+  return searchUsd + GATEWAY_SEARCH_PROMPT_TOKENS_CEILING * backend.rates.inputUsdPerToken +
+    maxOutputTokens * backend.rates.outputUsdPerToken;
 }
 
 async function runGatewayWebSearch(
@@ -1827,12 +1848,15 @@ async function runGatewayWebSearch(
       zeroDataRetention: backend.zeroDataRetention,
     });
   }
-  return await runVeniceWebSearch({
+  const chat = {
     ...common,
     baseURL: backend.baseURL,
     model: backend.model,
     ...(backend.rates === undefined ? {} : { rates: backend.rates }),
-  });
+  };
+  if (backend.provider === "venice") return await runVeniceWebSearch(chat);
+  const effort = resolveReasoningEffort({ provider: backend.provider, model: backend.model }).levels[0];
+  return await runAbliterationWebSearch({ ...chat, ...(effort === undefined ? {} : { effort }) });
 }
 
 function webSearchResultLimit(args: Record<string, unknown>): number {
@@ -1841,20 +1865,25 @@ function webSearchResultLimit(args: Record<string, unknown>): number {
 
 /**
  * WebSearch's charge bound. A configured endpoint is unpriced; DeepSeek's
- * search is $0.00075 per successful request; an Ollama Cloud, OpenRouter or
- * Venice session's own search costs what its provider lists; the keyless
- * chain is free. The Grok native path reserves its own model call.
+ * search is $0.00075 per successful request; an Ollama Cloud, OpenRouter,
+ * Venice or abliteration.ai session's own search costs what its provider
+ * lists; the keyless chain is free. The Grok native path reserves its own
+ * model call.
  */
 const standaloneSearchAdmissions = new WeakMap<object, Set<string>>();
+/** Calls admitted for the configured chain only: the cost limit leaves too little for the provider's search. */
+const chainOnlySearchAdmissions = new WeakMap<object, Set<string>>();
 
-function noteStandaloneSearchAdmission(session: Session | null, args: Record<string, unknown>, selected: boolean): void {
+function noteSearchAdmission(
+  admissions: WeakMap<object, Set<string>>, session: Session | null, args: Record<string, unknown>, selected: boolean,
+): void {
   const id = readToolRuntimeContext(args)?.callId;
   if (session === null || id === undefined) return;
-  const calls = standaloneSearchAdmissions.get(session) ?? new Set<string>();
+  const calls = admissions.get(session) ?? new Set<string>();
   calls.delete(id);
   if (selected) calls.add(id);
   if (calls.size > 256) calls.delete(calls.values().next().value!);
-  standaloneSearchAdmissions.set(session, calls);
+  admissions.set(session, calls);
 }
 
 function webSearchMaxCostUsd(opts: ModelFacingToolOptions, args: Record<string, unknown>): number | null {
@@ -1865,7 +1894,7 @@ function webSearchMaxCostUsd(opts: ModelFacingToolOptions, args: Record<string, 
   if ("error" in authority) return 0;
   const environment = authority.transportEnvironment;
   const standalone = standaloneSearchSelected(opts, call, environment);
-  noteStandaloneSearchAdmission(session, args, standalone);
+  noteSearchAdmission(standaloneSearchAdmissions, session, args, standalone);
   if (standalone) return DEEPSEEK_SEARCH_USD_PER_REQUEST;
   if (configuredWebSearchEndpoint(opts, environment) !== undefined ||
       configuredSearchChain(environment, opts.toolsConfig).providers.length > 0) return null;
@@ -1873,7 +1902,12 @@ function webSearchMaxCostUsd(opts: ModelFacingToolOptions, args: Record<string, 
   if (gateway !== undefined) {
     const filters = webSearchFilters(args);
     const filtered = filters.allowedDomains.length > 0 || filters.blockedDomains.length > 0;
-    return gatewaySearchCeilingUsd(gateway, filtered ? 10 : webSearchResultLimit(args));
+    const ceiling = gatewaySearchCeilingUsd(gateway, filtered ? 10 : webSearchResultLimit(args));
+    // A cost limit that cannot cover the provider's search still allows the chain's free one.
+    const remaining = session?.services.executionAdmission?.getRemainingCostUsd?.();
+    const chainOnly = remaining !== undefined && (ceiling === null || ceiling > remaining);
+    noteSearchAdmission(chainOnlySearchAdmissions, session, args, chainOnly);
+    return chainOnly ? 0 : ceiling;
   }
   return resolveDeepSeekWebSearchBackend(opts, session, environment) !== undefined
     ? DEEPSEEK_SEARCH_USD_PER_REQUEST
@@ -4925,7 +4959,10 @@ function createWebTools(opts: ModelFacingToolOptions): readonly Tool[] {
         // answer falls through to the chain below, which says why.
         const deepseek = resolveDeepSeekWebSearchBackend(opts, session, requestEnvironment);
         // A paid fallback is unpriced. An early DeepSeek success still has an exact receipt.
-        const gateway = resolveGatewayWebSearchBackend(opts, session, requestEnvironment);
+        const callId = readToolRuntimeContext(args)?.callId;
+        const chainOnly = session !== null && callId !== undefined &&
+          chainOnlySearchAdmissions.get(session)?.delete(callId) === true;
+        const gateway = chainOnly ? undefined : resolveGatewayWebSearchBackend(opts, session, requestEnvironment);
         const reportsDeepSeekCharge = (deepseek !== undefined || gateway !== undefined) &&
           endpoint === undefined && chain.providers.length === 0;
         let deepseekBilled: boolean | null = false;
@@ -4981,9 +5018,12 @@ function createWebTools(opts: ModelFacingToolOptions): readonly Tool[] {
             });
           }
         }
-        // An Ollama Cloud, OpenRouter or Venice session searches with its own
-        // key first; a failure or an empty answer falls through to the chain.
-        let gatewayFallback: string | undefined;
+        // An Ollama Cloud, OpenRouter, Venice or abliteration.ai session
+        // searches with its own key first; a failure or an empty answer falls
+        // through to the chain.
+        let gatewayFallback: string | undefined = chainOnly
+          ? "the cost limit leaves too little for the provider's own search"
+          : undefined;
         if (gateway !== undefined) {
           const filtered =
             filters.allowedDomains.length > 0 || filters.blockedDomains.length > 0;
@@ -5004,6 +5044,8 @@ function createWebTools(opts: ModelFacingToolOptions): readonly Tool[] {
               source: `${gateway.provider}_web_search`,
               provider: gateway.provider,
               results,
+              // The answer draws on every source, so it goes with unfiltered results only.
+              ...(outcome.kind !== "results" || outcome.answer === undefined || filtered ? {} : { answer: outcome.answer }),
               ...(outcome.costUsd === undefined ? {} : { cost_usd: outcome.costUsd }),
             }), true);
           }
@@ -5012,6 +5054,11 @@ function createWebTools(opts: ModelFacingToolOptions): readonly Tool[] {
             : outcome.kind === "empty"
               ? "no results"
               : "no results matched the domain filters";
+          const searchProvider = sessionLLMProvider(session);
+          if (outcome.kind === "failed" && outcome.switchedOff === true && searchProvider !== undefined) {
+            providerSearchOffSince.set(searchProvider, Date.now());
+            opts.emitWarning?.({ cause: "provider_web_search_off", message: outcome.reason });
+          }
         }
         const finish = (payload: Record<string, unknown>): ToolResult =>
           withDeepSeekCharge(json({
@@ -5072,7 +5119,7 @@ function createWebTools(opts: ModelFacingToolOptions): readonly Tool[] {
           });
         }
         if (chain.mode === "native") {
-          return json({ error: "No native web search backend is available for this session" }, true);
+          return json({ error: gatewayFallback ?? "No native web search backend is available for this session" }, true);
         }
         // 2. Keyless real-SERP default: DuckDuckGo HTML.
         const htmlResults = filterWebSearchResults(

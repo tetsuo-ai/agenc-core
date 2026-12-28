@@ -2302,10 +2302,15 @@ describe("AgenC daemon CLI", () => {
     }
   });
 
-  it("refuses a reused pid whose process token does not match the sidecar", async () => {
+  it("refuses a reused pid whose process token does not match the sidecar while the control socket answers", async () => {
     const agencHome = await tempAgencHome();
     const host = createHost(agencHome);
     const io = createIo();
+    // Without an answer that daemon is gone: see daemon-reused-number.test.ts.
+    const server = createServer((socket) => socket.end());
+    await new Promise<void>((resolveListen) =>
+      server.listen(resolveAgenCDaemonSocketPath(host.env, host.userHome), () => resolveListen()),
+    );
     const pidPath = resolveAgenCDaemonPidPath(host.env, host.userHome);
     const pid = 4313;
     host.runningPids.add(pid);
@@ -2328,6 +2333,7 @@ describe("AgenC daemon CLI", () => {
     expect(host.runningPids.has(pid)).toBe(true);
     expect(io.stderrText()).toMatch(/process start identity/u);
 
+    await new Promise((resolveClose) => server.close(resolveClose));
     await rm(agencHome, { recursive: true, force: true });
   });
 

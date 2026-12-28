@@ -60,6 +60,19 @@ it("uses the authenticated client contract and preserves prompt, permission and 
   expect(close).toHaveBeenCalledOnce(); expect(mocks.continuation).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["saved", 'model_provider = "amazon-bedrock"\nmodel = "amazon.nova-pro-v1:0"\n', {}, undefined],
+  ["named with --provider", "", { provider: "amazon-bedrock" }, undefined],
+  ["named with --model on a continued session", "", { model: "amazon-bedrock:amazon.nova-pro-v1:0" }, { kind: "latest" as const }],
+])("ends with one sentence and a failure code when the provider %s is one AgenC no longer has", async (_label, config, flags, selector) => {
+  writeFileSync(join(home, "config.toml"), `config_version = 2\n${config}`);
+  expect(await oneShotCLI("hello", [], flags, selector)).toBe(1);
+  expect(vi.mocked(process.stderr.write).mock.calls.map(([text]) => String(text)).join(""))
+    .toBe("agenc: AgenC no longer supports Amazon Bedrock. Choose another provider with /providers.\n");
+  expect(writes).toEqual([]);
+  expect(request).not.toHaveBeenCalled(); expect(mocks.continuation).not.toHaveBeenCalled();
+});
+
 it("refuses trust before connecting or creating a session", async () => {
   mocks.trust.mockResolvedValue(false);
   expect(await oneShotCLI("hello")).toBe(1);

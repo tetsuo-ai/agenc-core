@@ -19,7 +19,6 @@ export const OBSOLETE_CONFIG_ENV_REPLACEMENTS = Object.freeze({
   NVIDIA_MODEL: "AGENC_MODEL, --model, or model in config.toml",
   MINIMAX_MODEL: "AGENC_MODEL, --model, or model in config.toml",
   GITHUB_MODEL: "AGENC_MODEL, --model, or model in config.toml",
-  AWS_BEDROCK_MODEL: "AGENC_MODEL, --model, or model in config.toml",
   ANTHROPIC_DEFAULT_HAIKU_MODEL:
     "AGENC_MODEL, --model, or model in config.toml",
   ANTHROPIC_DEFAULT_OPUS_MODEL:

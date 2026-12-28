@@ -152,56 +152,6 @@ it("carries every Claude Opus 5.5 tier from config seed to the wire", async () =
   }
 });
 
-it("offers Bedrock effort levels exactly where the Converse adapter sends effort", () => {
-  const opus55 = { provider: "amazon-bedrock", model: "anthropic.claude-opus-5-5" };
-  expect(resolveReasoningEffort(opus55).levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
-  // Opus 5 and non-Claude models get no effort field on Converse, so no levels.
-  expect(resolveReasoningEffort({ provider: "amazon-bedrock", model: "anthropic.claude-opus-5" }).levels)
-    .toEqual([]);
-  expect(resolveReasoningEffort({ provider: "amazon-bedrock", model: "amazon.nova-pro-v1:0" }).levels)
-    .toEqual([]);
-});
-
-it("reads Bedrock effort from the registered contract that session and spawn validation use", async () => {
-  const modelInfo = await new StaticModelsManager({
-    config: defaultConfig(),
-    fallbackProvider: "amazon-bedrock",
-  }).getModelInfo("global.anthropic.claude-opus-5-5");
-  const row = { provider: "amazon-bedrock", model: "global.anthropic.claude-opus-5-5" };
-  expect(resolveReasoningEffort(row)).toMatchObject({
-    registered: true,
-    levels: modelInfo.supportedReasoningLevels,
-    defaultLevel: modelInfo.defaultReasoningLevel,
-  });
-  // A configured max reaches the adapter unclamped, as stream-model passes it.
-  expect(resolveSessionReasoningEffort("max", modelInfo.supportedReasoningLevels, row)).toBe("max");
-  // Existing Fable metadata now has a registered contract as well.
-  expect(resolveReasoningEffort({ provider: "amazon-bedrock", model: "global.anthropic.claude-fable-5-1" }))
-    .toMatchObject({ registered: true, levels: ["low", "medium", "high", "xhigh", "max"] });
-});
-
-it("seeds and sends a configured max for a Bedrock profile an override maps to Opus 5.5", async () => {
-  const profile =
-    "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/a1b2c3d4e5f6";
-  const config = {
-    ...defaultConfig(),
-    reasoning_effort: "max" as const,
-    modelOverrides: { "claude-opus-5-5": profile },
-  };
-  const seed = sessionConfigurationFromAgenCConfig({
-    config, workspaceRoot: process.cwd(), provider: "amazon-bedrock", model: profile,
-  }).collaborationMode.reasoningEffort;
-  expect(seed).toBe("max");
-  const modelInfo = await new StaticModelsManager({
-    config,
-    fallbackProvider: "amazon-bedrock",
-  }).getModelInfo(profile);
-  expect(resolveSessionReasoningEffort(seed, modelInfo.supportedReasoningLevels, {
-    provider: "amazon-bedrock",
-    model: profile,
-  })).toBe("max");
-});
-
 it.each([
   { provider: "openai", model: "gpt-5.6-sol-unverified" },
   { provider: "grok", model: "grok-4-20-multi-agent-unverified" },

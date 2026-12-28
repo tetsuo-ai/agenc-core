@@ -15,6 +15,7 @@ import type { Session } from "../session/session.js";
 import type { ApprovalPolicy } from "../session/turn-context.js";
 import type { MCPElicitationHandlers } from "../mcp-client/types.js";
 import { asRecord } from "../utils/record.js";
+import { normalizedUrlText } from "../utils/urlText.js";
 import { routineRunOptions } from "../session/runtime-options.js";
 import {
   type McpElicitationCompleteEvent,
@@ -114,7 +115,7 @@ function validateOptionalStringArray(
 
 function boundedHttpUrl(value: unknown, field: string): string {
   const urlText = requiredBoundedString(
-    value,
+    typeof value === "string" ? normalizedUrlText(value) : value,
     field,
     MAX_MCP_ELICITATION_URL_BYTES,
   );

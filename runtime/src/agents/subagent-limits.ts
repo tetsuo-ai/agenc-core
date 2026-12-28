@@ -147,7 +147,6 @@ const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "ollama-cloud": ["ollama"],
   lmstudio: ["lm studio"],
   "nvidia-nim": ["nvidia", "nim"],
-  "amazon-bedrock": ["bedrock"],
   github: ["copilot", "github copilot"],
   mistral: ["codestral", "devstral"],
 };

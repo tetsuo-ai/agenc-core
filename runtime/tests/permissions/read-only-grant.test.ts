@@ -9,7 +9,7 @@ import {
   type ShellGateDeps,
 } from "../../src/permissions/read-only-grant.js";
 import { checkReadOnlyConstraints } from "../../src/tools/BashTool/readOnlyValidation.js";
-import { checkPathConstraints } from "../../src/tools/BashTool/pathValidation.js";
+import { checkUnattendedPathConstraints } from "../../src/tools/BashTool/pathValidation.js";
 import { createEmptyToolPermissionContext } from "./types.js";
 
 const CWD = "/workspace/project";
@@ -23,7 +23,7 @@ const deps: ShellGateDeps = {
   checkReadOnly: (input) =>
     checkReadOnlyConstraints(input as never, false) as { behavior: string },
   checkPaths: (input, cwd, ctx) =>
-    checkPathConstraints(input as never, cwd, ctx) as { behavior: string },
+    checkUnattendedPathConstraints(input as never, cwd, ctx) as { behavior: string },
 };
 
 const tool = (

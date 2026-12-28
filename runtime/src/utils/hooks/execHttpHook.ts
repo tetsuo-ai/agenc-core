@@ -10,6 +10,7 @@ import {
 } from '../proxy.js'
 // Import as namespace so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from '../settings/settings.js'
+import { isUrlAllowedBy } from '../urlText.js'
 import type { HttpHook } from '../../schemas/hooks.js'
 import { ssrfGuardedLookup } from './ssrfGuard.js'
 
@@ -58,16 +59,6 @@ function getHttpHookPolicy(): {
     allowedUrls: settings.allowedHttpHookUrls,
     allowedEnvVars: settings.httpHookAllowedEnvVars,
   }
-}
-
-/**
- * Match a URL against a pattern with * as a wildcard (any characters).
- * Same semantics as the MCP server allowlist patterns.
- */
-function urlMatchesPattern(url: string, pattern: string): boolean {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-  const regexStr = escaped.replace(/\*/g, '.*')
-  return new RegExp(`^${regexStr}$`).test(url)
 }
 
 /**
@@ -141,7 +132,7 @@ export async function execHttpHook(
   // undefined → no restriction; [] → block all; non-empty → must match a pattern.
   const policy = getHttpHookPolicy()
   if (policy.allowedUrls !== undefined) {
-    const matched = policy.allowedUrls.some(p => urlMatchesPattern(hook.url, p))
+    const matched = policy.allowedUrls.some(p => isUrlAllowedBy(hook.url, p))
     if (!matched) {
       const msg = `HTTP hook blocked: ${hook.url} does not match any pattern in allowedHttpHookUrls`
       logForDebugging(msg, { level: 'warn' })

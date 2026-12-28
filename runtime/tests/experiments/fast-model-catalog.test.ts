@@ -4,7 +4,7 @@ import { withOneShotFastMode } from "../../src/one-shot-fast-mode.js";
 
 test("cached bundled metadata matches uncached routes, aliases, misses and eviction", () => {
   const routes = [
-    ...["openai", "deepseek", "anthropic", "gemini", "qwen", "zai-coding-plan", "mistral", "amazon-bedrock", "meta"]
+    ...["openai", "deepseek", "anthropic", "gemini", "qwen", "zai-coding-plan", "mistral", "minimax", "meta"]
       .flatMap(provider => listRegisteredModelCatalogEntries(provider).map(({ model }) => ({ provider, model }))),
     ...["openai", "deepseek", "openrouter", "anthropic", undefined].flatMap(provider =>
       ["unknown-model", "gpt-4o", "deepseek-chat", "anthropic/claude-sonnet-4", " GPT-4O ", undefined]

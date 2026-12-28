@@ -56,7 +56,7 @@ import {
   safePathAllowingSessionPlanFile,
 } from "./filesystem.js";
 import { readBeforeWriteMessage, unreadFilePreflight } from "./read-before-write.js";
-import { provePrintedRead } from "./printed-read-proof.js";
+import { provePrintedRead, provePrintedLines } from "./printed-read-proof.js";
 import { proveOwnShellWrite } from "./own-shell-changes.js";
 import { checkMemorySecrets } from "../../memory/privacy.js";
 import {
@@ -1093,6 +1093,10 @@ export function createFileEditTool(config: FileEditToolConfig): Tool {
         ) {
           recordedSnapshot = getSessionReadSnapshot(sessionId, absoluteFilePath);
         }
+        // So do the lines this edit replaces, when a command showed exactly those.
+        if (!isAuthorizingSessionRead(recordedSnapshot) && !replace_all) {
+          recordedSnapshot = await provePrintedLines(sessionId, absoluteFilePath, [old_string], config.allowedPaths, rawArgs) ?? recordedSnapshot;
+        }
         if (!isAuthorizingSessionRead(recordedSnapshot)) {
           return preMutationErrorResult(
             readBeforeWriteMessage([absoluteFilePath]),
@@ -1516,6 +1520,11 @@ function createMultiEditTool(config: FileEditToolConfig, originalDisjoint: boole
             await proveOwnShellWrite(sessionId, absoluteFilePath, config.allowedPaths, rawArgs))
         ) {
           recordedSnapshot = getSessionReadSnapshot(sessionId, absoluteFilePath);
+        }
+        // So do the lines the batch replaces, when commands showed exactly those.
+        if (!isAuthorizingSessionRead(recordedSnapshot) && !edits.some((edit) => edit.replace_all)) {
+          recordedSnapshot = await provePrintedLines(sessionId, absoluteFilePath, edits.map((edit) => edit.old_string),
+            config.allowedPaths, rawArgs) ?? recordedSnapshot;
         }
         if (!isAuthorizingSessionRead(recordedSnapshot)) {
           return preMutationErrorResult(

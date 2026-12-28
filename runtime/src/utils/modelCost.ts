@@ -159,7 +159,7 @@ function firstPartyNameToCanonicalForCost(name: string): ModelShortName {
   const normalized = name.toLowerCase()
   // The Claude 5 generation prices by exact identity through the shared
   // parser (see firstPartyNameToCanonical): opus-5 and opus-5-5 bill
-  // differently, and a Bedrock or dotted spelling must not fall back to the
+  // differently, and a platform or dotted spelling must not fall back to the
   // unknown-model default.
   const claude = parseClaudeModelId(normalized)
   if (claude !== undefined && claude.major >= 5) return claude.canonical
