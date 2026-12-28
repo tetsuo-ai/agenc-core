@@ -83,6 +83,7 @@ describe("ZDR badge state", () => {
       // The default Venice model is private.
       venice: "zdr",
       abliteration: "zdr",
+      trustedrouter: "retained",
       groq: "retained",
       deepseek: "retained",
       meta: "retained",
