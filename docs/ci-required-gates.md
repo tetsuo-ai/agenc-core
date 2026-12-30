@@ -122,7 +122,8 @@ Hermetic Vitest invocations use `--passWithNoTests --maxWorkers=2 --bail=1
 
 ### Typecheck-only surfaces
 
-`test:fast` turns on runtime typecheck for every non-documentation change.
+`test:fast` turns on runtime typecheck and the raw NUL byte source check
+(`scripts/check-no-nul-sources.mjs`) for every non-documentation change.
 These paths select no Vitest, launcher, SDK, or policy command:
 
 | Change | What `test:fast` runs |

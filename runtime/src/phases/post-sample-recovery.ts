@@ -789,7 +789,7 @@ const lastDiscardedPartial = new WeakMap<TurnState, string>();
 function partialAnswerDigest(state: TurnState): string {
   const text = state.assistantMessages
     .map((message) => message.text ?? "")
-    .join(" ");
+    .join("\u0000");
   return `${state.assistantMessages.length}:${text.length}:${createHash("sha256").update(text).digest("hex")}`;
 }
 
