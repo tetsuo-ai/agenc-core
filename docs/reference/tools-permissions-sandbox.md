@@ -165,7 +165,7 @@ workspace-write stdio MCP fail. The broker skips workspace-write Landlock
 pre-flight for `inherited_readonly` (that check would refuse the session
 profile, not the narrowed child). The planner then admits inherited-readonly
 cwd only when the **effective** profile has no writable roots. See
-[OS sandbox](#os-sandbox).
+[OS sandbox](#sandbox).
 
 ### Filesystem compatibility (`tools/system/filesystem.ts`)
 
