@@ -8,13 +8,15 @@ import { describe, expect, it } from "vitest";
 // included, may be older than this.
 const FLOORS = {
   "@vitest/mocker": "4.1.12",
+  axios: "1.23.0",
   "cross-spawn": "7.1.1",
   hono: "4.13.16",
   nanoid: "3.3.18",
-  "node-forge": "1.4.4",
+  "node-forge": "1.6.0",
   postcss: "8.5.23",
   "smol-toml": "1.9.0",
   "source-map-js": "1.2.2",
+  tar: "8.2.3",
   vite: "8.1.7",
   vitest: "4.1.12",
   zod: "4.6.6",

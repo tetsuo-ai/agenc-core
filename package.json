@@ -48,9 +48,10 @@
     "@anthropic-ai/sandbox-runtime": {
       "zod": "4.6.7"
     },
-    "axios": "1.21.1",
+    "axios": "1.23.0",
     "hono": "4.13.26",
-    "rollup": "^4.59.0"
+    "rollup": "^4.59.0",
+    "node-forge": "1.6.0"
   },
   "devEngines": {
     "runtime": {
@@ -74,7 +75,7 @@
   },
   "devDependencies": {
     "spdx-expression-parse": "4.0.0",
-    "tar": "8.1.5",
+    "tar": "8.2.3",
     "typescript": "^6.0.3"
   }
 }
