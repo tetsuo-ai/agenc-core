@@ -21,6 +21,7 @@ describe("agenc CLI help", () => {
     expect(help).toContain("agenc init");
     expect(help).toContain("agenc providers [--json] [--no-local-check]");
     expect(help).toContain("agenc plugin <command> [options]");
+    expect(help).toContain("agenc skills <command>");
     expect(help).toContain("agenc permissions <command>");
     expect(help).toContain("agenc agent start");
     expect(help).toContain("agenc config validate");
@@ -32,13 +33,16 @@ describe("agenc CLI help", () => {
     expect(help).toContain("agenc mcp serve --transport stdio");
     expect(help).toContain("-p, --print");
     expect(help).toContain(
-      "--bare                                   Run reduced startup and suppress all session hook extensions",
+      "  --bare                                  Run reduced startup and suppress all session hook extensions",
     );
     expect(help).toContain(
-      "--light                                  Start with core tools and discover more (default)",
+      "  --light                                 Start with core tools and discover more (default)",
     );
     expect(help).toContain(
-      "--standard                               Start with the standard tool set instead of Light",
+      "  --standard                              Start with the standard tool set instead of Light",
+    );
+    expect(help).toContain(
+      "  skills                                  List available skills and manage skill candidates",
     );
     expect(help).not.toMatch(/experimental/iu);
     expect(help).toContain("--config <path>");
@@ -47,6 +51,30 @@ describe("agenc CLI help", () => {
     expect(help).not.toContain("--yolo");
     expect(help).not.toContain("--allow-dangerously-skip-permissions");
     expect(help).not.toContain("--proactive");
+  });
+
+  it("aligns every command and option description at column 42", () => {
+    const lines = formatCliHelpText().split("\n");
+    const commandsStart = lines.indexOf("Commands:") + 1;
+    const optionsStart = lines.indexOf("Options:") + 1;
+    const examplesStart = lines.indexOf("Examples:");
+    const sectionRows = [
+      ...lines.slice(commandsStart, optionsStart - 2),
+      ...lines.slice(optionsStart, examplesStart - 1),
+    ];
+
+    expect(sectionRows.length).toBeGreaterThan(20);
+    for (const row of sectionRows) {
+      if (row === "  --dangerously-bypass-approvals-and-sandbox") continue;
+      const continuation = /^(\s{10,})\S/.exec(row);
+      if (continuation !== null) {
+        expect(continuation[1].length, row).toBe(42);
+        continue;
+      }
+      const entry = /^(  \S.*?\s{2,})\S/.exec(row);
+      expect(entry, row).not.toBeNull();
+      expect(entry![1].length, row).toBe(42);
+    }
   });
 
   it("resolves help topics for every routed CLI command", () => {
@@ -68,6 +96,9 @@ describe("agenc CLI help", () => {
       expect(text, topic).toContain("Examples:");
     }
 
+    expect(formatCliHelpTopicText("skills")).toContain(
+      "Usage: agenc skills <command>",
+    );
     expect(formatCliHelpTopicText("plugins")).toBe(
       formatCliHelpTopicText("plugin"),
     );

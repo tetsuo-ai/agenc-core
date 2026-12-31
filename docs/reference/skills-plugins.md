@@ -280,7 +280,6 @@ that session only.
   after `list` return `null` from `parseAgenCSkillsCliArgs` and fall through
   to the default CLI route, which treats the tokens as a **session prompt**.
   Use `agenc help skills` for syntax.
-- Top-level `agenc help` / `agenc --help` does not list this command.
 - This is not `agenc plugin`. Skills are authored capabilities; plugins
   are the installable distribution unit.
 - This inventory is not identical to `/skills`. It includes inactive
