@@ -27,6 +27,7 @@ history; the linked pages below are current product truth.
 | Doc | Summary |
 | --- | --- |
 | [gateway.md](gateway.md) | Channel gateway: Telegram, Discord, Slack, WebChat, stdio; pairing; heartbeat/hooks |
+| [connections-core.md](connections-core.md) | Managed Connections in Core: opt-in private Telegram agents (contract v2) and retired browser pairing |
 | [managed-openrouter.md](managed-openrouter.md) | OpenRouter user-key setup and retired account model access |
 | [agenc-account-model-access.md](agenc-account-model-access.md) | The retired AgenC account sign-in, and what Core removes from an existing home |
 | [grok-oauth.md](grok-oauth.md) | Sign in with X for Grok subscription access without an API key (`agenc grok-login` + TUI) |
@@ -45,6 +46,7 @@ history; the linked pages below are current product truth.
 | [provider-tool-compat.md](provider-tool-compat.md) | Provider-independent tool backends plus wire-schema shaping: object-root tools, llama.cpp grammar-safe schemas, Gemini native JSON Schema, Gemini object-applicator roots that omit type, and the LM Studio/openai-compatible 8192 ceiling |
 | [browser.md](browser.md) | Browser tool, Chromium profile, SSRF proxy, `[browser]` config |
 | [imagine.md](imagine.md) | Provider-independent image/video tools backed by Meta Muse Image or direct xAI Imagine |
+| [display-attachments.md](display-attachments.md) | MCP `audience: ["user"]` display attachments for charts, tables, images, and files, with size and path-confinement limits |
 | [whisper-local.md](whisper-local.md) | Local whisper.cpp dictation, verified model install, and the [60 s download idle clock](whisper-local.md#download-idle-clock) |
 | [sdk.md](sdk.md) | Embed via `@tetsuo-ai/agenc-sdk` (socket + subprocess), including `startRun` model/provider, the generated transcript.v2 protocol slice, and marker-checked workflow-result types |
 | [security/slm-transaction-guard.md](security/slm-transaction-guard.md) | Opt-in SLM CourtGuard for Solana-like tool calls |
@@ -59,8 +61,14 @@ history; the linked pages below are current product truth.
 | [reference/env.md](reference/env.md) | Operator `AGENC_*` / provider key environment variables, and provider credential isolation |
 | [reference/daemon.md](reference/daemon.md) | Daemon lifecycle, socket auth, deferred first messages, bypass consent, bounded-stop, compact-skip, and prompt-hook-block survival, the 900 s compaction wall budget, telemetry `error` events that do not latch run status, admission step identity, in-turn checkpoint resume gates, checkpoint v4 / schema 5 pairing, additive journal vs fail-closed reader, compaction recovery fields, rebuilt transcript `turnResults`, session rollout retention (30-day default, pending-review keep, startup quarantine), [recovery after a disappeared daemon](reference/daemon.md#recovery-after-a-disappeared-daemon) (connectability readiness, hydrating `daemon start`, TUI 10 s lost-turn), and [max-output-tokens recovery](reference/daemon.md#max-output-tokens-recovery) (capped-default escalate, `messagesAtSampleStart` truncate, reasoning-only next step, 3-retry exhaust) |
 | [reference/providers.md](reference/providers.md) | Built-in providers, defaults, API key envs, local context-window probes, Responses continuation, overflow diagnostics, and [zero data retention](reference/providers.md#zero-data-retention) per provider (OpenRouter on by default, the status line's ZDR badge) |
+| [reference/anthropic-models.md](reference/anthropic-models.md) | Anthropic catalog entries (`claude-sonnet-5-5`, `claude-haiku-5-5`, legacy `claude-haiku-4-5-20251001`), limits, pricing, and effort levels |
+| [reference/openrouter-models.md](reference/openrouter-models.md) | Cached live OpenRouter model catalog (1-hour TTL, background refresh), tool-support notes, credential rules, and 340-model bundled fallback |
+| [reference/gpt-6-1-sol.md](reference/gpt-6-1-sol.md) | `gpt-6.1-sol` context and output limits, reasoning efforts, Responses tool routing, pricing, and OpenRouter / GitHub Copilot availability |
+| [providers/deepseek-direct.md](providers/deepseek-direct.md) | Direct `deepseek` provider (`deepseek-flash` V4.1 Flash-1214, `deepseek-v4-pro`), context and output budgets, thinking/effort defaults, and App server web tools |
 | [reference/slash-commands.md](reference/slash-commands.md) | TUI slash registry, including exact `/swarm` status/on/off semantics, `/compact`, and `/resolve` vs attested agent-validation refusals |
+| [reference/goal.md](reference/goal.md) | `/goal` session end conditions: objective, runtime-run verification commands, constraints, round and cost budgets, and non-completion stops |
 | [reference/autonomy.md](reference/autonomy.md) | Budget + heartbeat + cron delivery (pinned webhook destinations) + hooks HTTP; autonomous keepalive stops after `compact_failed` |
+| [durable-cron-storage.md](durable-cron-storage.md) | Linux descriptor-confined durable cron storage (`/proc/self/fd`), OS account home rules, and fail-closed diagnostics |
 | [reference/agents.md](reference/agents.md) | Background agents, multi-agent v2 lifecycle/admission, spawn `task_name` normalization, spawn preflight no-effect, close/assign/send validation no-effect, deferred first message, worktree evidence, turn-scoped abort, keep-alive `compact_failed` idle, and [routine permission-blocked explanations](reference/agents.md#permission-blocked-explanation) |
 | [reference/workflows.md](reference/workflows.md) | Version-2 agent DAG manifests, derived child agent names, scheduling, handoff artifacts, limits, result outcomes, and public SDK result-type sync |
 | [reference/memory.md](reference/memory.md) | Persona, AGENC.md, auto-memory paths, full-corpus index, privacy |
