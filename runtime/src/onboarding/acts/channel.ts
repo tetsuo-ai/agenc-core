@@ -140,7 +140,7 @@ export async function runChannelAct(
   io.say("");
   io.say("── Take your agent with you ─────────────────────────────────");
   io.say("Connect a messaging surface. Everything stays fail-closed:");
-  io.say("strangers who find your bot get a pairing code, not your agent.");
+  io.say("strangers who find your bot get a pairing notice, not your agent; codes stay on this host.");
   io.say("");
 
   const channel = await io.select("Which surface first?", [
@@ -205,8 +205,8 @@ export async function runChannelAct(
   }
 
   io.say("");
-  io.say("Policy: pairing (the default). Unknown senders get a one-time");
-  io.say("code; you approve them here. Nothing to configure.");
+  io.say("Policy: pairing (the default). Unknown senders get a pairing notice;");
+  io.say("the one-time code stays on this host for you to share or approve. Nothing to configure.");
 
   // ── The live smoke IS the step ────────────────────────────────────────
   io.say("");
@@ -234,11 +234,12 @@ export async function runChannelAct(
       } else {
         io.say("");
         io.say(`Now message your bot on ${channel} from your phone.`);
-        io.say("It will reply with a pairing code; the code also shows here.");
+        io.say("The bot will reply that the agent is pairing-protected; the one-time");
+        io.say("code appears below on a `gateway: pairing pending` line (host-only).");
         const timeoutAt =
           Date.now() + (options.pairingTimeoutMs ?? 5 * 60 * 1000);
         const interval = options.pairingPollIntervalMs ?? 2000;
-        io.say("Waiting for you to pair (reply to the bot with the code)…");
+        io.say("Waiting for you to pair (reply to the bot with the code from the log below)…");
         let paired: string | null = null;
         while (Date.now() < timeoutAt) {
           const now = readPairedPeers(agencHome, channel).filter(

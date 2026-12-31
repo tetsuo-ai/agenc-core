@@ -110,8 +110,9 @@ Pick a surface:
 | **WebChat** | none extra | Loopback URL + token; no third-party account |
 
 Tokens are **live-validated** before anything persists. Unknown DM senders stay
-**pairing-gated**. The act walks pairing: message the bot, receive a code,
-confirm, see the agent answer.
+**pairing-gated**. The act walks pairing: message the bot, read the host-only
+code from the gateway log, reply to the bot with that code, and see the agent
+answer.
 
 Always-on after setup:
 

@@ -204,7 +204,13 @@ describe("channel act (O-3)", () => {
       .env;
     expect(startEnv.AGENC_TELEGRAM_BOT_TOKEN).toBe("good-token");
     expect(stopped).toHaveBeenCalled();
-    expect(output.join("\n")).toContain("Paired: 42");
+    const transcript = output.join("\n");
+    expect(transcript).toContain("Paired: 42");
+    expect(transcript).toContain("gateway: pairing pending");
+    expect(transcript).toContain("host-only");
+    expect(transcript).not.toContain("reply with a pairing code");
+    expect(transcript).not.toContain("get a pairing code");
+    expect(transcript).not.toContain("Unknown senders get a one-time\ncode");
     expect(readOnboardingActs(home).acts.channel?.detail?.channel).toBe(
       "telegram",
     );
