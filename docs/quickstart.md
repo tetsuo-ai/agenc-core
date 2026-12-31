@@ -92,8 +92,9 @@ agenc gateway install-service   # always-on gateway (systemd/launchd)
 ```
 
 Editing persona files **is** the API. Channel setup never weakens the
-pairing-default posture: strangers who find your bot get a code, not your
-agent. Details: [onboarding.md](onboarding.md), [gateway.md](gateway.md).
+pairing-default posture: strangers who find your bot get a pairing notice, not
+your agent, and one-time codes stay on the host. Details:
+[onboarding.md](onboarding.md), [gateway.md](gateway.md).
 
 ## 6. Act 3 — bounded autonomy
 
