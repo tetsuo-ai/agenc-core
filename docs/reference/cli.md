@@ -919,7 +919,7 @@ config/registry failures.
 Only `list` plus optional `--json` and the `candidates` commands are skills
 commands. `agenc skills` or `agenc skills --help` is **not** help: the parser
 rejects it and the default route treats those tokens as a prompt. Use
-`agenc help skills`. Top-level `agenc help` does not list this command.
+`agenc help skills`.
 
 This is not `agenc plugin`. Details, JSON fields, and differences from
 `/skills`:

@@ -20,19 +20,20 @@ describe("agenc top-level help surface", () => {
     );
     expect(source).not.toContain('"       agenc remote <on|status|off>",');
     expect(source).toContain(
-      '"  run                                     Start, inspect, replay, export, or cancel a durable run",',
+      'formatCliHelpRow("run", "Start, inspect, replay, export, or cancel a durable run"),',
     );
     expect(source).toContain(
-      '"  doctor                                  Diagnose installation and runtime readiness",',
+      'formatCliHelpRow("doctor", "Diagnose installation and runtime readiness"),',
     );
     expect(source).not.toContain("Manage phone remote-control pairing");
     expect(source).toContain('"       agenc plugin <command> [options]",');
+    expect(source).toContain('"       agenc skills <command>",');
     expect(source).toContain('"       agenc permissions <command>",');
     expect(source).toContain(
-      '"  -p, --print                             Run in headless one-shot print mode",',
+      'formatCliHelpRow("-p, --print", "Run in headless one-shot print mode"),',
     );
     expect(source).toContain(
-      '"  --autonomous                             Enable autonomous tick mode",',
+      'formatCliHelpRow("--autonomous", "Enable autonomous tick mode"),',
     );
   });
 });
