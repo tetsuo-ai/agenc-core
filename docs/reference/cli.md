@@ -55,6 +55,7 @@ From `formatCliHelpText()`:
 | `--deadline-reserve <seconds>` | Print mode, with `--deadline`: how long before the deadline the model is told to wrap up. Default 10 % of the budget, clamped to 5-30 minutes and never more than half the budget. |
 | `--budget <level>` | Set the task token allowance. Interactive TUI sessions ask at checkpoints; headless runs keep a hard cap. `max` removes the task token cap. |
 | `--task-token-budget <tokens>` | Set a numeric task allowance; `0` disables it. Explicit CLI and project values override saved `/budget` choices. |
+| `--task-max-calls <calls>` | Optional per-task cap on model wire calls (non-negative integer); off by default, and `0` disables a configured limit. |
 | `--no-tui` | Force one-shot CLI mode (no interactive TUI) |
 | `--bare` | Use reduced startup mode; immutably suppress every session hook extension point and skip LSP, plugin sync, and skill discovery while keeping authentication active |
 | `--light` | Start a new session in Light mode, the default: core tools first, other tools through `system.searchTools`. Overrides `light_mode = false`. |
